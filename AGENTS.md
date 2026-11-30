@@ -34,7 +34,7 @@ chaoxing-helper/
 │   ├── chaoxing-helper.meta.js   ← 只有 ==UserScript== 元数据块
 │   └── README.md
 ├── build/                 ← 中间产物 + 调试变体（gitignore，可随时删）
-├── tests/                 ← 十五套测试，改完必跑（共 936 项断言）
+├── tests/                 ← 十五套测试，改完必跑（共 940 项断言）
 ├── logs/                  ← 本机调试日志（gitignore）
 └── docs/                  ← 结论与取证，入口是 docs/INDEX.md
     ├── INDEX.md                    ← 文档索引（按角色给出阅读顺序）
@@ -159,23 +159,33 @@ chaoxing-helper/
     - **失败要分类**：未收录（`-1`）**不算失败**、不熔断；流控（`-2`）退避重试；
       只有网络错误 / 超时才计入熔断；
     - 题库 Token 保持**选填**（实测匿名可用），任何 Key / Token 都不进源码与文档示例。
-21. **正式版的更新通道：两个地址分家**（v1.11.6 起）：
-    - `@updateURL` → `jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.meta.js`
-      （**只用来读版本号**，要求快；国内接入点，命中时最快）；
+21. **正式版的更新通道：两个地址分家**（v1.11.6 起，v1.11.7 换节点）：
+    - `@updateURL` → `fastly.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.meta.js`
+      （**只用来读版本号**，要求「会前进 + 快」）；
     - `@downloadURL` → `https://github.com/qianbkk/chaoxing-helper/releases/latest/download/chaoxing-helper.user.js`
       （**下载脚本**，要求内容绝对确定；Release 资产不可变，`latest` 永远指向当前正式版）；
     - 调试变体仍然指向本机 `127.0.0.1:8124`（本机自用必须走本机）；
-    - **🚨 铁律：任何 CDN 的 `@main` 分支路径都不能当 `@downloadURL`**。
+    - **🚨 铁律一：任何 CDN 的 `@main` 分支路径都不能当 `@downloadURL`**。
       CDN 的「文件树」与「文件内容」是两套缓存，**刷新不同步** ——
       实测出现过 `meta.js` 已是新版、`user.js` 还是上一版，
       而这会让用户**永远卡在更新循环里**（读到「有新版」→ 下到旧版 → 装完版本没变）。
-      `tests/release-meta.test.js` 有两条断言专门守这条。
+      `tests/release-meta.test.js` 有断言专门守这条。
+    - **🚨 铁律二：`@updateURL` 不能写死版本号**（不能是 tag / SHA 路径）。
+      它要读的是「**最新**版本号」，钉死就永远停在那一版，用户再也看不到下一版。
+      所以它只能是 `@main` 这类**会前进**的可变引用。
+      > 📌 **tag / SHA 对「下载」是优点（不可变、内容确定），对「读版本号」反而是缺点（钉死不动）**
+      > —— 两个字段的诉求正好相反，不能互相套用对方的路径形态。
     - **@updateURL 留在 CDN 是安全的**：它只读版本号，滞后只影响「知道有新版」的早晚，**无害**。
+      （不能改走 GitHub Releases：实测 2 KB 的 meta.js 直连也要 23.1 s，而 CDN 只要 0.15–0.4 s。）
     - **别再用单次测速下结论**：单次采样方差能到 5 倍，要 10 轮交错测。
       也别把 `jsd.onmicrosoft.cn` 当成「国内节点」—— 响应头显示它的边缘节点和
       `cdn.jsdelivr.net` **完全一样**（FRA + NRT），只是接入层在国内，
       **快在命中、不在线路**，而且刷新更顽固（边缘 Age 1610s vs 146s）、purge 刷不到。
-    - **CDN 的角色是「安装地址」**：首次安装更快；装好之后由脚本自带的两个地址接管更新。
+    - **CDN 节点的新鲜度会差好几代**（v1.11.7 实测：推完 main 约 40 分钟，
+      四个节点里只有 fastly 刷新到最新字节，`ms-cn` 的 `user.js` 还停在 1.11.5）。
+      **根因不是「节点坏了」，而是 `@main` 是可变引用**：不可变 ref（tag / SHA）是新缓存键，
+      第一次请求就取到最新内容（实测 `@v1.11.6` 1.08 s、`@<SHA>` 1.22 s，字节与本地一致）。
+      ⇒ **安装地址要钉版本号路径**，别用 `@main`（否则新用户装到上一版）。
     - **发版必须校验字节，不能只看版本号**：`node src/tools/verify-cdn.cjs`
       （只看 `meta.js` 的 `@version` 会得到「已同步」的假结论）；
       `node src/tools/purge-cdn.cjs` 只能刷 jsDelivr 主站，**刷不到国内接入层**；
