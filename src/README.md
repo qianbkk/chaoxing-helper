@@ -23,9 +23,11 @@ src/baseline/chaoxing-helper.base.js
    │       └─ patch-v1.11.0.ps1 -Mode official ─→ build/chaoxing-helper.v1.11.0.js
    │           └─ patch-v1.11.1.ps1 -Mode official ─→ build/chaoxing-helper.v1.11.1.js
    │               └─ patch-v1.11.2.ps1 -Mode official ─→ build/chaoxing-helper.v1.11.2.js
-   │                   └─ patch-v1.11.3.ps1 -Mode official ─→ build/chaoxing-helper.user.js
-   │                       └─ patch-v1.11.4.ps1 -Mode official ─→ build/chaoxing-helper.user.js
-   │                           └─ patch-v1.11.5.ps1 -Mode official ─→ build/chaoxing-helper.user.js  ─→ dist/chaoxing-helper.user.js
+   │                   └─ patch-v1.11.3.ps1 -Mode official ─→ build/chaoxing-helper.v1.11.3.js
+   │                       └─ patch-v1.11.4.ps1 -Mode official ─→ build/chaoxing-helper.v1.11.4.js
+   │                           └─ patch-v1.11.5.ps1 -Mode official ─→ build/chaoxing-helper.v1.11.5.js
+   │                               └─ patch-v1.11.6.ps1 -Mode official ─→ build/chaoxing-helper.user.js
+   │                                                                      ─→ dist/chaoxing-helper.user.js
    │                                                                      ─→ build/chaoxing-helper.meta.js  ─→ dist/chaoxing-helper.meta.js
    └─ patch-v1.9.0.ps1  -Mode debug   ─→ …（同一条链，每步再跑一次）─→ build/chaoxing-helper.debug.user.js
                                                                         build/chaoxing-helper.debug.meta.js
@@ -140,5 +142,5 @@ src/baseline/chaoxing-helper.base.js
 | `tools/serve-dist.ps1` | 启动上面的服务（包装脚本） |
 | `tools/log-sink.cjs` | 本机调试通道：日志落盘 + 远程操控 + 版本自检 + 提供 `/latest.*` |
 | `tools/check-links.cjs` | 自检：扫描全部 `.md` 的相对链接，报告失效链接（退出码 1 = 有缺失） |
-| `tools/purge-cdn.cjs` | 清 jsDelivr 的 `main` 分支缓存（发版必跑，否则 CDN 可能还发旧文件） |
+| `tools/purge-cdn.cjs` | 清 CDN 的 `main` 分支缓存（发版必跑，否则 CDN 可能还发旧文件；接口必须用 GET） |
 | `tools/probe-baidu.cjs` | 探针：实测「百度不挂科」题库接口 + XOR 解密 + 相似度（调研留档，发布件不依赖） |

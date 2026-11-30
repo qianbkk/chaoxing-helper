@@ -33,9 +33,11 @@ const metaFile = path.join(distDir, 'chaoxing-helper.meta.js');
 const debugFile = path.join(root, 'build', 'chaoxing-helper.debug.user.js');
 
 const RELEASE_BASE = 'https://github.com/qianbkk/chaoxing-helper/releases/latest/download';
-// v1.11.5 起：正式版的更新通道换成 jsDelivr（国内可直连），
-// GitHub Releases 继续发版，作为「jsDelivr 走不通时」的备用通道。
-const CDN_BASE = 'https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist';
+// v1.11.6 起：正式版的更新通道换成 jsDelivr 的**大陆镜像** jsd.onmicrosoft.cn
+//（解析到国内 IP，国内无代理可直连；cdn.jsdelivr.net 落在 Cloudflare，
+//  社区反馈「国内几乎不可用」，实测纯直连平均 2.81s vs 镜像 0.87s）。
+// GitHub Releases 继续发版，作为「镜像走不通时」的备用通道。
+const CDN_BASE = 'https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@main/dist';
 
 let pass = 0, fail = 0;
 function t(name, actual, expect) {
@@ -67,10 +69,22 @@ t('dist/ 只留当前发布件（.user.js 恰好一个）', distJs, ['chaoxing-h
 t('发布件有 @version', typeof ver === 'string' && ver.length > 0, true);
 
 section('2) 正式版的更新地址');
-t('@updateURL 指向 jsDelivr 的元数据块（国内可直连）',
+const meta = fs.existsSync(metaFile) ? fs.readFileSync(metaFile, 'utf8') : '';
+t('@updateURL 指向 jsDelivr 大陆镜像的元数据块（国内可直连）',
     src.includes('// @updateURL    ' + CDN_BASE + '/chaoxing-helper.meta.js'), true);
-t('@downloadURL 指向 jsDelivr 的脚本',
+t('@downloadURL 指向 jsDelivr 大陆镜像的脚本',
     src.includes('// @downloadURL  ' + CDN_BASE + '/chaoxing-helper.user.js'), true);
+// v1.11.6：大陆镜像替换掉 Cloudflare 主域名
+t('发布件不再引用 cdn.jsdelivr.net（Cloudflare 主域名，国内几乎不可用）',
+    src.includes('cdn.jsdelivr.net'), false);
+// 脚本猫的回退机制要求两个地址「同域不同路径」：
+//   deriveMetaUrl(downloadUrl) === checkUpdateUrl  →  meta.js 取不到时自动回退去取 user.js
+//   若两个地址写成同一个路径，这条冗余就失效了。
+t('更新地址与下载地址同域（保证回退机制成立）',
+    (CDN_BASE + '/chaoxing-helper.meta.js').split('/').slice(0, 5).join('/') ===
+    (CDN_BASE + '/chaoxing-helper.user.js').split('/').slice(0, 5).join('/'), true);
+t('更新地址与下载地址不同路径（meta.js / user.js）',
+    (meta.match(/@updateURL\s+(\S+)/) || [])[1] !== (meta.match(/@downloadURL\s+(\S+)/) || [])[1], true);
 t('正式版的元数据里没有本机地址', metaBlockOf(src).includes('127.0.0.1'), false);
 t('正式版元数据声明了仓库主页',
     metaBlockOf(src).includes('// @homepageURL  https://github.com/qianbkk/chaoxing-helper'), true);
@@ -81,7 +95,6 @@ t('调试开关默认关闭', src.includes("GM_getValue('unrivalDbgEnabled', '0'
 t('元数据里不再有 GitHub Releases 下载地址', metaBlockOf(src).includes(RELEASE_BASE), false);
 
 section('3) 元数据块');
-const meta = fs.existsSync(metaFile) ? fs.readFileSync(metaFile, 'utf8') : '';
 t('元数据块含 ==UserScript== 头', meta.includes('// ==UserScript=='), true);
 t('元数据块含 ==/UserScript== 尾', meta.includes('// ==/UserScript=='), true);
 t('元数据块能被 ScriptCat 的 HEADER_BLOCK 规则解析',

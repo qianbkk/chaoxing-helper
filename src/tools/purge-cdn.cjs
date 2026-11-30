@@ -12,6 +12,12 @@
 // 接口：GET https://purge.jsdelivr.net/gh/<user>/<repo>@<ref>/<path>
 //   注意必须用 GET（不是 PURGE 方法），带浏览器 UA，返回 JSON。
 //   逐个文件刷；也可以刷目录（/dist）或仓库根（清得狠一点）。
+//
+// 【关于域名】正式版现在用的是 jsDelivr 大陆镜像 jsd.onmicrosoft.cn（v1.11.6 起），
+//   但 purge 接口的路径部分与「哪个域名在提供服务」无关 —— 刷的是仓库@ref+文件路径，
+//   所以这个工具对主域名和大陆镜像都适用。
+//   ⚠️ 但**镜像节点是否与 jsDelivr 主站共享内容存储、purge 是否能刷到它，
+//   需要在每次发版后实测确认**（发完立刻拉一次正式地址的 meta.js，看版本号对不对）。
 
 const https = require('https');
 

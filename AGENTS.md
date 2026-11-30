@@ -34,7 +34,7 @@ chaoxing-helper/
 │   ├── chaoxing-helper.meta.js   ← 只有 ==UserScript== 元数据块
 │   └── README.md
 ├── build/                 ← 中间产物 + 调试变体（gitignore，可随时删）
-├── tests/                 ← 十五套测试，改完必跑（共 934 项断言）
+├── tests/                 ← 十五套测试，改完必跑（共 937 项断言）
 ├── logs/                  ← 本机调试日志（gitignore）
 └── docs/                  ← 结论与取证，入口是 docs/INDEX.md
     ├── INDEX.md                    ← 文档索引（按角色给出阅读顺序）
@@ -159,19 +159,26 @@ chaoxing-helper/
     - **失败要分类**：未收录（`-1`）**不算失败**、不熔断；流控（`-2`）退避重试；
       只有网络错误 / 超时才计入熔断；
     - 题库 Token 保持**选填**（实测匿名可用），任何 Key / Token 都不进源码与文档示例。
-21. **正式版的更新通道走 jsDelivr**（v1.11.5 起）：
-    - `@updateURL` / `@downloadURL` 指向 `cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist/…`，
-      **国内可直连** —— 已装的用户点「检查更新」不需要梯子；
+21. **正式版的更新通道走 jsDelivr 的大陆镜像**（v1.11.5 起走 jsDelivr，v1.11.6 起走大陆镜像）：
+    - `@updateURL` / `@downloadURL` 指向 `jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@main/dist/…`，
+      **解析到国内 IP**（218.92.141.99 / 223.215.161.212）—— 已装的用户点「检查更新」不需要梯子；
       调试变体仍然指向本机 `127.0.0.1:8124`（本机自用必须走本机）；
-    - **GitHub Releases 照常发版**，作为 jsDelivr 走不通时的备用通道（地址不变）；
-    - jsDelivr 有**缓存延迟**（几分钟到几十分钟），发新版后别急着断定「更新没生效」；
-    - **推送顺序**：先推 `main`（jsDelivr 读的是 `main` 分支的 `dist/`），再发 Release；
-    - **发版必须清 jsDelivr 缓存**：`node src/tools/purge-cdn.cjs`。
+    - **为什么不用 `cdn.jsdelivr.net`**：它落在 Cloudflare，社区一致反馈「国内几乎不可用」，
+      实测纯直连 10 轮平均 2.81 s / 401 KB/s，而大陆镜像 0.87 s / 943 KB/s；
+      真实案例：朋友（Mac + Edge + 国内无代理）连它打不开。
+      **别再用单次测速下结论** —— 单次采样方差能到 5 倍，要多轮交错测；
+    - **两个地址必须同域不同路径**（`.meta.js` / `.user.js`）：
+      脚本猫在 meta.js 取不到时会自动回退去下载完整脚本再解析元数据
+      （`deriveMetaUrl(downloadUrl) === checkUpdateUrl`），写成同一路径这条冗余就失效了；
+    - **GitHub Releases 照常发版**，作为镜像走不通时的备用通道（地址不变）；
+    - 走 `main` 分支有**缓存延迟**（几分钟到几十分钟），发新版后别急着断定「更新没生效」；
+    - **推送顺序**：先推 `main`（CDN 读的是 `main` 分支的 `dist/`），再发 Release；
+    - **发版必须清 CDN 缓存**：`node src/tools/purge-cdn.cjs`。
       jsDelivr 的「文件树」与「文件内容」是两套缓存，不同步 ——
       实测出现过 `user.js` 已更新、`meta.js` 还是上一版的情况，
       而**旧 meta.js 会让脚本猫判定「已是最新版本」**，用户点「检查更新」没反应；
       purge 接口用 **GET**（`PURGE` 方法会拿 Cloudflare 400），
-      校验要打正式地址 `cdn.jsdelivr.net`（各 provider 缓存不同步）。
+      校验要打**正式在用的域名**（各 provider 缓存不同步）。
 
 ## 4. 本机调试通道（维护者自用）
 

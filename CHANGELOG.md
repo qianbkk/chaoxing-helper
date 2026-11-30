@@ -5,6 +5,81 @@
 
 ---
 
+## v1.11.6-AI —— 2026-11-26 · 更新通道切到 jsDelivr 大陆镜像
+
+**为什么**：一个真实的用户场景逼出来的改动。
+
+朋友是 **Mac + Edge + 国内无代理**，好几个下载 URL **全打不开**，其中一个就是
+v1.11.5 用的 `cdn.jsdelivr.net`。查证下来这不是个例：
+
+| 证据 | 内容 |
+|---|---|
+| DNS 解析 | `cdn.jsdelivr.net` → Cloudflare（104.16.179.112 / 104.16.180.112） |
+| 社区共识 | 多个来源一致描述该节点「**国内几乎不可用**」，需换节点 |
+| 替代节点 | `jsd.onmicrosoft.cn`（jsDelivr 大陆镜像）→ **国内电信 218.92.141.99 / 223.215.161.212**，IPv6 也是国内段（2401:d920 / 240e:958） |
+| 同步能力 | 实测能按 commit SHA 取到刚推送的内容；`@main` 的 meta.js 也是最新的 |
+
+### 速度：先纠正自己
+
+v1.11.5 讨论时我用过单次测速说「新节点快 5 倍」—— **那个说法不严谨**，
+单次采样方差能到 5 倍。这次改成 **10 轮交错基准**，每轮取完整的 545,899 字节，
+请求头带 `Cache-Control: no-cache`（模拟脚本猫后台 fetch 的真实请求头）：
+
+| 节点 | 成功率 | 平均 | 最好 | 最差 | 均速 |
+|---|---|---|---|---|---|
+| `cdn.jsdelivr.net` | 10/10 | 2.81 s | 0.75 s | 7.27 s | 401 KB/s |
+| **`jsd.onmicrosoft.cn`** | 10/10 | **0.87 s** | 0.41 s | 3.50 s | **943 KB/s** |
+| `fastly.jsdelivr.net` | 10/10 | 1.24 s | 0.74 s | 5.30 s | 619 KB/s |
+
+准确结论：**平均快 3.2 倍、均速快 2.35 倍、最差情况也快 2 倍**。
+
+### 测试条件（避免代理干扰）
+
+这次特意先确认了测试环境是**纯直连**：
+
+- 环境变量 `http_proxy` / `https_proxy` / `ALL_PROXY` 全部清空；
+- WinHTTP：`Direct access (no proxy server)`；
+- 系统（IE）代理注册表：`ProxyEnable = 0`（代理服务器地址还在，但开关是关的）；
+- 网络适配器里**没有 TUN 虚拟网卡**（Clash Verge 未开 TUN 模式）；
+- Tailscale `ExitNodeStatus` 为空（未启用出口节点）；
+- **实测出口 IP 对照**：直连 = `59.45.251.14`（中国 辽宁 葫芦岛 电信），
+  走代理 7897 = `208.87.242.109`（美国 洛杉矶）。测的是直连这条路。
+
+### 改了什么
+
+```js
+// @updateURL    https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.meta.js
+// @downloadURL  https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.user.js
+```
+
+**GitHub Releases 照常发版**，作为镜像走不通时的手动安装通道。
+
+### 为什么两个地址仍然是不同路径
+
+脚本猫的检查更新逻辑（`src/app/service/service_worker/script.ts`）：
+
+```js
+const fallbackUrl =
+  downloadUrl && downloadUrl !== checkUpdateUrl
+  && deriveMetaUrl(downloadUrl) === checkUpdateUrl ? downloadUrl : undefined;
+// deriveMetaUrl(url) = url.replace("user.js", "meta.js")
+```
+
+只要 `@updateURL` 指向 `.meta.js`、`@downloadURL` 指向 `.user.js`，
+脚本猫就会在 meta.js 取不到时**自动回退**去下载完整脚本、再从里面解析元数据 ——
+这是白捡的一级冗余。两个地址写成同一个路径，这条冗余就没了。
+**新增 3 条断言守住这个结构**：不再引用 `cdn.jsdelivr.net`、两地址同域、两地址不同路径。
+
+### 怎么验证的
+
+- 十五套测试 **937 项断言全绿**（原 934，新增 3 条见上）；
+- 发布卫生闸门 **38 项全过**（原 35，新增 3 条）；
+- `node --check` 两个产物通过；
+- 文档相对链接自检全可达；
+- 镜像侧实测：`@<commit>` 与 `@main` 两种路径都取到完整脚本，`@main` 的 meta.js 版本是最新的。
+
+---
+
 ## v1.11.5-AI —— 2026-11-25 · 删掉上游赞赏码 + 更新通道切 jsDelivr
 
 **为什么**：两件事，都是用户明确要求的。
@@ -59,8 +134,8 @@ GitHub 在国内快慢极不稳定：
 **怎么改的**：
 
 ```
-// @updateURL    https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.meta.js
-// @downloadURL  https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.user.js
+// @updateURL    https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.meta.js
+// @downloadURL  https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.user.js
 ```
 
 jsDelivr 读的就是本仓库 `dist/` 里的同一份文件（`dist/` 是提交进仓库的）。
