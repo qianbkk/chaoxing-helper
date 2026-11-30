@@ -199,6 +199,11 @@ curl 'http://127.0.0.1:8124/__log?tail=50'
   不会下到旧版、不会卡在更新循环（错配已从结构上消除）。
 - 检查更新要拉完整脚本（546 KB），流量与原来相同。
 
+> 📌 **发版当天就抓到过这个错配**：v1.11.8 发布后，`jsd.onmicrosoft.cn` 上
+> `@latest` 的 `meta.js` 已是 1.11.8，而 `@latest` 的 `user.js` 还指着 1.11.7。
+> 旧设计（读 meta.js、下 user.js）此刻会让用户**永远卡在更新循环**；
+> 单地址设计下两个字段指向同一个 URL，这种情况**结构上不会出现**。
+
 **安装地址**用 CDN 的**版本号路径**（首次安装更快、且不会装到上一版），
 备用是 GitHub Releases：
 `https://github.com/qianbkk/chaoxing-helper/releases/latest/download/chaoxing-helper.user.js`
