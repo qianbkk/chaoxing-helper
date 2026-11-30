@@ -193,11 +193,13 @@ curl 'http://127.0.0.1:8124/__log?tail=50'
 
 ### 已知代价（写清楚，不藏着）
 
-- CDN 边缘 `s-maxage=43200`（**12 小时**），而 `purge.jsdelivr.net` 只覆盖
-  Cloudflare + Fastly 两个 provider → `ms-cn` / `gcore` / `testingcf` 节点
-  **最多可能滞后 12 小时**才知道有新版本。这只是「晚点知道」，**无害**：
+- CDN 边缘 `s-maxage=43200`（**12 小时**），而 `purge.jsdelivr.net` 实测只覆盖
+  Cloudflare → `ms-cn` / `fastly` / `gcore` / `testingcf` 节点
+  **最多可能滞后 12 小时**才知道有新版本（发版后 3 轮实测：Cloudflare 节点立刻跟上，
+  其余四节点 3/3 轮仍停在上一版）。这只是「晚点知道」，**无害**：
   不会下到旧版、不会卡在更新循环（错配已从结构上消除）。
 - 检查更新要拉完整脚本（546 KB），流量与原来相同。
+- 要立刻拿到最新版：用安装地址 `@v1.11.8` 重装一次（新用户本来就走这条）。
 
 > 📌 **发版当天就抓到过这个错配**：v1.11.8 发布后，`jsd.onmicrosoft.cn` 上
 > `@latest` 的 `meta.js` 已是 1.11.8，而 `@latest` 的 `user.js` 还指着 1.11.7。

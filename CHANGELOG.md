@@ -100,6 +100,31 @@ v1.11.7 是「读版本号走 fastly 的 `@main`，下载走 GitHub Releases」�
 `@latest` 的字节与本地不一致时，它会再去查不可变 tag 路径，
 tag 路径一致就说明「只是别名没跟上」（报 WARN），否则才是真的 FAIL。
 
+**`@latest` 语义的复核（发版后 3 轮，间隔约 45 秒，纯直连）**：
+
+| 节点 | 第 1 轮 | 第 2 轮 | 第 3 轮 |
+|---|---|---|---|
+| `cdn.jsdelivr.net`（Cloudflare，purge 覆盖） | **1.11.8** ✅ | **1.11.8** ✅ | **1.11.8** ✅ |
+| `jsd.onmicrosoft.cn` | 1.11.7 | 1.11.7 | 1.11.7 |
+| `fastly.jsdelivr.net` | 1.11.7 | 1.11.7 | 1.11.7 |
+| `gcore.jsdelivr.net` | 1.11.7 | 1.11.7 | 1.11.7 |
+| `testingcf.jsdelivr.net` | 1.11.7 | 1.11.7 | 1.11.7 |
+
+两条结论：
+
+1. **`@latest` 确实会前进** —— Cloudflare 节点在 purge 后立刻变成 1.11.8，3/3 轮稳定，
+   不是偶发命中。而且它指向的是**不可变 tag**（`@v1.11.8` 路径与本地逐字节一致）。
+2. **别名推进不是全局的** —— 只有 purge 覆盖到的 provider（实测只有 Cloudflare）
+   立刻跟上；`ms-cn` / `fastly` / `gcore` / `testingcf` 要等自然 TTL（12 小时）。
+   ⚠️ 之前以为 purge 也覆盖 Fastly（接口返回 `providers: {CF: true, FY: true}`），
+   但这次 `@latest` 别名在 fastly 节点上**并没有跟着前进** —— 覆盖范围要按实测算。
+
+⇒ **国内用户（走 ms-cn 接入层）可能要等最多 12 小时才看到「有新版」提示**，
+这与旧设计（`@main` 同样受 12 小时 TTL 支配）是同量级，且**只是晚点知道**，
+不会下到旧版、不会卡循环。要立刻拿到 v1.11.8，用安装地址
+`https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@v1.11.8/dist/chaoxing-helper.user.js`
+重装一次即可（新用户本来就走这条）。
+
 ---
 
 ## v1.11.7-AI —— 2026-11-30 · 读版本号的节点换到 fastly（实测四个节点新鲜度差两代）
