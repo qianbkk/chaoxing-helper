@@ -33,12 +33,13 @@ const metaFile = path.join(distDir, 'chaoxing-helper.meta.js');
 const debugFile = path.join(root, 'build', 'chaoxing-helper.debug.user.js');
 
 const RELEASE_BASE = 'https://github.com/qianbkk/chaoxing-helper/releases/latest/download';
-// v1.11.6 起，两个更新地址分家：
-//   @updateURL   → CDN（只用来读版本号，要求快；滞后只影响「知道有新版」的早晚，无害）
+// v1.11.6 起，两个更新地址分家；v1.11.7 起版本号源换到 fastly 节点：
+//   @updateURL   → CDN 的 @main 分支（只用来读版本号，要求「会前进 + 快」；
+//                  实测四个 jsDelivr 节点里只有 fastly 刷新到最新字节）
 //   @downloadURL → GitHub Releases 的不可变资产（下载内容绝对确定，不会下到旧版）
 // 实测依据：CDN 的「文件树」与「文件内容」两套缓存刷新不同步，曾出现
 //   meta.js 已是新版、user.js 还是上一版 → 用户卡在更新循环。
-const CDN_BASE = 'https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@main/dist';
+const CDN_BASE = 'https://fastly.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist';
 
 let pass = 0, fail = 0;
 function t(name, actual, expect) {
@@ -79,10 +80,21 @@ t('@downloadURL 指向 GitHub Releases 的不可变资产（要求内容绝对�
 // 实测踩过的坑：CDN 的「文件树」与「文件内容」两套缓存刷新不同步，出现过
 //   meta.js 已是新版、user.js 还是上一版 → 用户下载到旧版 → 永远卡在更新循环。
 const dlLine = (src.split('\n').find((l) => l.includes('@downloadURL')) || '');
+const ulLine = (src.split('\n').find((l) => l.includes('@updateURL')) || '');
 t('@downloadURL 没有指向 @main 分支路径（防「下到旧版」倒退）',
     dlLine.includes('@main'), false);
 t('@downloadURL 不是 CDN 地址（内容必须确定，不能靠分支缓存）',
     /@downloadURL[^\r\n]*jsdelivr/.test(dlLine), false);
+t('@downloadURL 不是任何 CDN 域名（含国内接入层 onmicrosoft）',
+    /@downloadURL[^\r\n]*(jsdelivr|onmicrosoft|cdn\.)/.test(dlLine), false);
+// v1.11.7 的硬规则：@updateURL 必须「会前进」。
+//   写死 tag / SHA 的话版本号永远不变 → 用户永远看不到「有新版」。
+//   所以它只能是 @main 这类可变引用（滞后只是晚点知道，无害）。
+t('@updateURL 指向 @main 分支（版本号必须会前进）', ulLine.includes('@main'), true);
+t('@updateURL 没有写死版本号（不能是 tag / SHA 路径）',
+    /@updateURL[^\r\n]*@(v\d[\w.]+|[0-9a-f]{7,40})\//.test(ulLine), false);
+t('@updateURL 指向元数据块而不是完整脚本',
+    ulLine.includes('chaoxing-helper.meta.js'), true);
 // 两个地址承担不同职责：@updateURL 读版本号，@downloadURL 取脚本，路径不能相同
 t('更新地址与下载地址不同路径（meta.js / user.js）',
     (meta.match(/@updateURL\s+(\S+)/) || [])[1] !== (meta.match(/@downloadURL\s+(\S+)/) || [])[1], true);
