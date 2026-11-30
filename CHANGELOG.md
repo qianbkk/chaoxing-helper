@@ -5,6 +5,84 @@
 
 ---
 
+## v1.11.8-AI —— 2026-11-30 · 两个更新地址合并成同一个（CDN @latest 的完整脚本）
+
+**改了什么**：正式版的 `@updateURL` 与 `@downloadURL` 现在**是同一个地址**：
+
+```
+// @updateURL    https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@latest/dist/chaoxing-helper.user.js
+// @downloadURL  https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@latest/dist/chaoxing-helper.user.js
+```
+
+v1.11.7 是「读版本号走 fastly 的 `@main`，下载走 GitHub Releases」；本版把它合成一条通道。
+
+**为什么**：v1.11.7 那套设计有两个硬伤。
+
+1. **CDN 的 `@main` 实测不可靠。** v1.11.7 发版后逐节点逐字节比对：
+
+   | 节点 | `meta.js` | `user.js` |
+   |---|---|---|
+   | `fastly.jsdelivr.net` | 1,986 B ✅ | 545,907 B ✅（= 本地） |
+   | `jsd.onmicrosoft.cn` | 1,982 B ❌ | 545,899 B ❌（**1.11.5**） |
+   | `gcore.jsdelivr.net` | — | 545,903 B ❌ |
+   | `testingcf.jsdelivr.net` | — | 545,903 B ❌ |
+
+   同一批文件，四个节点的新鲜度**差了两代**。根因：`@main` 是**可变引用**，
+   边缘 `s-maxage=43200`（12 小时），而 `purge.jsdelivr.net` 只覆盖 Cloudflare + Fastly
+   两个 provider，刷不到其它接入层。
+
+2. **把下载放在 GitHub Releases，等于把「必须能连 GitHub」变成了更新的前提。**
+   国内直连必须作为一等约束考虑，不能只对「网络够好的人」成立。
+
+**怎么改的（依据）**：
+
+- **`@latest` 解析到不可变 tag → 内容确定；跟随最高 semver tag → 会前进。**
+  实测五个节点 `@latest` 的 `user.js` 与本地发布件**逐字节一致**：
+
+  | 节点 | 字节 | sha256 | 单样本耗时 |
+  |---|---|---|---|
+  | `jsd.onmicrosoft.cn` | 545,908 | `854f5650af08f5ef…` | 0.34 s |
+  | `gcore.jsdelivr.net` | 545,908 | 同上 | 0.65 s |
+  | `testingcf.jsdelivr.net` | 545,908 | 同上 | 0.87 s |
+  | `cdn.jsdelivr.net` | 545,908 | 同上 | 0.95 s |
+  | `fastly.jsdelivr.net` | 545,908 | 同上 | 1.04 s |
+
+  （本地 `dist/chaoxing-helper.user.js` 的 sha256 同样是 `854f5650af08f5efb6b0210e3dd3be787d23570537519b37a021f758291d4dc9`。
+  耗时是同轮单样本，只作横向参考 —— 单次采样方差能到 5 倍，结论不靠单次测速。）
+
+- **单地址 = 结构上不可能错配。** ScriptCat 源码
+  `src/app/service/service_worker/script.ts` 第 1393-1399 行：
+
+  ```ts
+  const url = script.downloadUrl || script.checkUpdateUrl;
+  return url
+    ? url === script.checkUpdateUrl
+      ? (entry.result.code as string)   // ← 复用检查更新时已取回的字节
+      : await fetchScriptBody(url)     // ← 否则再下一次
+    : "";
+  ```
+
+  两个地址相同时，更新动作**复用「检查更新时已经下载好的那份字节」** ——
+  既不二次请求，也不可能出现「版本号说是新版、下到的却是旧版」。
+  拆成两个地址就会重现 v1.11.6 踩过的坑（`ms-cn` 上 `meta.js` 已是 1.11.6、
+  `user.js` 还是 1.11.5 → 用户永远卡在更新循环）。
+
+- **完整脚本一样能解析出版本号。** ScriptCat 的 `parseMetadata` 用 HEADER_BLOCK 正则
+  从**任意文本**里提取 `==UserScript==` 块，填完整 `.user.js` 同样取得到 `@version`。
+
+- **流量账**：检查更新改拉完整脚本（546 KB），但原设计是「2 KB meta + 546 KB 下载」，
+  总流量相同，而且少一次请求。
+
+**代价（写清楚）**：CDN 边缘 `s-maxage=43200`（12 小时），且 purge 只覆盖 Cloudflare + Fastly
+→ `ms-cn` / `gcore` / `testingcf` 节点**最多可能滞后 12 小时**才知道有新版本。
+这只是「晚点知道」，**无害**（错配已从结构上消除，不会下到旧版、不会卡在更新循环）。
+
+**验证**：942 项断言全绿（新增 5 条：两地址必须完全相同、必须含 `@latest`、不得用 `@main`、
+不得钉死版本号/SHA、不得指向 GitHub）；卫生闸门 43 项全过；`node --check` 两个产物均通过；
+文档相对链接 117 条 0 缺失。
+
+---
+
 ## v1.11.7-AI —— 2026-11-30 · 读版本号的节点换到 fastly（实测四个节点新鲜度差两代）
 
 **为什么**：v1.11.6 发版后做「逐节点逐字节比对」，发现**四个 jsDelivr 节点的新鲜度差了两代**，

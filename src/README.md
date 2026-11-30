@@ -28,8 +28,10 @@ src/baseline/chaoxing-helper.base.js
    │                           └─ patch-v1.11.5.ps1 -Mode official ─→ build/chaoxing-helper.v1.11.5.js
    │                               └─ patch-v1.11.6.ps1 -Mode official ─→ build/chaoxing-helper.v1.11.6.js
 │                                   └─ patch-v1.11.7.ps1 -Mode official ─→ build/chaoxing-helper.user.js
-   │                                                                      ─→ dist/chaoxing-helper.user.js
-   │                                                                      ─→ build/chaoxing-helper.meta.js  ─→ dist/chaoxing-helper.meta.js
+   │                                       └─ patch-v1.11.8.ps1 -Mode official ─→ build/chaoxing-helper.v1.11.8.js
+   │                                                                                       ─→ build/chaoxing-helper.user.js
+   │                                                                                       ─→ dist/chaoxing-helper.user.js
+   │                                                                                       ─→ build/chaoxing-helper.meta.js  ─→ dist/chaoxing-helper.meta.js
    └─ patch-v1.9.0.ps1  -Mode debug   ─→ …（同一条链，每步再跑一次）─→ build/chaoxing-helper.debug.user.js
                                                                         build/chaoxing-helper.debug.meta.js
 ```
@@ -39,9 +41,9 @@ src/baseline/chaoxing-helper.base.js
 
 **两种变体只差两行元数据**（`@updateURL` / `@downloadURL`）：
 
-- **正式版** → `@updateURL` 指向 jsDelivr 国内接入镜像（读 `main` 分支的 `dist/`，
-  只用来读版本号），`@downloadURL` 指向 GitHub Releases 的 `releases/latest/download/…`
-  （下载脚本用，资产不可变）；别人装的就是它；
+- **正式版** → `@updateURL` 与 `@downloadURL` **是同一个地址**：jsDelivr 国内接入镜像
+  `jsd.onmicrosoft.cn` 的 `@latest` 完整脚本（版本号会前进、内容确定，且检查与下载
+  复用同一份字节 —— 结构上不可能下到旧版）；别人装的就是它；
 - **调试变体** → 本机接收端 `127.0.0.1:8124`，维护者自用，
   能被 AI agent 通过命令通道远程操控（`pause` / `resume` / `status` / `reload` / `goto` / `set` / `dump`）。
 
@@ -140,7 +142,7 @@ src/baseline/chaoxing-helper.base.js
 | 工具 | 作用 |
 |---|---|
 | `tools/verify-baseline-font-table.cjs` | 构建期闸门：基线内联表 vs 源表逐条一致 |
-| `tools/make-meta.cjs` | 从发布件里抽出 `==UserScript== 元数据块`，供 `@updateURL` 使用 |
+| `tools/make-meta.cjs` | 从发布件里抽出 `==UserScript== 元数据块`（Release 资产之一，供人工查看） |
 | `tools/serve-dist.cjs` | 本机发布件服务：安装/更新用，动态提供任意历史版本名的别名 |
 | `tools/serve-dist.ps1` | 启动上面的服务（包装脚本） |
 | `tools/log-sink.cjs` | 本机调试通道：日志落盘 + 远程操控 + 版本自检 + 提供 `/latest.*` |

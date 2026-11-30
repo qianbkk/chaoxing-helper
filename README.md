@@ -5,9 +5,9 @@
 
 | | |
 |---|---|
-| 当前版本 | **v1.11.7-AI** |
-| 安装地址 | https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@v1.11.7/dist/chaoxing-helper.user.js |
-| 更新方式 | 脚本已声明更新地址，在脚本管理器里点「检查更新」即可（读版本号走 CDN，下载脚本走 GitHub Releases） |
+| 当前版本 | **v1.11.8-AI** |
+| 安装地址 | https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@v1.11.8/dist/chaoxing-helper.user.js |
+| 更新方式 | 脚本已声明更新地址，在脚本管理器里点「检查更新」即可（版本号与下载用**同一个 CDN 地址**，全程走 CDN） |
 | 脚本管理器 | **ScriptCat（脚本猫）**，见 [§2](#2-安装) |
 | 许可 | GPL-3.0-or-later |
 
@@ -68,12 +68,12 @@ isCat = GM_info.scriptHandler == 'ScriptCat';
 浏览器打开下面这个地址，脚本猫会接管 `.user.js` 并弹出安装页，点「安装」：
 
 ```
-https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@v1.11.7/dist/chaoxing-helper.user.js
+https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@v1.11.8/dist/chaoxing-helper.user.js
 ```
 
 > 必须通过 http(s) 打开才会触发安装；用 `file://` 打开只会被当成纯文本渲染。
 
-> 📌 **为什么安装地址用版本号路径（`@v1.11.7`）而不是 `@main`**：
+> 📌 **为什么安装地址用版本号路径（`@v1.11.8`）而不是 `@main`**：
 > 实测 `jsd.onmicrosoft.cn` 的 `@main` 分支路径**刷新不可靠** ——
 > v1.11.6 发布后 40 分钟，那里的 `user.js` 仍然是 1.11.5。
 > 而**不可变路径（tag / 提交 SHA）是新的缓存键，第一次请求就取到最新内容**
@@ -81,7 +81,7 @@ https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@v1.11.7/dist/chaoxing-help
 > 所以安装地址钉在**版本号**上：新用户装到的永远是那个正式版，不会装到上一版。
 > 每个版本的 tag 安装地址见 [§5 版本记录](#5-版本记录) 与 Release 页。
 >
-> 权威备用（永远指向当前正式版，但国内直连慢）：
+> 备用（永远指向当前正式版，但国内直连慢）：
 > ```
 > https://github.com/qianbkk/chaoxing-helper/releases/latest/download/chaoxing-helper.user.js
 > ```
@@ -146,110 +146,71 @@ curl 'http://127.0.0.1:8124/__log?tail=50'
 
 ## 3. 自动更新怎么工作
 
-脚本元数据里声明了两个**各司其职**的地址：
+脚本元数据里声明的是**同一个地址** —— 它既是版本号源，也是下载源：
 
 ```
-// @updateURL    https://fastly.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.meta.js
-// @downloadURL  https://github.com/qianbkk/chaoxing-helper/releases/latest/download/chaoxing-helper.user.js
+// @updateURL    https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@latest/dist/chaoxing-helper.user.js
+// @downloadURL  https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@latest/dist/chaoxing-helper.user.js
 ```
 
-| 字段 | 干什么 | 走哪条通道 | 为什么 |
+| 字段 | 干什么 | 通道 | 为什么 |
 |---|---|---|---|
-| `@updateURL` | 读**版本号**（2 KB 的 meta.js） | CDN（`fastly.jsdelivr.net`） | 要**会前进**（版本号不能钉死）+ 要**快**（国内直连不用梯子） |
-| `@downloadURL` | 下载**完整脚本**（546 KB） | GitHub Releases | 要**内容绝对确定**。Release 资产不可变，`releases/latest` 永远返回当前正式版 |
+| `@updateURL` | 读**版本号** | jsDelivr 大陆镜像 `@latest` 的完整脚本 | 要**会前进**（版本号不能钉死） |
+| `@downloadURL` | 下载**完整脚本**（546 KB） | **同一个 URL** | 同一个缓存键 → 「检查到的版本号」与「下载到的字节」必然是同一份 |
 
-**为什么下载不也走 CDN？** —— 这是 v1.11.6 发版时实测出来的硬规则：
+### 为什么两个字段用同一个地址
 
-> **任何 CDN 的 `@main` 分支路径都不能当 `@downloadURL`。**
-> CDN 的「文件树」与「文件内容」是**两套缓存，刷新不同步**。
-> v1.11.6 发版实测抓到过这个现场：
-> `jsd.onmicrosoft.cn` 上 **`meta.js` 已是 1.11.6，`user.js` 还是 1.11.5**（轮询 5 分钟未刷新）。
-> 那个状态很危险 ——
-> 用户点「检查更新」→ 读 meta.js 得知「有新版」→ 去下载 → 拿到旧版 → 装完版本没变 →
-> 下次检查还是「有新版」→ **用户永远卡在更新循环里**。
->
-> GitHub Releases 的资产是**不可变**的，`releases/latest/download/<文件名>`
-> 既不会滞后、也不会取到半个旧文件，而且 `latest` 会随新 Release 前进 ——
-> **内容确定 + 会前进**，两个要求同时满足。
+三条依据（依据细节见 [src/patches/patch-v1.11.8.ps1](src/patches/patch-v1.11.8.ps1) 顶部注释）：
 
-而 `@updateURL` 留在 CDN 是安全的：它只用来读版本号，
-**万一滞后，后果仅仅是「用户晚一点才知道有新版」——无害。**
+1. **内容确定 + 会前进**：`@latest` 解析到仓库的**不可变 tag**。
+   实测五个节点 `@latest` 的 `user.js` 与本地发布件**逐字节一致**
+   （sha256 `854f5650af08f5ef…`，545,908 B）；发新 tag 后 `@latest` 自动前进，地址一个字都不用改。
 
-### 🚨 第二条铁律：`@updateURL` 不能写死版本号
+2. **结构上不可能错配**（最要紧的一条）：ScriptCat 源码
+   `src/app/service/service_worker/script.ts` 第 1393-1399 行 ——
+   当下载地址与检查地址是同一个 URL 时，更新动作**直接复用「检查更新时已经取回的那份字节」**，
+   不二次下载，也就不可能出现「版本号说是新版、下到的却是旧版」。
 
-`@updateURL` 的职责是「读到**最新**版本号」，所以它**必须会前进**：
+   拆成两个地址（`meta.js` + `user.js`）会重现 v1.11.6 踩过的坑：
+   CDN 的「文件树」与「文件内容」是**两套缓存，刷新不同步** ——
+   实测 `jsd.onmicrosoft.cn` 上 **`meta.js` 已是 1.11.6、`user.js` 还是 1.11.5**。
+   那个状态会让用户点「检查更新」→ 得知有新版 → 下载到旧版 → 版本没变 →
+   下次检查还是「有新版」→ **永远卡在更新循环里**。
 
-| 写法 | 会不会前进 | 结论 |
-|---|---|---|
-| `@main`（分支，可变引用） | ✅ 会 | ✅ 唯一可用 |
-| `@v1.11.7`（tag） | ❌ 永远停在 1.11.7 | ❌ 用户永远看不到下一版 |
-| `@<commit SHA>` | ❌ 同上 | ❌ 同上 |
+3. **完整脚本一样能解析出版本号**：ScriptCat 的 `parseMetadata` 用 HEADER_BLOCK 正则
+   从**任意文本**里提取 `==UserScript==` 块，填完整 `.user.js` 同样取得到 `@version`。
 
-> 📌 **tag / SHA 路径对「下载」是优点（不可变、内容确定），
-> 对「读版本号」反而是缺点（钉死不动）** —— 两件事的诉求正好相反。
+> 流量账：检查更新改成拉完整脚本（546 KB），但原设计是「2 KB meta + 546 KB 下载」，
+> **总流量相同**，而且现在少一次请求。
 
-### CDN 节点的新鲜度：实测四个节点差了两代
+### 三条硬规则（写进 AGENTS.md，也有测试守着）
 
-v1.11.6 推完 main 约 40 分钟后，逐节点逐字节比对 CDN 上的 `dist/`：
+| 规则 | 为什么 |
+|---|---|
+| ① 两个地址必须是**同一个地址** | 检查与下载不可能错配 —— v1.11.6 的更新循环就是这么来的 |
+| ② 地址必须**会前进**：用 `@latest`，不钉死版本号 / SHA，也不用 `@main` 分支 | 钉死 → 用户永远看不到下一版；`@main` 是可变引用，各节点新鲜度差两代 |
+| ③ 更新通道以 **CDN 为唯一出口**，GitHub Releases 降级为备用安装地址 | 国内直连是一等约束，不能把「必须能连 GitHub」当前提 |
 
-| 节点 | `meta.js` | `user.js` |
-|---|---|---|
-| **`fastly.jsdelivr.net`（现用作 @updateURL）** | 1,986 B ✅ **= 本地** | 545,907 B ✅ **= 本地** |
-| `jsd.onmicrosoft.cn` | 1,982 B ❌（旧设计） | 545,899 B ❌（**1.11.5**） |
-| `gcore.jsdelivr.net` | — | 545,903 B ❌（旧设计） |
-| `testingcf.jsdelivr.net` | — | 545,903 B ❌（旧设计） |
+### 已知代价（写清楚，不藏着）
 
-**同一个仓库、同一批文件，四个节点的「新鲜度」差了两代。**
-
-**根因不是「某个节点坏了」，而是 `@main` 是可变引用**：实测同一时刻的三个 ref —
-
-```
-jsd.onmicrosoft.cn@main/dist/…user.js    → 545,899 B（1.11.5）❌
-jsd.onmicrosoft.cn@v1.11.6/dist/…user.js → 545,907 B（1.11.6）✅ 1.08 s
-jsd.onmicrosoft.cn@<SHA>/dist/…user.js   → 545,907 B（1.11.6）✅ 1.22 s
-```
-
-**不可变 ref 是新缓存键，第一次请求就取到最新内容；只有 `@main` 会被缓存卡住。**
-（也因此：**安装地址不该用 `@main`**，见 §2.2 —— 现在钉在版本号上。）
-
-### 各节点速度（2 KB 的 meta.js，纯直连 10 轮交错）
-
-| 节点 | 成功率 | 平均 |
-|---|---|---|
-| `jsd.onmicrosoft.cn` | 10/10 | 148 ms |
-| `gcore.jsdelivr.net` | 10/10 | 288 ms |
-| `testingcf.jsdelivr.net` | 10/10 | 298 ms |
-| **`fastly.jsdelivr.net`** | 10/10 | **405 ms** |
-| GitHub Releases 直连 | ✅ | **23.1 s**（2 KB 也是 23 秒 —— 慢在握手与跳转，不在带宽） |
-
-> 📌 **为什么版本号源不选最快的 ms-cn，而选快不了多少的 fastly**：
-> 延迟对这个用途无所谓（都是亚秒级），**要紧的是刷新可靠性** ——
-> 实测只有 fastly 的 `@main` 刷新到了最新字节。
->
-> 📌 **一个要纠正的说法**：`jsd.onmicrosoft.cn` 常被叫「大陆镜像」，
-> 但从响应头看，它的**边缘节点和 `cdn.jsdelivr.net` 完全一样**（`cache-fra-…-FRA`、`cache-nrt-…-NRT`），
-> 只是接入层在国内、且走 Tencent EdgeOne。
-> 它**快在命中热缓存，不在线路**；代价是刷新更顽固（边缘 `Age` 1610 s vs 146 s）、purge 刷不到。
->
-> 📌 **测速方法提醒**：单次采样方差能到 5 倍，别拿一次的结果下结论 ——
-> 上面的数字是 10 轮交错测量的统计值。
-
-> ⚠️ **代价**：CDN 走 `main` 分支有**缓存延迟**，不是提交即到。
-> 发完新版如果还显示旧版本，等一会儿再点一次「检查更新」。
+- CDN 边缘 `s-maxage=43200`（**12 小时**），而 `purge.jsdelivr.net` 只覆盖
+  Cloudflare + Fastly 两个 provider → `ms-cn` / `gcore` / `testingcf` 节点
+  **最多可能滞后 12 小时**才知道有新版本。这只是「晚点知道」，**无害**：
+  不会下到旧版、不会卡在更新循环（错配已从结构上消除）。
+- 检查更新要拉完整脚本（546 KB），流量与原来相同。
 
 **安装地址**用 CDN 的**版本号路径**（首次安装更快、且不会装到上一版），
-权威备用是 GitHub Releases：
+备用是 GitHub Releases：
 `https://github.com/qianbkk/chaoxing-helper/releases/latest/download/chaoxing-helper.user.js`
 
-两个必须知道的实现细节（读脚本管理器源码 + 本机实测确认）：
+三个必须知道的实现细节（读脚本管理器源码 + 本机实测确认）：
 
-1. `@updateURL` 与 `@downloadURL` **必须同时声明**，只声明一个不生效；
-2. `@updateURL` 返回的内容会被当作元数据块解析，所以它必须是 `==UserScript==` 元数据块
-   （`.meta.js`），不是 Greasy Fork 的 JSON —— 这就是 Release 上要挂两个资产的原因。
-3. 脚本猫在 `.meta.js` 取不到时会自动回退去下载完整脚本再解析元数据
-   （判据是 `deriveMetaUrl(downloadUrl) === checkUpdateUrl`）——
-   本项目把两个地址分家之后这条一级冗余不再触发，**这是有意的**：
-   `@downloadURL` 必须指向内容确定的来源，不能交给 CDN 的分支路径。
+1. `@updateURL` 与 `@downloadURL` **必须同时声明**，只声明一个不生效
+   （ScriptCat 的 `parseScriptFromCode`：缺一个就回退成从安装地址推算）；
+2. `@updateURL` 返回的内容会被拿去解析元数据 —— 完整 `.user.js` 里带 `==UserScript==` 块，
+   所以解析得出来（本项目不再依赖 `.meta.js` 走这条路）；
+3. Release 上仍然挂 `.meta.js` 资产 —— 方便人工查看某个版本的元数据，
+   但脚本的更新通道**不再指向它**。
 
 ---
 
@@ -278,7 +239,8 @@ chaoxing-helper/
 │   │   ├── patch-v1.11.4.ps1        ← v1.11.4：右栏位置修复 + 文案收敛
 │   │   ├── patch-v1.11.5.ps1        ← v1.11.5：删上游赞赏码 + 更新通道切 jsDelivr
 │   │   ├── patch-v1.11.6.ps1        ← v1.11.6：更新通道重新设计（检查读版本号 / 下载走不可变资产）
-│   │   └── patch-v1.11.7.ps1        ← v1.11.7：版本号源换到 fastly（实测唯一刷新到最新字节的节点）
+│   │   ├── patch-v1.11.7.ps1        ← v1.11.7：版本号源换到 fastly（实测唯一刷新到最新字节的节点）
+│   │   └── patch-v1.11.8.ps1        ← v1.11.8：两个更新地址合并成同一个（@latest 的完整脚本）
 │   ├── modules/                     ← 整块注入脚本的独立模块源码（分「活源码」「历史快照」两组）
 │   │   ├── loghist.v1.10.js         ← 【活】运行日志按标签页会话化（patch-v1.10.0 读入）
 │   │   ├── autorun.v1.11.js         ← 【活】全程托管模式（patch-v1.11.0 读入）
@@ -310,9 +272,9 @@ chaoxing-helper/
 ├── dist/                            ← 发布件（提交进版本库，也是 Release 的资产源）
 │   ├── README.md
 │   ├── chaoxing-helper.user.js      ← ★当前发布版
-│   └── chaoxing-helper.meta.js      ← ★它的元数据块（@updateURL 指向的资产）
+│   └── chaoxing-helper.meta.js      ← ★它的元数据块（供人工查看；更新通道已不指向它）
 ├── build/                           ← 构建中间产物 + 调试变体，已 gitignore，可随时删
-├── tests/                           ← 十五套测试，改完必跑（共 940 项断言）
+├── tests/                           ← 十五套测试，改完必跑（共 942 项断言）
 │   ├── ai-module.test.js            ← AI 模块单元测试（fake DOM，43 断言）
 │   ├── ai-integration.test.js       ← 端到端集成测试（mock OpenAI 服务，14 断言）
 │   ├── debugcmd.test.js             ← 调试命令通道 + 接收端往返（71 断言）
@@ -368,7 +330,7 @@ notepad src\build.ps1
 # 2. 一键重建（完整性闸门 + 两个产物的语法校验）
 pwsh -File src\build.ps1
 
-# 3. 跑测试（改完必跑，十五套都指向 dist/ 里的当前发布件，合计 940 项断言）
+# 3. 跑测试（改完必跑，十五套都指向 dist/ 里的当前发布件，合计 942 项断言）
 Get-ChildItem tests\*.test.js | ForEach-Object { node $_.FullName }
 
 # 4. 单独语法校验
@@ -445,6 +407,8 @@ gh release create vX.Y.Z --title "vX.Y.Z" --notes "……" `
 | **v1.11.5-AI** | **2026-11-25** | **删掉上游赞赏码**（任务列表里那张内联 base64 的微信小程序码，是上游作者的打赏码，不该出现在我们的公开版）；**更新通道切到 jsDelivr**（`@updateURL`/`@downloadURL` 改走国内可直连的 CDN，点「检查更新」不再需要梯子；GitHub Releases 继续发版作备用）；发布件体积 715,631 → 545,899 字节 |
 | **v1.11.6-AI** | **2026-11-26** | **更新通道重新设计：两个地址分家** —— `@updateURL`（读版本号）走 jsDelivr 国内接入镜像 `jsd.onmicrosoft.cn`，`@downloadURL`（下载脚本）走 GitHub Releases。起因是朋友（Mac + Edge + 国内无代理）好几个 URL 全打不开，其中包括 `cdn.jsdelivr.net`；纯直连 10 轮基准：平均 **2.81 s → 0.87 s**、均速 **401 → 943 KB/s**。发版时实测抓到「CDN 的 `meta.js` 已更新、`user.js` 还是旧版」的错配（两套缓存不同步），会让用户**永远卡在更新循环里**，所以下载通道改用**不可变**的 Release 资产。新增断言守住「`@downloadURL` 不得指向 `@main`」「`@downloadURL` 不是 CDN 地址」 |
 | **v1.11.7-AI** | **2026-11-30** | **读版本号的节点换到 fastly** —— v1.11.6 发版后逐节点逐字节实测：推完 main 约 40 分钟，四个 jsDelivr 节点里**只有 `fastly.jsdelivr.net` 刷新到了最新字节**（`ms-cn` 的 `user.js` 还停在 1.11.5，`gcore`/`testingcf` 停在上一版设计）。根因是 `@main` 是**可变引用**，而不可变 ref（tag / SHA）是新缓存键、第一次请求就取到最新内容（实测 `@v1.11.6` 1.08 s、`@<SHA>` 1.22 s，字节与本地一致）。因此 `@updateURL` 改指 fastly 的 `@main`，`@downloadURL` 仍是 GitHub Releases 的不可变资产（内容确定 + 会前进）；**安装地址也钉到版本号路径**（`@v1.11.7`），避免新用户从 `@main` 装到上一版。新增 4 条断言：`@updateURL` 必须指向 `@main`（版本号要会前进）、不得写死 tag/SHA、必须指向 meta.js；`@downloadURL` 不得是任何 CDN 域名 |
+
+| **v1.11.8-AI** | **2026-11-30** | **两个更新地址合并成同一个** —— `@updateURL` 与 `@downloadURL` 现在都指向 `jsd.onmicrosoft.cn` 的 `@latest` 完整脚本。起因是 v1.11.7 那套「读版本号走 CDN `@main`、下载走 GitHub Releases」有两个硬伤：CDN 的 `@main` 是**可变引用**，实测四个节点新鲜度差两代（`ms-cn` 的 `user.js` 停在 1.11.5）；而把下载放在 GitHub Releases，等于把「必须能连 GitHub」变成了更新的前提。新设计里 `@latest` 解析到**不可变 tag**（实测五个节点 `@latest` 的 `user.js` 与本地发布件**逐字节一致**，sha256 `854f5650af08f5ef…`，545,908 B），版本号**会前进**、内容**确定**；更重要的是 ScriptCat 源码（`service_worker/script.ts` 第 1393-1399 行）在两个地址相同时会**复用检查更新时已取回的那份字节** → 结构上不可能「版本号说是新版、下到的却是旧版」，v1.11.6 的更新循环坑就此消失。代价写清楚：CDN 边缘 `s-maxage=43200`（12 小时）且 purge 只覆盖 Cloudflare+Fastly，`ms-cn`/`gcore`/`testingcf` 最多滞后 12 小时才知道有新版本（只是「晚点知道」，无害）；检查更新改拉完整脚本，总流量与原来相同。新增 5 条断言：两地址必须完全相同、必须含 `@latest`、不得用 `@main`、不得钉死版本号/SHA、不得指向 GitHub |
 
 > 详细记录见 [CHANGELOG.md](CHANGELOG.md)。
 

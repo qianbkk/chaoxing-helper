@@ -34,7 +34,7 @@ chaoxing-helper/
 │   ├── chaoxing-helper.meta.js   ← 只有 ==UserScript== 元数据块
 │   └── README.md
 ├── build/                 ← 中间产物 + 调试变体（gitignore，可随时删）
-├── tests/                 ← 十五套测试，改完必跑（共 940 项断言）
+├── tests/                 ← 十五套测试，改完必跑（共 942 项断言）
 ├── logs/                  ← 本机调试日志（gitignore）
 └── docs/                  ← 结论与取证，入口是 docs/INDEX.md
     ├── INDEX.md                    ← 文档索引（按角色给出阅读顺序）
@@ -159,37 +159,44 @@ chaoxing-helper/
     - **失败要分类**：未收录（`-1`）**不算失败**、不熔断；流控（`-2`）退避重试；
       只有网络错误 / 超时才计入熔断；
     - 题库 Token 保持**选填**（实测匿名可用），任何 Key / Token 都不进源码与文档示例。
-21. **正式版的更新通道：两个地址分家**（v1.11.6 起，v1.11.7 换节点）：
-    - `@updateURL` → `fastly.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.meta.js`
-      （**只用来读版本号**，要求「会前进 + 快」）；
-    - `@downloadURL` → `https://github.com/qianbkk/chaoxing-helper/releases/latest/download/chaoxing-helper.user.js`
-      （**下载脚本**，要求内容绝对确定；Release 资产不可变，`latest` 永远指向当前正式版）；
+21. **正式版的更新通道：两个地址合并成同一个**（v1.11.8 起）：
+    - `@updateURL` 与 `@downloadURL` **都** →
+      `https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@latest/dist/chaoxing-helper.user.js`
+      （同一个地址：既是版本号源，也是下载源）；
     - 调试变体仍然指向本机 `127.0.0.1:8124`（本机自用必须走本机）；
-    - **🚨 铁律一：任何 CDN 的 `@main` 分支路径都不能当 `@downloadURL`**。
-      CDN 的「文件树」与「文件内容」是两套缓存，**刷新不同步** ——
-      实测出现过 `meta.js` 已是新版、`user.js` 还是上一版，
-      而这会让用户**永远卡在更新循环里**（读到「有新版」→ 下到旧版 → 装完版本没变）。
-      `tests/release-meta.test.js` 有断言专门守这条。
-    - **🚨 铁律二：`@updateURL` 不能写死版本号**（不能是 tag / SHA 路径）。
-      它要读的是「**最新**版本号」，钉死就永远停在那一版，用户再也看不到下一版。
-      所以它只能是 `@main` 这类**会前进**的可变引用。
-      > 📌 **tag / SHA 对「下载」是优点（不可变、内容确定），对「读版本号」反而是缺点（钉死不动）**
-      > —— 两个字段的诉求正好相反，不能互相套用对方的路径形态。
-    - **@updateURL 留在 CDN 是安全的**：它只读版本号，滞后只影响「知道有新版」的早晚，**无害**。
-      （不能改走 GitHub Releases：实测 2 KB 的 meta.js 直连也要 23.1 s，而 CDN 只要 0.15–0.4 s。）
+    - **🚨 铁律一：两个地址必须是同一个地址**。
+      依据是 ScriptCat 源码 `src/app/service/service_worker/script.ts` 第 1393-1399 行：
+      下载地址与检查地址相同时，更新动作**直接复用「检查更新时已经取回的那份字节」**
+      （`url === script.checkUpdateUrl ? entry.result.code : await fetchScriptBody(url)`），
+      因此**结构上不可能**出现「版本号说是新版、下到的却是旧版」。
+      拆成两个地址（`meta.js` + `user.js`）会重现 v1.11.6 的错配 ——
+      CDN 的「文件树」与「文件内容」是两套缓存、刷新不同步
+      （实测 `ms-cn` 上 `meta.js` 已是 1.11.6、`user.js` 还是 1.11.5），
+      用户会**永远卡在更新循环里**。`tests/release-meta.test.js` 有断言专门守这条。
+    - **🚨 铁律二：地址必须会前进** —— 用 `@latest`（解析到**不可变 tag**），
+      **不钉死版本号 / SHA**，也**不用 `@main` 分支**。
+      钉死 → 用户永远看不到下一版；
+      `@main` 是可变引用，实测四个节点新鲜度差两代（`ms-cn` 的 `user.js` 还停在 1.11.5）。
+    - **🚨 铁律三：更新通道以 CDN 为唯一出口**，不把「必须能连 GitHub」当前提
+      （国内直连是一等约束）；GitHub Releases 降级为**备用安装地址**。
+    - **为什么 `@latest` 成立**：它解析到仓库的**不可变 tag** → 内容确定；
+      同时跟随最高 semver tag → 版本号会前进（发新 tag 就自动前进，地址一个字都不用改）。
+      实测五个节点 `@latest` 的 `user.js` 与本地发布件**逐字节一致**
+      （sha256 `854f5650af08f5ef…`，545,908 B）。
+    - **已知代价（写清楚，别藏着）**：CDN 边缘 `s-maxage=43200`（12 小时），
+      `purge.jsdelivr.net` 只覆盖 Cloudflare + Fastly → `ms-cn` / `gcore` / `testingcf`
+      最多可能**滞后 12 小时**才知道有新版本。这只是「晚点知道」，**无害**
+      （错配已从结构上消除）。检查更新改拉完整脚本（546 KB），
+      总流量与原来「2 KB meta + 546 KB 下载」相同，且少一次请求。
     - **别再用单次测速下结论**：单次采样方差能到 5 倍，要 10 轮交错测。
       也别把 `jsd.onmicrosoft.cn` 当成「国内节点」—— 响应头显示它的边缘节点和
       `cdn.jsdelivr.net` **完全一样**（FRA + NRT），只是接入层在国内，
       **快在命中、不在线路**，而且刷新更顽固（边缘 Age 1610s vs 146s）、purge 刷不到。
-    - **CDN 节点的新鲜度会差好几代**（v1.11.7 实测：推完 main 约 40 分钟，
-      四个节点里只有 fastly 刷新到最新字节，`ms-cn` 的 `user.js` 还停在 1.11.5）。
-      **根因不是「节点坏了」，而是 `@main` 是可变引用**：不可变 ref（tag / SHA）是新缓存键，
-      第一次请求就取到最新内容（实测 `@v1.11.6` 1.08 s、`@<SHA>` 1.22 s，字节与本地一致）。
-      ⇒ **安装地址要钉版本号路径**，别用 `@main`（否则新用户装到上一版）。
+    - **安装地址要钉版本号路径**（`@v1.11.8`），别用 `@main`（否则新用户装到上一版）。
     - **发版必须校验字节，不能只看版本号**：`node src/tools/verify-cdn.cjs`
       （只看 `meta.js` 的 `@version` 会得到「已同步」的假结论）；
-      `node src/tools/purge-cdn.cjs` 只能刷 jsDelivr 主站，**刷不到国内接入层**；
-    - **推送顺序**：先推 `main`（CDN 读的是 `main` 分支的 `dist/`），再发 Release。
+    - **推送顺序**：先推 `main`（含 `dist/`）→ 再打并推 **tag** → 最后发 Release。
+      CDN 的 `@latest` 跟着 **tag** 走，tag 不存在它就不会前进。
 
 ## 4. 本机调试通道（维护者自用）
 

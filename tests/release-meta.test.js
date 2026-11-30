@@ -5,7 +5,8 @@
 //
 //   ① 发布件的形态对不对
 //      · dist/ 里只留当前发布件（脚本 + 它的元数据块），文件名固定不带版本号；
-//      · 正式版声明的更新地址指向 GitHub Releases 的固定资产名；
+//      · 正式版声明的更新地址是同一个地址（jsDelivr 大陆镜像 @latest 的完整脚本），
+//        既是「会前进的版本号源」，也是「内容确定的下载源」，且不依赖 GitHub；
 //      · 元数据块能被 ScriptCat 的 HEADER_BLOCK 规则解析出 @version；
 //      · 调试变体（build/）指向本机接收端，且与正式版**版本号一致**
 //        —— 不一致的话接收端的版本自检会误判，调试更新链路直接断掉。
@@ -32,14 +33,20 @@ const scriptFile = path.join(distDir, 'chaoxing-helper.user.js');
 const metaFile = path.join(distDir, 'chaoxing-helper.meta.js');
 const debugFile = path.join(root, 'build', 'chaoxing-helper.debug.user.js');
 
-const RELEASE_BASE = 'https://github.com/qianbkk/chaoxing-helper/releases/latest/download';
-// v1.11.6 起，两个更新地址分家；v1.11.7 起版本号源换到 fastly 节点：
-//   @updateURL   → CDN 的 @main 分支（只用来读版本号，要求「会前进 + 快」；
-//                  实测四个 jsDelivr 节点里只有 fastly 刷新到最新字节）
-//   @downloadURL → GitHub Releases 的不可变资产（下载内容绝对确定，不会下到旧版）
-// 实测依据：CDN 的「文件树」与「文件内容」两套缓存刷新不同步，曾出现
-//   meta.js 已是新版、user.js 还是上一版 → 用户卡在更新循环。
-const CDN_BASE = 'https://fastly.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist';
+// v1.11.8 起，两个更新地址**合并成同一个**（jsDelivr 大陆镜像 @latest 的完整脚本）：
+//   @updateURL   ┐
+//                ├→ https://jsd.onmicrosoft.cn/gh/…@latest/dist/chaoxing-helper.user.js
+//   @downloadURL ┘
+// 为什么合并（依据见 src/patches/patch-v1.11.8.ps1 顶部注释）：
+//   ① @latest 解析到不可变 tag → 内容确定；跟随最高 semver tag → 版本号会前进；
+//   ② 单地址时 ScriptCat 更新动作直接复用「检查更新时已取回的字节」
+//      （service_worker/script.ts 1393-1399 行）→ 结构上不可能「版本号说是新版、
+//      下到的却是旧版」，v1.11.6 踩过的更新循环坑因此消失；
+//   ③ 完整 .user.js 一样能被 parseMetadata 解析出 @version；
+//   ④ 全程不依赖 GitHub，国内直连可用。
+const CDN_BASE = 'https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@latest/dist';
+const UPDATE_URL = CDN_BASE + '/chaoxing-helper.user.js';
+const DOWNLOAD_URL = CDN_BASE + '/chaoxing-helper.user.js';
 
 let pass = 0, fail = 0;
 function t(name, actual, expect) {
@@ -72,32 +79,33 @@ t('发布件有 @version', typeof ver === 'string' && ver.length > 0, true);
 
 section('2) 正式版的更新地址');
 const meta = fs.existsSync(metaFile) ? fs.readFileSync(metaFile, 'utf8') : '';
-t('@updateURL 指向 CDN 的元数据块（只用来读版本号，要求快）',
-    src.includes('// @updateURL    ' + CDN_BASE + '/chaoxing-helper.meta.js'), true);
-t('@downloadURL 指向 GitHub Releases 的不可变资产（要求内容绝对确定）',
-    src.includes('// @downloadURL  ' + RELEASE_BASE + '/chaoxing-helper.user.js'), true);
-// v1.11.6 的硬规则：@downloadURL 绝不能指向任何 CDN 的 @main 分支路径。
-// 实测踩过的坑：CDN 的「文件树」与「文件内容」两套缓存刷新不同步，出现过
-//   meta.js 已是新版、user.js 还是上一版 → 用户下载到旧版 → 永远卡在更新循环。
+t('@updateURL 指向 CDN @latest 的完整脚本（单地址：检查与下载同一份字节）',
+    src.includes('// @updateURL    ' + UPDATE_URL), true);
+t('@downloadURL 与 @updateURL 完全相同（避免两套缓存错配 → 更新循环）',
+    src.includes('// @downloadURL  ' + DOWNLOAD_URL), true);
 const dlLine = (src.split('\n').find((l) => l.includes('@downloadURL')) || '');
 const ulLine = (src.split('\n').find((l) => l.includes('@updateURL')) || '');
-t('@downloadURL 没有指向 @main 分支路径（防「下到旧版」倒退）',
-    dlLine.includes('@main'), false);
-t('@downloadURL 不是 CDN 地址（内容必须确定，不能靠分支缓存）',
-    /@downloadURL[^\r\n]*jsdelivr/.test(dlLine), false);
-t('@downloadURL 不是任何 CDN 域名（含国内接入层 onmicrosoft）',
-    /@downloadURL[^\r\n]*(jsdelivr|onmicrosoft|cdn\.)/.test(dlLine), false);
-// v1.11.7 的硬规则：@updateURL 必须「会前进」。
-//   写死 tag / SHA 的话版本号永远不变 → 用户永远看不到「有新版」。
-//   所以它只能是 @main 这类可变引用（滞后只是晚点知道，无害）。
-t('@updateURL 指向 @main 分支（版本号必须会前进）', ulLine.includes('@main'), true);
-t('@updateURL 没有写死版本号（不能是 tag / SHA 路径）',
-    /@updateURL[^\r\n]*@(v\d[\w.]+|[0-9a-f]{7,40})\//.test(ulLine), false);
-t('@updateURL 指向元数据块而不是完整脚本',
-    ulLine.includes('chaoxing-helper.meta.js'), true);
-// 两个地址承担不同职责：@updateURL 读版本号，@downloadURL 取脚本，路径不能相同
-t('更新地址与下载地址不同路径（meta.js / user.js）',
-    (meta.match(/@updateURL\s+(\S+)/) || [])[1] !== (meta.match(/@downloadURL\s+(\S+)/) || [])[1], true);
+const ulUrl = ulLine.replace(/^\s*\/\/\s*@updateURL\s+/, '').trim();
+const dlUrl = dlLine.replace(/^\s*\/\/\s*@downloadURL\s+/, '').trim();
+t('两个地址解析后确实相同', ulUrl === dlUrl, true);
+// v1.11.8 的硬规则一：地址必须会前进 —— 钉死版本号/SHA 的话，用户永远看不到「有新版」。
+t('@updateURL 指向 @latest（版本号必须会前进）', ulUrl.includes('@latest'), true);
+t('@updateURL 没有钉死版本号或 SHA',
+    /@updateURL[^\r\n]*@(v?\d+\.\d+(\.\d+)?|[0-9a-f]{7,40})\//.test(ulLine), false);
+// v1.11.8 的硬规则二：不得指向 @main 分支。
+//   实测（v1.11.7 发版后逐节点逐字节比对）：@main 是可变引用，各节点新鲜度差两代
+//   —— ms-cn 的 user.js 停在 1.11.5、meta.js 停在 1.11.6，fastly/gcore/testingcf 停在 1.11.6。
+t('@updateURL 没有指向 @main 分支（可变引用，刷新不同步）', ulUrl.includes('@main'), false);
+t('@downloadURL 没有指向 @main 分支', dlUrl.includes('@main'), false);
+// v1.11.8 的硬规则三：更新通道不得以「必须能连 GitHub」为前提（国内直连是一等约束）。
+t('@updateURL 不依赖 GitHub', /github\.com|githubusercontent\.com/.test(ulUrl), false);
+t('@downloadURL 不依赖 GitHub', /github\.com|githubusercontent\.com/.test(dlUrl), false);
+// v1.11.8 的硬规则四：两个字段必须同时存在。
+//   ScriptCat 的 parseScriptFromCode：只有 updateurl 与 downloadurl 同时存在时
+//   才用它们，否则回退 deriveMetaUrl(origin) → 检查地址会指错地方。
+t('@updateURL 与 @downloadURL 两个字段都存在', !!(ulLine && dlLine), true);
+t('@updateURL 指向完整脚本（单地址设计下必须是 .user.js）',
+    ulUrl.endsWith('/chaoxing-helper.user.js'), true);
 t('正式版的元数据里没有本机地址', metaBlockOf(src).includes('127.0.0.1'), false);
 t('正式版元数据声明了仓库主页',
     metaBlockOf(src).includes('// @homepageURL  https://github.com/qianbkk/chaoxing-helper'), true);
@@ -111,9 +119,9 @@ t('元数据块能被 ScriptCat 的 HEADER_BLOCK 规则解析',
     /\/\/[ \t]*==User(Script|Subscribe)==([\s\S]+?)\/\/[ \t]*==\/User\1==/.test(meta), true);
 t('元数据块的 @version 与脚本一致', (meta.match(/@version\s+(\S+)/) || [])[1], ver);
 t('元数据块的 @updateURL 与脚本一致',
-    (meta.match(/@updateURL\s+(\S+)/) || [])[1], CDN_BASE + '/chaoxing-helper.meta.js');
+    (meta.match(/@updateURL\s+(\S+)/) || [])[1], UPDATE_URL);
 t('元数据块的 @downloadURL 与脚本一致',
-    (meta.match(/@downloadURL\s+(\S+)/) || [])[1], RELEASE_BASE + '/chaoxing-helper.user.js');
+    (meta.match(/@downloadURL\s+(\S+)/) || [])[1], DOWNLOAD_URL);
 
 section('4) 调试变体（本机自用）');
 if (fs.existsSync(debugFile)) {

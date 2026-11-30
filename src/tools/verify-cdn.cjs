@@ -1,9 +1,14 @@
 // 自检：校验 CDN 上的发布件与本地 dist/ **逐字节一致**
 //
 // 用法：
-//   node src/tools/verify-cdn.cjs
+//   node src/tools/verify-cdn.cjs                       # 校验 @latest（用户实际命中的地址）
+//   node src/tools/verify-cdn.cjs --ref v1.11.8          # 校验不可变 tag 路径（发版后立刻可用）
 //   node src/tools/verify-cdn.cjs --host cdn.jsdelivr.net
-//   node src/tools/verify-cdn.cjs --wait 300      # 最多等 300 秒等它同步
+//   node src/tools/verify-cdn.cjs --wait 300             # 最多等 300 秒等它同步
+//
+// 【v1.11.8 起校验的是 @latest，不是 @main】
+//   正式版的更新通道是 `jsd.onmicrosoft.cn/gh/…@latest/dist/chaoxing-helper.user.js`
+//   （@updateURL 与 @downloadURL 是同一个地址），所以要校验的就是这条路径。
 //
 // 【为什么必须比对字节，而不能只看 @version】
 //   v1.11.6 发版实测踩到的坑：jsDelivr 大陆镜像（jsd.onmicrosoft.cn）上，
@@ -11,13 +16,21 @@
 //   但 `chaoxing-helper.user.js` **仍是旧版**（@version 1.11.5-AI）。
 //   也就是说 —— 只看 meta.js 的版本号会得到「已经同步了」的假结论。
 //
-//   而这个状态是**危险**的：用户点「检查更新」，脚本猫读 meta.js 得知有新版本，
+//   那个状态是**危险**的：用户点「检查更新」，脚本猫读 meta.js 得知有新版本，
 //   再去 @downloadURL 下载 —— 拿到的是旧版，装上去版本没变，
 //   下次检查还是「有新版本」，用户会一直卡在循环里。
+//   （v1.11.8 起两个地址合并成同一个，这条风险已从结构上消除。）
 //
 //   另一个坑：`purge.jsdelivr.net` 的 purge 接口**刷不到大陆镜像**（独立缓存）。
 //
-// 【退出码】0 = 全部一致；1 = 有不一致或超时。
+// 【@latest 别名滞后 ≠ 内容错误】
+//   边缘 s-maxage=43200（12 小时），purge 只覆盖 Cloudflare + Fastly ——
+//   所以发版后 `@latest` 可能还指着上一个 tag（用户暂时看不到更新）。
+//   本工具会**自动分辨**：@latest 的字节与本地不一致时，再去查不可变 tag 路径；
+//   若 tag 路径的字节与本地一致，说明只是别名没跟上（内容本身是对的），
+//   报「警告」而不是「失败」。
+//
+// 【退出码】0 = 全部一致（或只是别名滞后）；1 = 有不一致或超时。
 
 const fs = require('fs');
 const https = require('https');
@@ -36,6 +49,7 @@ function arg(name, dflt) {
 }
 
 const host = arg('host', DEFAULT_HOST);
+const ref = arg('ref', 'latest');
 const waitSec = parseInt(arg('wait', '0'), 10);
 const FILES = ['chaoxing-helper.meta.js', 'chaoxing-helper.user.js'];
 
@@ -69,12 +83,20 @@ function versionOf(buf) {
     return m ? m[1] : '?';
 }
 
+// 本地发布件的版本号 → 对应的不可变 tag（v1.11.8-AI → v1.11.8）
+function localTag() {
+    const local = localOf('chaoxing-helper.user.js');
+    if (!local) return null;
+    const v = versionOf(local).split('-')[0];
+    return /^v?\d+\.\d+\.\d+$/.test(v) ? 'v' + v : null;
+}
+
 async function checkOnce() {
     const rows = [];
     for (const f of FILES) {
         const local = localOf(f);
         if (!local) { rows.push({ f, ok: false, note: '本地 dist/ 里没有这个文件' }); continue; }
-        const url = `https://${host}/gh/qianbkk/chaoxing-helper@main/dist/${f}`;
+        const url = `https://${host}/gh/qianbkk/chaoxing-helper@${ref}/dist/${f}`;
         let remote;
         try { remote = await fetchTo(url); }
         catch (e) { rows.push({ f, ok: false, note: '拉取失败: ' + e.message }); continue; }
@@ -87,8 +109,31 @@ async function checkOnce() {
     return rows;
 }
 
+// @latest 的别名没跟上 ≠ 内容错了：
+//   去不可变 tag 路径再比一次 —— 一致就说明只是边缘缓存滞后。
+async function classifyLag(rows) {
+    if (ref !== 'latest') return rows;
+    if (!rows.some((r) => !r.ok)) return rows;
+    const tag = localTag();
+    if (!tag) return rows;
+    for (const r of rows) {
+        if (r.ok) continue;
+        const local = localOf(r.f);
+        if (!local) continue;
+        const url = `https://${host}/gh/qianbkk/chaoxing-helper@${tag}/dist/${r.f}`;
+        let remote;
+        try { remote = await fetchTo(url); } catch (e) { continue; }
+        if (sha256(remote) === sha256(local)) {
+            r.ok = true;
+            r.warn = true;
+            r.note += `；但 ${tag} 路径的字节与本地一致 —— 只是 @latest 别名还指着上一个 tag（边缘 TTL 12 小时），内容本身正确`;
+        }
+    }
+    return rows;
+}
+
 (async () => {
-    console.log(`校验目标: https://${host}/gh/qianbkk/chaoxing-helper@main/dist/`);
+    console.log(`校验目标: https://${host}/gh/qianbkk/chaoxing-helper@${ref}/dist/`);
     console.log('本地基准: dist/');
     console.log('');
 
@@ -104,11 +149,15 @@ async function checkOnce() {
         attempt++;
     }
 
+    rows = await classifyLag(rows);
+
     console.log('');
     let failed = 0;
+    let warned = 0;
     for (const r of rows) {
-        console.log(`  [${r.ok ? 'OK  ' : 'FAIL'}] ${r.f}  ${r.note}`);
+        console.log(`  [${r.ok ? (r.warn ? 'WARN ' : 'OK  ') : 'FAIL'}] ${r.f}  ${r.note}`);
         if (!r.ok) failed++;
+        else if (r.warn) warned++;
     }
     console.log('');
     if (failed) {
@@ -116,10 +165,14 @@ async function checkOnce() {
         console.log('');
         console.log('处理办法：');
         console.log('  1. 再等一会儿重跑（CDN 内容存储滞后是常见现象）');
-        console.log('  2. node src/tools/purge-cdn.cjs   （只对 jsDelivr 主站有效，');
+        console.log('  2. node src/tools/purge-cdn.cjs   （只对 jsDelivr 主站与 Fastly 有效，');
         console.log('     对 jsd.onmicrosoft.cn 无效 —— 它是独立缓存）');
         console.log('  3. 绝不要在这种状态下发 Release —— 用户会下载到旧版并卡在更新循环里');
         process.exit(1);
+    }
+    if (warned) {
+        console.log('结果: 内容一致，但 @latest 别名尚未指向新 tag（用户可能要等边缘 TTL 过期才看到更新）');
+        process.exit(0);
     }
     console.log('结果: 全部与本地 dist/ 逐字节一致');
     process.exit(0);

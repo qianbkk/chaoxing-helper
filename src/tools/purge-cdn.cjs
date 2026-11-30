@@ -1,8 +1,9 @@
-// 清 jsDelivr 的分支缓存（发版后必须跑，否则 CDN 可能还在发旧文件）
+// 清 jsDelivr 的缓存（发版后必须跑，否则 CDN 可能还在发旧文件）
 //
 // 用法：
-//   node src/tools/purge-cdn.cjs
-//   node src/tools/purge-cdn.cjs --ref main --file dist/chaoxing-helper.meta.js
+//   node src/tools/purge-cdn.cjs                        # 刷 @latest（正式版更新通道用的别名）
+//   node src/tools/purge-cdn.cjs --ref main
+//   node src/tools/purge-cdn.cjs --ref v1.11.8 --file dist/chaoxing-helper.meta.js
 //
 // 为什么需要它：jsDelivr 读 `main` 分支时，**文件树**和**文件内容**是两套缓存。
 //   - 树更新了（data.jsdelivr.com 能看到新文件树），
@@ -12,12 +13,13 @@
 // 接口：GET https://purge.jsdelivr.net/gh/<user>/<repo>@<ref>/<path>
 //   注意必须用 GET（不是 PURGE 方法），带浏览器 UA，返回 JSON。
 //   逐个文件刷；也可以刷目录（/dist）或仓库根（清得狠一点）。
+//   @latest 也接受（实测 200 + providers: {CF: true, FY: true}）。
 //
 // 【关于域名】正式版现在用的是 jsDelivr 大陆镜像 jsd.onmicrosoft.cn（v1.11.6 起），
 //   但 purge 接口的路径部分与「哪个域名在提供服务」无关 —— 刷的是仓库@ref+文件路径，
 //   所以这个工具对主域名和大陆镜像都适用。
-//   ⚠️ 但**镜像节点是否与 jsDelivr 主站共享内容存储、purge 是否能刷到它，
-//   需要在每次发版后实测确认**（发完立刻拉一次正式地址的 meta.js，看版本号对不对）。
+//   ⚠️ 但**覆盖范围有限**：实测返回的 providers 只有 Cloudflare(CF) 与 Fastly(FY)，
+//   刷不到 gcore / testingcf / 大陆镜像那几套接入层 —— 它们只能等自然 TTL（12 小时）过期。
 
 const https = require('https');
 
@@ -29,7 +31,7 @@ function arg(name, dflt) {
     return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : dflt;
 }
 
-const ref = arg('ref', 'main');
+const ref = arg('ref', 'latest');
 const files = process.argv.includes('--file')
     ? [arg('file', '')]
     : ['dist/chaoxing-helper.meta.js', 'dist/chaoxing-helper.user.js'];
@@ -60,8 +62,14 @@ function purge(path) {
         try {
             const r = await purge(f);
             let status = '?';
-            try { status = JSON.parse(r.body).status; } catch (e) { /* 非 JSON 就原样打印 */ }
-            console.log(`[${r.status}] ${f} -> ${status}`);
+            let providers = '';
+            try {
+                const j = JSON.parse(r.body);
+                status = j.status;
+                const p = j.paths && Object.values(j.paths)[0] && Object.values(j.paths)[0].providers;
+                if (p) providers = Object.keys(p).filter((k) => p[k]).join(',');
+            } catch (e) { /* 非 JSON 就原样打印 */ }
+            console.log(`[${r.status}] ${f} -> ${status}${providers ? `  (已刷: ${providers})` : ''}`);
             if (r.status !== 200 || status !== 'finished') failed++;
         } catch (e) {
             console.log(`[ERR] ${f} -> ${e.message}`);
