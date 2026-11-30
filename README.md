@@ -7,7 +7,7 @@
 |---|---|
 | 当前版本 | **v1.11.6-AI** |
 | 安装地址 | https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.user.js |
-| 更新方式 | 脚本已声明更新地址，在脚本管理器里点「检查更新」即可（走 jsDelivr 大陆镜像，国内直连不挂梯子） |
+| 更新方式 | 脚本已声明更新地址，在脚本管理器里点「检查更新」即可（读版本号走 jsDelivr 国内接入镜像，下载脚本走 GitHub Releases） |
 | 脚本管理器 | **ScriptCat（脚本猫）**，见 [§2](#2-安装) |
 | 许可 | GPL-3.0-or-later |
 
@@ -74,14 +74,17 @@ https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.
 > 必须通过 http(s) 打开才会触发安装；用 `file://` 打开只会被当成纯文本渲染。
 
 > **下载慢 / 打不开？**（2026-11-26 实测）首选上面这个地址 ——
-> `jsd.onmicrosoft.cn` 是 jsDelivr 的**大陆镜像**，解析到国内 IP
-> （218.92.141.99 / 223.215.161.212），**国内无代理可直连**，「检查更新」也走它。
+> `jsd.onmicrosoft.cn` 是 jsDelivr 的**国内接入镜像**（走 Tencent EdgeOne，
+> 解析到 218.92.141.99 / 223.215.161.212），**国内无代理可直连**。
 > 纯直连 10 轮基准：平均 0.87 秒、943 KB/s，比 Cloudflare 主域名（2.81 秒 / 401 KB/s）快 3.2 倍。
 >
 > 万一镜像也慢，备用是 GitHub Releases（直连只有 13–31 KB/s、三轮有两轮超时），
 > 或给路径套上 `https://ghfast.top/` / `https://gh-proxy.com/` 前缀（实测可用）。
 > **脚本跑起来之后不需要代理** —— 它访问的题库和超星域名国内都能直连。
 > 详细数据与完整备用地址见 [docs/安装与自动更新.md](docs/安装与自动更新.md) §2、§4。
+>
+> ⚠️ **CDN 走 `main` 分支有缓存延迟**，刚发的新版不一定立刻到。
+> 装完点「检查更新」若提示已是最新、但实际想装的是新版，等一两分钟再点，或直接用上面的 Releases 地址手动装。
 
 ### 2.3 首次配置
 
@@ -133,33 +136,56 @@ curl 'http://127.0.0.1:8124/__log?tail=50'
 
 ## 3. 自动更新怎么工作
 
-脚本元数据里声明了：
+脚本元数据里声明了两个**各司其职**的地址：
 
 ```
 // @updateURL    https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.meta.js
-// @downloadURL  https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.user.js
+// @downloadURL  https://github.com/qianbkk/chaoxing-helper/releases/latest/download/chaoxing-helper.user.js
 ```
 
-发新版时把新版本提交到 `main` 分支（`dist/` 里的两个文件是提交进仓库的），
-**已安装的用户点「检查更新」就能拿到新版**，元数据不用改。
+| 字段 | 干什么 | 走哪条通道 | 为什么 |
+|---|---|---|---|
+| `@updateURL` | 读**版本号**（1.7 KB 的 meta.js） | CDN | 要**快**。CDN 命中时最快（实测 943 KB/s），国内直连不用梯子 |
+| `@downloadURL` | 下载**完整脚本**（546 KB） | GitHub Releases | 要**内容绝对确定**。Release 资产不可变，`releases/latest` 永远返回当前正式版 |
 
-**为什么走 jsDelivr 的大陆镜像（v1.11.6 起）**：「检查更新」是浏览器**直接请求** `@updateURL` 的。
-GitHub 在国内快慢极不稳定 —— 实测同一个地址直连只有 461–1068 B/s，715KB 的文件三轮里有两轮
-30 秒超时下载不全，于是「不挂梯子就更新不了，或者更新很慢」。
+**为什么下载不也走 CDN？** —— 这是 v1.11.6 发版时实测出来的硬规则：
 
-| 节点 | 解析到 | 纯直连 10 轮基准 |
-|---|---|---|
-| `cdn.jsdelivr.net` | Cloudflare（104.16.x） | 平均 2.81 s / 401 KB/s |
-| **`jsd.onmicrosoft.cn`（现用）** | **国内电信（218.92.141.99 / 223.215.161.212）** | **平均 0.87 s / 943 KB/s** |
+> **任何 CDN 的 `@main` 分支路径都不能当 `@downloadURL`。**
+> CDN 的「文件树」与「文件内容」是**两套缓存，刷新不同步**。
+> v1.11.6 发版实测抓到过这个现场：
+> `jsd.onmicrosoft.cn` 上 **`meta.js` 已是 1.11.6，`user.js` 还是 1.11.5**（轮询 5 分钟未刷新）。
+> 那个状态很危险 ——
+> 用户点「检查更新」→ 读 meta.js 得知「有新版」→ 去下载 → 拿到旧版 → 装完版本没变 →
+> 下次检查还是「有新版」→ **用户永远卡在更新循环里**。
+>
+> GitHub Releases 的资产是**不可变**的，`releases/latest/download/<文件名>`
+> 既不会滞后、也不会取到半个旧文件，而且 `latest` 会随新 Release 前进 ——
+> **内容确定 + 会前进**，两个要求同时满足。
 
-`jsd.onmicrosoft.cn` 是 jsDelivr 的**大陆镜像**，镜像的是同一个 GitHub 仓库，
-读到的就是本仓库 `dist/` 里的同一份文件。社区一致反馈 `cdn.jsdelivr.net`
-「国内几乎不可用」，实测也确实有朋友（Mac + Edge + 国内无代理）连它都打不开。
+而 `@updateURL` 留在 CDN 是安全的：它只用来读版本号，
+**万一滞后，后果仅仅是「用户晚一点才知道有新版」——无害。**
 
-> ⚠️ **代价**：走 `main` 分支有**缓存延迟**（通常几分钟到几十分钟），不是提交即到。
+### 三个 CDN 节点的真实差别（纯直连实测）
+
+| 节点 | 解析到 | 边缘节点 | 10 轮基准（平均/均速） | 发版后 `@main` 刷新 |
+|---|---|---|---|---|
+| **`jsd.onmicrosoft.cn`（现用作 @updateURL）** | 国内电信（218.92.141.99 / 223.215.161.212） | FRA + NRT | **0.87 s / 943 KB/s** | 慢（实测 ≥5 分钟未刷新，purge 刷不到） |
+| `cdn.jsdelivr.net` | Cloudflare（104.16.x） | FRA + NRT | 2.81 s / 401 KB/s | 快（约 2 分钟，purge 有效） |
+| `fastly.jsdelivr.net` | Fastly（151.101.x） | — | 1.24 s / 619 KB/s | 快 |
+
+> 📌 **一个要纠正的说法**：`jsd.onmicrosoft.cn` 常被叫「大陆镜像」，
+> 但从响应头看，它的**边缘节点和 `cdn.jsdelivr.net` 完全一样**（`cache-fra-…-FRA`、`cache-nrt-…-NRT`），
+> 只是接入层在国内、且走 Tencent EdgeOne。
+> 它**快在命中热缓存，不在线路**；代价是刷新更顽固（边缘 `Age` 1610 s vs 146 s）。
+> 所以它适合当「安装地址 / 读版本号」，**不适合当下载通道**。
+>
+> 📌 **测速方法提醒**：单次采样方差能到 5 倍，别拿一次的结果下结论 ——
+> 上面的数字是 10 轮交错测量的统计值。
+
+> ⚠️ **代价**：CDN 走 `main` 分支有**缓存延迟**，不是提交即到。
 > 发完新版如果还显示旧版本，等一会儿再点一次「检查更新」。
 
-GitHub Releases **照常发版**，作为镜像走不通时的**备用通道**：
+**安装地址**仍用 CDN（首次安装更快），备用是 GitHub Releases：
 `https://github.com/qianbkk/chaoxing-helper/releases/latest/download/chaoxing-helper.user.js`
 （发布流程是「先推 main，再发 Release」，否则 CDN 上还是旧版。）
 
@@ -197,7 +223,7 @@ chaoxing-helper/
 │   │   ├── patch-v1.11.3.ps1        ← v1.11.3：多源免费题库 + 打分匹配 + 失败分类
 │   │   ├── patch-v1.11.4.ps1        ← v1.11.4：右栏位置修复 + 文案收敛
 │   │   ├── patch-v1.11.5.ps1        ← v1.11.5：删上游赞赏码 + 更新通道切 jsDelivr
-│   │   └── patch-v1.11.6.ps1        ← v1.11.6：更新通道切 jsDelivr 大陆镜像（国内 IP）
+│   │   └── patch-v1.11.6.ps1        ← v1.11.6：更新通道重新设计（检查读版本号 / 下载走不可变资产）
 │   ├── modules/                     ← 整块注入脚本的独立模块源码（分「活源码」「历史快照」两组）
 │   │   ├── loghist.v1.10.js         ← 【活】运行日志按标签页会话化（patch-v1.10.0 读入）
 │   │   ├── autorun.v1.11.js         ← 【活】全程托管模式（patch-v1.11.0 读入）
@@ -231,7 +257,7 @@ chaoxing-helper/
 │   ├── chaoxing-helper.user.js      ← ★当前发布版
 │   └── chaoxing-helper.meta.js      ← ★它的元数据块（@updateURL 指向的资产）
 ├── build/                           ← 构建中间产物 + 调试变体，已 gitignore，可随时删
-├── tests/                           ← 十五套测试，改完必跑（共 937 项断言）
+├── tests/                           ← 十五套测试，改完必跑（共 936 项断言）
 │   ├── ai-module.test.js            ← AI 模块单元测试（fake DOM，43 断言）
 │   ├── ai-integration.test.js       ← 端到端集成测试（mock OpenAI 服务，14 断言）
 │   ├── debugcmd.test.js             ← 调试命令通道 + 接收端往返（71 断言）
@@ -287,7 +313,7 @@ notepad src\build.ps1
 # 2. 一键重建（完整性闸门 + 两个产物的语法校验）
 pwsh -File src\build.ps1
 
-# 3. 跑测试（改完必跑，十五套都指向 dist/ 里的当前发布件，合计 937 项断言）
+# 3. 跑测试（改完必跑，十五套都指向 dist/ 里的当前发布件，合计 936 项断言）
 Get-ChildItem tests\*.test.js | ForEach-Object { node $_.FullName }
 
 # 4. 单独语法校验
@@ -362,7 +388,7 @@ gh release create vX.Y.Z --title "vX.Y.Z" --notes "……" `
 | **v1.11.3-AI** | **2026-11-25** | **多源免费题库**（icodef 主源 + 百度不挂科 + icodef 备用源，谁先命中用谁）；**答案 → 选项改成打分制**（单选只取最高分那一个、多选取并集、判断题走同义表、否定词防护）；**失败分类**（未收录不再熔断、流控退避重试、只有网络错误才计失败）；每源 2 秒节流 + 命中缓存 |
 | **v1.11.4-AI** | **2026-11-25** | **右栏位置修复**：「开始/继续」「暂停」固定在「任务配置」的右方（v1.11.2 用 `flex-wrap:wrap`，视口窄于约 1082px 时整栏会换行掉到页面最下面 —— 已改 `nowrap`）；**文案收敛**：去掉「（不用 AI 也能答）」「（可选）」「遇到直播/阅读等做不了的任务自动跳过」这类强调式否定 |
 | **v1.11.5-AI** | **2026-11-25** | **删掉上游赞赏码**（任务列表里那张内联 base64 的微信小程序码，是上游作者的打赏码，不该出现在我们的公开版）；**更新通道切到 jsDelivr**（`@updateURL`/`@downloadURL` 改走国内可直连的 CDN，点「检查更新」不再需要梯子；GitHub Releases 继续发版作备用）；发布件体积 715,631 → 545,899 字节 |
-| **v1.11.6-AI** | **2026-11-26** | **更新通道切到 jsDelivr 大陆镜像** `jsd.onmicrosoft.cn`（解析到国内 IP 218.92.141.99 / 223.215.161.212）。起因是朋友（Mac + Edge + 国内无代理）好几个 URL 全打不开，其中包括 `cdn.jsdelivr.net`；纯直连 10 轮基准：平均 **2.81 s → 0.87 s**、均速 **401 → 943 KB/s**。新增 3 条断言守住「不再引用 Cloudflare 主域名」「两地址同域」「两地址不同路径（保住脚本猫的 meta→user 回退）」 |
+| **v1.11.6-AI** | **2026-11-26** | **更新通道重新设计：两个地址分家** —— `@updateURL`（读版本号）走 jsDelivr 国内接入镜像 `jsd.onmicrosoft.cn`，`@downloadURL`（下载脚本）走 GitHub Releases。起因是朋友（Mac + Edge + 国内无代理）好几个 URL 全打不开，其中包括 `cdn.jsdelivr.net`；纯直连 10 轮基准：平均 **2.81 s → 0.87 s**、均速 **401 → 943 KB/s**。发版时实测抓到「CDN 的 `meta.js` 已更新、`user.js` 还是旧版」的错配（两套缓存不同步），会让用户**永远卡在更新循环里**，所以下载通道改用**不可变**的 Release 资产。新增断言守住「`@downloadURL` 不得指向 `@main`」「`@downloadURL` 不是 CDN 地址」 |
 
 > 详细记录见 [CHANGELOG.md](CHANGELOG.md)。
 

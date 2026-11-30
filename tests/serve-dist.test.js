@@ -45,7 +45,7 @@ const check = spawnSync('node', ['--check', serveFile], { encoding: 'utf8' });
 t('服务脚本语法校验通过', check.status, 0);
 
 t('脚本声明了 @updateURL', src.includes('// @updateURL    https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.meta.js'), true);
-t('脚本声明了 @downloadURL', src.includes('// @downloadURL  https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.user.js'), true);
+t('脚本声明了 @downloadURL', src.includes('// @downloadURL  https://github.com/qianbkk/chaoxing-helper/releases/latest/download/chaoxing-helper.user.js'), true);
 
 // =============================================================================
 console.log('\n=== 2) 服务行为 ===');

@@ -5,78 +5,91 @@
 
 ---
 
-## v1.11.6-AI —— 2026-11-26 · 更新通道切到 jsDelivr 大陆镜像
+## v1.11.6-AI —— 2026-11-30 · 更新通道重新设计：检查读版本号 / 下载走不可变资产
 
-**为什么**：一个真实的用户场景逼出来的改动。
+**为什么**：一个真实的用户场景逼出来的改动 —— 而且**推翻了我自己上一轮的决定**。
 
 朋友是 **Mac + Edge + 国内无代理**，好几个下载 URL **全打不开**，其中一个就是
-v1.11.5 用的 `cdn.jsdelivr.net`。查证下来这不是个例：
+v1.11.5 用的 `cdn.jsdelivr.net`。
 
-| 证据 | 内容 |
-|---|---|
-| DNS 解析 | `cdn.jsdelivr.net` → Cloudflare（104.16.179.112 / 104.16.180.112） |
-| 社区共识 | 多个来源一致描述该节点「**国内几乎不可用**」，需换节点 |
-| 替代节点 | `jsd.onmicrosoft.cn`（jsDelivr 大陆镜像）→ **国内电信 218.92.141.99 / 223.215.161.212**，IPv6 也是国内段（2401:d920 / 240e:958） |
-| 同步能力 | 实测能按 commit SHA 取到刚推送的内容；`@main` 的 meta.js 也是最新的 |
+### 第一步：换节点（后来被自己推翻）
 
-### 速度：先纠正自己
-
-v1.11.5 讨论时我用过单次测速说「新节点快 5 倍」—— **那个说法不严谨**，
-单次采样方差能到 5 倍。这次改成 **10 轮交错基准**，每轮取完整的 545,899 字节，
-请求头带 `Cache-Control: no-cache`（模拟脚本猫后台 fetch 的真实请求头）：
+先按「换一个国内可达的 CDN 节点」来做，测了 10 轮交错基准（纯直连，每轮取完整
+545,899 字节，请求头带 `Cache-Control: no-cache` 模拟脚本猫后台 fetch）：
 
 | 节点 | 成功率 | 平均 | 最好 | 最差 | 均速 |
 |---|---|---|---|---|---|
 | `cdn.jsdelivr.net` | 10/10 | 2.81 s | 0.75 s | 7.27 s | 401 KB/s |
-| **`jsd.onmicrosoft.cn`** | 10/10 | **0.87 s** | 0.41 s | 3.50 s | **943 KB/s** |
+| `jsd.onmicrosoft.cn` | 10/10 | **0.87 s** | 0.41 s | 3.50 s | **943 KB/s** |
 | `fastly.jsdelivr.net` | 10/10 | 1.24 s | 0.74 s | 5.30 s | 619 KB/s |
 
-准确结论：**平均快 3.2 倍、均速快 2.35 倍、最差情况也快 2 倍**。
+**先纠正 v1.11.5 讨论里的一个不严谨说法**：当时用单次测速说「新节点快 5 倍」——
+单次采样方差能到 5 倍，不能当结论。10 轮统计的准确值是**平均快 3.2 倍**。
 
-### 测试条件（避免代理干扰）
+### 第二步：发版实测抓到的真问题 —— 也是推翻自己的地方
 
-这次特意先确认了测试环境是**纯直连**：
+v1.11.6 推上去之后，逐个节点拉 `user.js` 比对**字节**（不是只看版本号）：
 
-- 环境变量 `http_proxy` / `https_proxy` / `ALL_PROXY` 全部清空；
-- WinHTTP：`Direct access (no proxy server)`；
-- 系统（IE）代理注册表：`ProxyEnable = 0`（代理服务器地址还在，但开关是关的）；
-- 网络适配器里**没有 TUN 虚拟网卡**（Clash Verge 未开 TUN 模式）；
-- Tailscale `ExitNodeStatus` 为空（未启用出口节点）；
-- **实测出口 IP 对照**：直连 = `59.45.251.14`（中国 辽宁 葫芦岛 电信），
-  走代理 7897 = `208.87.242.109`（美国 洛杉矶）。测的是直连这条路。
+| 节点 | `meta.js` | `user.js` | 结论 |
+|---|---|---|---|
+| `cdn.jsdelivr.net` / `fastly` / `gcore` / `testingcf` | 1.11.6 | 1.11.6 | ✅ 约 2 分钟全部刷新 |
+| **`jsd.onmicrosoft.cn`** | **1.11.6** | **1.11.5** | ❌ **轮询 5 分钟仍未刷新** |
 
-### 改了什么
+**这个状态是危险故障**：
+用户点「检查更新」→ 脚本猫读 `meta.js` 得知「有 1.11.6」→ 去 `@downloadURL` 下载
+→ 拿到 1.11.5 → 装上去版本没变 → 下次检查还是「有新版」→ **用户永远卡在更新循环里**。
+
+而且 `purge.jsdelivr.net` 的 purge 接口**刷不到它**。
+
+**根因（响应头说话）**：
+
+```
+jsd.onmicrosoft.cn  →  Server: TencentEdgeOne
+                       X-Served-By: cache-fra-…-FRA, cache-nrt-…-NRT   Age: 1610s
+cdn.jsdelivr.net    →  Server: cloudflare
+                       X-Served-By: cache-fra-…-FRA, cache-nrt-…-NRT   Age:  146s
+```
+
+**两者的边缘节点完全一样（法兰克福 + 东京）**。所以「大陆镜像」这个叫法不准确 ——
+它只是**接入层在国内**（DNS 解析到 218.92.141.99 / 223.215.161.212），
+**快在命中热缓存，不在线路**；代价是**刷新更顽固**（边缘 Age 1610 s vs 146 s），
+而且 purge 刷不到。
+
+> 📌 **教训**：只验 `meta.js` 的版本号会得到「已经同步了」的假结论。
+> 必须比对**字节**。为此新增 `src/tools/verify-cdn.cjs`。
+
+### 第三步：最终设计 —— 两个地址分家
 
 ```js
 // @updateURL    https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.meta.js
-// @downloadURL  https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.user.js
+// @downloadURL  https://github.com/qianbkk/chaoxing-helper/releases/latest/download/chaoxing-helper.user.js
 ```
 
-**GitHub Releases 照常发版**，作为镜像走不通时的手动安装通道。
+| 字段 | 干什么 | 走哪条 | 要求 | 理由 |
+|---|---|---|---|---|
+| `@updateURL` | 读**版本号**（1.7 KB） | CDN | 要**快** | 命中时最快（943 KB/s）。滞后只影响「知道有新版」的早晚，**无害** |
+| `@downloadURL` | 下载**完整脚本**（546 KB） | GitHub Releases | 要**内容绝对确定** | Release 资产**不可变**，`releases/latest` 永远返回当前正式版 |
 
-### 为什么两个地址仍然是不同路径
+**核心原则（写进 AGENTS.md 和测试断言）**：
 
-脚本猫的检查更新逻辑（`src/app/service/service_worker/script.ts`）：
+> **任何 CDN 的 `@main` 分支路径都不能当 `@downloadURL`。**
+> CDN 的「文件树」与「文件内容」是两套缓存，刷新不同步，
+> 会出现「meta.js 说有新版本、user.js 却还是旧版」的错配 → 用户卡在更新循环。
 
-```js
-const fallbackUrl =
-  downloadUrl && downloadUrl !== checkUpdateUrl
-  && deriveMetaUrl(downloadUrl) === checkUpdateUrl ? downloadUrl : undefined;
-// deriveMetaUrl(url) = url.replace("user.js", "meta.js")
-```
+而 `@updateURL` 留在 CDN 是安全的：它只读版本号，**滞后无害**。
+两个字段承担不同职责，就该走不同的通道。
 
-只要 `@updateURL` 指向 `.meta.js`、`@downloadURL` 指向 `.user.js`，
-脚本猫就会在 meta.js 取不到时**自动回退**去下载完整脚本、再从里面解析元数据 ——
-这是白捡的一级冗余。两个地址写成同一个路径，这条冗余就没了。
-**新增 3 条断言守住这个结构**：不再引用 `cdn.jsdelivr.net`、两地址同域、两地址不同路径。
+**CDN 的角色退回到「安装地址」**：首次安装更快；装好之后脚本自带的两个地址接管后续更新。
 
 ### 怎么验证的
 
-- 十五套测试 **937 项断言全绿**（原 934，新增 3 条见上）；
-- 发布卫生闸门 **38 项全过**（原 35，新增 3 条）；
+- 十五套测试 **936 项断言全绿**（原 934，新增 2 条：
+  「`@downloadURL` 没有指向 `@main` 分支路径」「`@downloadURL` 不是 CDN 地址」）；
+- 发布卫生闸门 **37 项全过**（原 35，新增 2 条）；
 - `node --check` 两个产物通过；
-- 文档相对链接自检全可达；
-- 镜像侧实测：`@<commit>` 与 `@main` 两种路径都取到完整脚本，`@main` 的 meta.js 版本是最新的。
+- 文档相对链接自检 117 条、0 缺失；
+- 新增 `src/tools/verify-cdn.cjs`：**逐字节**比对 CDN 上的文件与本地 `dist/`，
+  不一致就报错退出 1（可直接进发版流程当闸门）。
 
 ---
 

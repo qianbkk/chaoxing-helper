@@ -33,10 +33,11 @@ const metaFile = path.join(distDir, 'chaoxing-helper.meta.js');
 const debugFile = path.join(root, 'build', 'chaoxing-helper.debug.user.js');
 
 const RELEASE_BASE = 'https://github.com/qianbkk/chaoxing-helper/releases/latest/download';
-// v1.11.6 起：正式版的更新通道换成 jsDelivr 的**大陆镜像** jsd.onmicrosoft.cn
-//（解析到国内 IP，国内无代理可直连；cdn.jsdelivr.net 落在 Cloudflare，
-//  社区反馈「国内几乎不可用」，实测纯直连平均 2.81s vs 镜像 0.87s）。
-// GitHub Releases 继续发版，作为「镜像走不通时」的备用通道。
+// v1.11.6 起，两个更新地址分家：
+//   @updateURL   → CDN（只用来读版本号，要求快；滞后只影响「知道有新版」的早晚，无害）
+//   @downloadURL → GitHub Releases 的不可变资产（下载内容绝对确定，不会下到旧版）
+// 实测依据：CDN 的「文件树」与「文件内容」两套缓存刷新不同步，曾出现
+//   meta.js 已是新版、user.js 还是上一版 → 用户卡在更新循环。
 const CDN_BASE = 'https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@main/dist';
 
 let pass = 0, fail = 0;
@@ -70,19 +71,19 @@ t('发布件有 @version', typeof ver === 'string' && ver.length > 0, true);
 
 section('2) 正式版的更新地址');
 const meta = fs.existsSync(metaFile) ? fs.readFileSync(metaFile, 'utf8') : '';
-t('@updateURL 指向 jsDelivr 大陆镜像的元数据块（国内可直连）',
+t('@updateURL 指向 CDN 的元数据块（只用来读版本号，要求快）',
     src.includes('// @updateURL    ' + CDN_BASE + '/chaoxing-helper.meta.js'), true);
-t('@downloadURL 指向 jsDelivr 大陆镜像的脚本',
-    src.includes('// @downloadURL  ' + CDN_BASE + '/chaoxing-helper.user.js'), true);
-// v1.11.6：大陆镜像替换掉 Cloudflare 主域名
-t('发布件不再引用 cdn.jsdelivr.net（Cloudflare 主域名，国内几乎不可用）',
-    src.includes('cdn.jsdelivr.net'), false);
-// 脚本猫的回退机制要求两个地址「同域不同路径」：
-//   deriveMetaUrl(downloadUrl) === checkUpdateUrl  →  meta.js 取不到时自动回退去取 user.js
-//   若两个地址写成同一个路径，这条冗余就失效了。
-t('更新地址与下载地址同域（保证回退机制成立）',
-    (CDN_BASE + '/chaoxing-helper.meta.js').split('/').slice(0, 5).join('/') ===
-    (CDN_BASE + '/chaoxing-helper.user.js').split('/').slice(0, 5).join('/'), true);
+t('@downloadURL 指向 GitHub Releases 的不可变资产（要求内容绝对确定）',
+    src.includes('// @downloadURL  ' + RELEASE_BASE + '/chaoxing-helper.user.js'), true);
+// v1.11.6 的硬规则：@downloadURL 绝不能指向任何 CDN 的 @main 分支路径。
+// 实测踩过的坑：CDN 的「文件树」与「文件内容」两套缓存刷新不同步，出现过
+//   meta.js 已是新版、user.js 还是上一版 → 用户下载到旧版 → 永远卡在更新循环。
+const dlLine = (src.split('\n').find((l) => l.includes('@downloadURL')) || '');
+t('@downloadURL 没有指向 @main 分支路径（防「下到旧版」倒退）',
+    dlLine.includes('@main'), false);
+t('@downloadURL 不是 CDN 地址（内容必须确定，不能靠分支缓存）',
+    /@downloadURL[^\r\n]*jsdelivr/.test(dlLine), false);
+// 两个地址承担不同职责：@updateURL 读版本号，@downloadURL 取脚本，路径不能相同
 t('更新地址与下载地址不同路径（meta.js / user.js）',
     (meta.match(/@updateURL\s+(\S+)/) || [])[1] !== (meta.match(/@downloadURL\s+(\S+)/) || [])[1], true);
 t('正式版的元数据里没有本机地址', metaBlockOf(src).includes('127.0.0.1'), false);
@@ -90,9 +91,6 @@ t('正式版元数据声明了仓库主页',
     metaBlockOf(src).includes('// @homepageURL  https://github.com/qianbkk/chaoxing-helper'), true);
 // 调试代码保留在公开版里，但开关默认是关的 —— 装了脚本不会往任何地址发请求
 t('调试开关默认关闭', src.includes("GM_getValue('unrivalDbgEnabled', '0') == '1'"), true);
-// GitHub Releases 留作备用：元数据里不再出现它，但仓库主页仍然指向 GitHub，
-// 备用通道由文档写明（见 docs/安装与自动更新.md）。
-t('元数据里不再有 GitHub Releases 下载地址', metaBlockOf(src).includes(RELEASE_BASE), false);
 
 section('3) 元数据块');
 t('元数据块含 ==UserScript== 头', meta.includes('// ==UserScript=='), true);
@@ -103,7 +101,7 @@ t('元数据块的 @version 与脚本一致', (meta.match(/@version\s+(\S+)/) ||
 t('元数据块的 @updateURL 与脚本一致',
     (meta.match(/@updateURL\s+(\S+)/) || [])[1], CDN_BASE + '/chaoxing-helper.meta.js');
 t('元数据块的 @downloadURL 与脚本一致',
-    (meta.match(/@downloadURL\s+(\S+)/) || [])[1], CDN_BASE + '/chaoxing-helper.user.js');
+    (meta.match(/@downloadURL\s+(\S+)/) || [])[1], RELEASE_BASE + '/chaoxing-helper.user.js');
 
 section('4) 调试变体（本机自用）');
 if (fs.existsSync(debugFile)) {

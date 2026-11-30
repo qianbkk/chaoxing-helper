@@ -38,7 +38,9 @@ src/baseline/chaoxing-helper.base.js
 
 **两种变体只差两行元数据**（`@updateURL` / `@downloadURL`）：
 
-- **正式版** → GitHub Releases 的固定资产名，别人装的就是它；
+- **正式版** → `@updateURL` 指向 jsDelivr 国内接入镜像（读 `main` 分支的 `dist/`，
+  只用来读版本号），`@downloadURL` 指向 GitHub Releases 的 `releases/latest/download/…`
+  （下载脚本用，资产不可变）；别人装的就是它；
 - **调试变体** → 本机接收端 `127.0.0.1:8124`，维护者自用，
   能被 AI agent 通过命令通道远程操控（`pause` / `resume` / `status` / `reload` / `goto` / `set` / `dump`）。
 
