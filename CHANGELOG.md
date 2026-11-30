@@ -91,6 +91,19 @@ cdn.jsdelivr.net    →  Server: cloudflare
 - 新增 `src/tools/verify-cdn.cjs`：**逐字节**比对 CDN 上的文件与本地 `dist/`，
   不一致就报错退出 1（可直接进发版流程当闸门）。
 
+### 发布当时的实测记录（2026-11-30）
+
+| 通道 | 结果 |
+|---|---|
+| `releases/latest/download/chaoxing-helper.user.js` | 200，**545,907 字节**，`sha256=40c11b83…f218ee`，与本地 `dist/` **逐字节一致** ✅ |
+| `releases/latest` 指向 | `v1.11.6` ✅（资产：`chaoxing-helper.user.js` 545,907 B + `chaoxing-helper.meta.js` 1,986 B） |
+| `jsd.onmicrosoft.cn` 的 `@main/dist/chaoxing-helper.meta.js` | 仍是**旧设计**的 1.11.6（1,982 字节）—— 内容存储没跟上新提交 |
+| `jsd.onmicrosoft.cn` 的 `@main/dist/chaoxing-helper.user.js` | 仍是 **1.11.5**（545,899 字节）—— 推完 main 后 **20 分钟仍未刷新** |
+
+> 📌 **这正是新设计要绕开的那个坑**：CDN 的 `@main` 副本会长时间停在旧版，
+> 所以它只能当**安装地址**（且装完要确认版本号），**不能**当下载通道。
+> `@downloadURL` 指向 Release 资产后，这条链路上「读到新版本号却下到旧脚本」的可能性被彻底消除。
+
 ---
 
 ## v1.11.5-AI —— 2026-11-25 · 删掉上游赞赏码 + 更新通道切 jsDelivr
