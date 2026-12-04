@@ -369,7 +369,7 @@ t('dump 有 iframe 探针', src.includes('_probeFrames: function ()'), true);
 t('dump 有 missionList 探针', src.includes('_probeMissions: function ()'), true);
 t('dump 输出任务类型与名字', src.includes("' type=' + it['type']"), true);
 t('dump 输出 property 键名', src.includes("' prop=[' + keys.join(',') + ']'"), true);
-t('help 里列出 dump', src.includes('/ dump / help'), true);
+t('help 里列出 dump', src.includes('/ dump / liveprobe / help'), true);
 // —— 不倒退：远程命令 set jumpType 必须走独立键 ——
 t('set jumpType 写独立键 jumpMode', src.includes('var _jtCmd = jumpMode.set(val);'), true);
 t('set jumpType 不再直接写老键', src.includes("GM_setValue('unrivaljumpType', jumpType)"), false);
