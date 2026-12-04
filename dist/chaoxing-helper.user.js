@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name          超星学习通小助手（AI 版）
 // @namespace    unrival
-// @version      1.12.1-AI
+// @version      1.12.2-AI
 // @description  超星学习通小助手（AI 版）：自动刷视频与文档、自动做章节测验/作业。章节测验先用免费题库作答（多源并发 + 打分匹配），查不到时才自动降级到 AI（OpenAI 兼容接口）；超星的加密字体自动解密，题干与选项都能正常识别。题库 Token、正确率门槛、翻章模式、AI 接口地址与密钥都可在面板配置。
 // @author       qianbkk
 // @run-at       document-end
@@ -1023,6 +1023,11 @@ var liveAssist = {
         var self = this;
         try {
             if (!this.enabled()) { this.stop(); return; }
+            //v1.12.2：模式 A（真实播放）**不自己发心跳** ——
+            //   时长由官方播放器产生；脚本自己这条 saveTimePc 不带登录 Cookie、
+            //   本来也不计分，还会把官方会话的 isStart 语义搅乱。
+            //   只有模式 B（无人值守）才由脚本发心跳，而模式 B 目前不开放。
+            if (this.mode() === this.MODE_PLAY) return;
             // isStart 的「首次」必须用**独立标志**判定：
             // 早先用 _lastLedger < 0 判，但 _lastLedger 只有查账本成功时才更新，
             // 一旦查账本失败它会一直停在 -1 → 之后每次心跳都发 isStart=0（官方语义是「开始」），
@@ -1126,7 +1131,23 @@ var liveAssist = {
             {
                 this.log('[运行] 开始处理直播任务（真实播放模式）：' + st.name + ' —— 回放页在后台打开，脚本只监控进度', 'blue');
                 try {
-                    GM_openInTab(url, { active: false, insert: true, setParent: true });
+                    //v1.12.2：记住标签页句柄 —— retry() 会被「保存附加功能」「开始/继续」反复触发，
+                    //   不看句柄的话每次都新开一个回放页，在用户浏览器里堆标签，
+                    //   而且两个回放页会各发各的心跳。
+                    //   · 有句柄：还活着就复用；关掉了才重新开。
+                    //   · 管理器不返回句柄（_tab 为空）：用 GM 存储里的「最近开页时间」兜底，
+                    //     10 分钟内不再重复开（GM 存储跨标签页共享，所以跨页面也管得住）。
+                    var _nowTab = Date.now();
+                    var _tabAlive = false;
+                    try { if (this._tab && !this._tab.closed) { _tabAlive = true; } } catch (e1) { }
+                    if (!_tabAlive) {
+                        var _lastOpen = 0;
+                        try { _lastOpen = parseInt(GM_getValue('unrivalLiveTabAt', '0'), 10) || 0; } catch (e2) { }
+                        if (this._tab || !_lastOpen || (_nowTab - _lastOpen) > 600000) {
+                            try { GM_setValue('unrivalLiveTabAt', String(_nowTab)); } catch (e3) { }
+                            this._tab = GM_openInTab(url, { active: false, insert: true, setParent: true });
+                        }
+                    }
                 } catch (e) {
                     this.log('[视频] 打开回放页失败：' + String(e && e.message || e), 'orange');
                 }
@@ -1248,7 +1269,37 @@ var liveAssist = {
     }
 };
 //==================== v1.12.0 直播任务点助手结束 ====================
-//==================== v1.12.1 直播播放页接管开始 ====================
+//==================== v1.12.2 直播播放页接管开始 ====================
+// 【v1.12.2 改了什么 —— 全部来自真实页面实测（v1.12.1 装上后的第一次真实运行）】
+//
+//   实测现场：v1.12.1 装上 → 直播任务**确实被分派了**（后台打开了官方回放页），
+//   但探针（liveprobe）显示：
+//       直播接管=未接管  驱动次数=0
+//       接管页 video=paused=true muted=false currentTime=0 readyState=0 networkState=2
+//       接管页 watchTime=0   页面 setT=null
+//   ⇒ 三个问题：
+//     ① **接管一次都没成功**。v1.12.1 在 init() 里先判「现在是不是播放器页」，
+//        不是就直接 return，等于**一次机会都没有**；而且它拿「页面里有没有 setFunction」
+//        当判定条件，一判定扑空就再也不试。
+//        ⚠️ 扑空的**原因还没定**：现有证据只能说明页面的 `var watchTime` / `var setT`
+//        读得到（说明那个内联 script 块**已经跑过**），所以更可能是
+//        **`setFunction` 并不是可达的全局**（它和 watchTime 在同一个 script 块里，
+//        但也可能被别的结构包住）—— 要靠 v1.12.2 新加的探针字段
+//        「页面函数 setFunction=有/无」来分辨，本版**不下结论**。
+//        v1.12.2：判定条件改成「域名 + 播放器特征」，setFunction 是否就绪交给重试循环，
+//        并且**接管不上时把原因写进日志**（不再静默）。
+//     ② **视频压根没起播**：paused=true 且 muted=false → 浏览器按「有声自动播放」策略拦下，
+//        官方页面自己的 playHandler 因此从不触发 → watchTime 停在 0 → 官方心跳一条都没发。
+//        v1.12.2：接管时主动**静音 + play()**，并把起播失败的原因（readyState/networkState）报出来。
+//     ③ 官方页面里那些函数/变量到底在不在，之前**没法确认**（只能看到 watchTime/setT 读得到）。
+//        v1.12.2：探针里直接报 setFunction / playHandler / handleWatchMomentJob /
+//        myVid / streamName 在不在 —— 下次不用再猜。
+//
+//   ⚠️ 仍需实测确认：接管成功之后，**最小化时账本到底涨不涨**。
+//      这一条必须等真实跑一轮（可见 / 最小化各一次 liveprobe + 账本增量）才算数。
+//
+// =============================================================================
+//
 // 【v1.12.1 解决什么】
 //   v1.12.0 的模式 A 是「后台打开官方回放页，时长由官方播放器产生」。
 //   实测下来这条路**最小化就不计时**；卡点在官方播放器自己的心跳定时器 / 播放状态上，
@@ -1328,11 +1379,27 @@ var livePlayer = {
         try { if (typeof liveAssist !== 'undefined' && liveAssist && liveAssist.log) liveAssist.log(msg, color); } catch (e) { }
     },
     //===== 是不是官方直播回放页 =====
+    //  【v1.12.2 改这里的原因 —— 真实页面实测出来的】
+    //    v1.12.1 把「页面里有 setFunction」当成接管的前提，结果实测**一次都没接管上**：
+    //    探针显示 直播接管=未接管 驱动次数=0，而 watchTime=0（页面的全局变量能读到，
+    //    说明页面脚本已经跑过、变量是全局的）。
+    //    ⇒ 页面脚本就绪的**时机**不可靠：脚本注入的那一刻，官方页面里的
+    //      setFunction / myVid 可能还没出现（官方页面的内联脚本 + video.js 初始化较晚）。
+    //    所以现在：**不拿 setFunction 当判定条件**，只拿「域名 + 播放器特征」判定，
+    //    setFunction 是否就绪交给 arm() 每 500ms 重试判断。
     isPlayerPage: function () {
         try {
             if (!this.HOST_RE.test(String(location.host))) return false;
             if (typeof _w === 'undefined' || !_w) return false;
-            return (typeof _w.setFunction === 'function');
+            if (_w.myVid || _w.streamName || _w.vdoid) return true;
+            if (typeof _d !== 'undefined' && _d && _d.getElementById && _d.getElementById('video')) return true;
+            return false;
+        } catch (e) { return false; }
+    },
+    //===== 官方心跳函数就绪了没有 =====
+    hasOfficialBeat: function () {
+        try {
+            return !!(typeof _w !== 'undefined' && _w && typeof _w.setFunction === 'function');
         } catch (e) { return false; }
     },
     //===== 取播放器的 <video> =====
@@ -1357,11 +1424,16 @@ var livePlayer = {
             return true;
         } catch (e) { return false; }
     },
-    //===== 被切后台后播放器自己暂停了 → 静音续播 =====
+    //===== 让播放器真的播起来 =====
+    //  【v1.12.2 实测补充】真实页面上看到的是：
+    //    顶层 <video> 存在，但 paused=true muted=false volume=1 currentTime=0 readyState=0
+    //    → 浏览器按「有声自动播放」策略拦下了起播，官方页面自己的 playHandler 因此从不触发，
+    //      watchTime 停在 0，官方心跳一条都没发出去。
+    //    所以这里要做的是：**静音 + 主动 play()**，然后再谈接管时钟。
     ensurePlaying: function () {
         var v = this.video();
         if (!v) return false;
-        if (this.playing()) return true;
+        if (this.playing()) { this._playTries = 0; return true; }
         try {
             if (v.paused && !v.ended) {
                 try { v.muted = true; } catch (e0) { }
@@ -1369,9 +1441,12 @@ var livePlayer = {
                     var p = v.play();
                     if (p && typeof p.catch === 'function') p.catch(function () { });
                 } catch (e1) { }
-                if (!this._logResume) {
-                    this._logResume = true;
-                    this.log('[视频] 页面切到后台后播放器停播了，已静音续播（浏览器有时会自动暂停后台媒体）', 'blue');
+                this._playTries++;
+                if (this._playTries === 1) {
+                    this.log('[视频] 播放器没有在播（浏览器默认拦下有声自动播放），已静音并请求播放', 'blue');
+                } else if (this._playTries === 10) {
+                    this.log('[视频] 播放器仍未起播（已尝试 10 次）：readyState=' + v.readyState +
+                        ' networkState=' + v.networkState + ' —— 可能是视频源还没加载出来，先不心跳', 'orange');
                 }
             }
         } catch (e) { }
@@ -1431,6 +1506,7 @@ var livePlayer = {
         }
     },
     //===== 接管 =====
+    //  【v1.12.2】失败时要**说清原因**，不能又一次静默不接管（v1.12.1 就是栽在这）。
     arm: function () {
         var self = this;
         try {
@@ -1438,10 +1514,14 @@ var livePlayer = {
             if (!this.isPlayerPage()) return false;
             if (typeof liveAssist === 'undefined' || !liveAssist.enabled()) return false;
             var v = this.video();
-            if (!v) return false;
+            if (!v) { this._sayWait('接管等待中：页面里还没有 <video> 元素'); return false; }
+            if (!this.hasOfficialBeat()) {
+                this._sayWait('接管等待中：页面里还没找到官方心跳函数 setFunction');
+                return false;
+            }
             this._armed = true;
             this._armedAt = Date.now();
-            //⓪ 一接管就把官方那个「会被掐表」的 1 秒定时器停掉 —— 从此刻起由我们按同样节奏驱动
+            //⓪ 一接管就把官方那个 1 秒定时器停掉 —— 从此刻起由我们按同样节奏驱动
             //   （否则官方那个和我们的会各走各的，watchTime 会被数两次）
             try { if (_w.setT) { clearInterval(_w.setT); _w.setT = null; } } catch (e9) { }
             //① 媒体时钟：timeupdate 由媒体管线触发，不受后台定时器节流影响
@@ -1461,12 +1541,28 @@ var livePlayer = {
             if (!this._startWorker()) {
                 try { this._timer = setInterval(function () { self.drive(); }, 1000); } catch (e2) { }
             }
+            //⑤ 接管上就把播放器叫醒（否则官方 playHandler 不会触发，watchTime 永远是 0）
+            this.ensurePlaying();
             if (!this._logArmed) {
                 this._logArmed = true;
-                this.log('[视频] 直播回放页已接管官方心跳计时（媒体时钟驱动，1 秒一拍，与官方节奏一致）—— 窗口最小化也不怕被浏览器掐表', 'green');
+                this.log('[视频] 直播回放页已接管官方心跳计时（媒体时钟驱动，1 秒一拍，与官方节奏一致）', 'green');
             }
             return true;
-        } catch (e) { return false; }
+        } catch (e) {
+            this._sayWait('接管异常：' + String(e && e.message || e));
+            return false;
+        }
+    },
+    //===== 接管不上时把原因说出来（每种原因只说一次）=====
+    _sayWait: function (why) {
+        try {
+            if (this._lastWhy === why) return;
+            this._lastWhy = why;
+            this._waitTries = (this._waitTries || 0) + 1;
+            if (this._waitTries === 1 || this._waitTries % 20 === 0) {
+                this.log('[视频] ' + why + '（第 ' + this._waitTries + ' 次尝试接管）', 'orange');
+            }
+        } catch (e) { }
     },
     //===== 解除接管 =====
     disarm: function () {
@@ -1476,34 +1572,52 @@ var livePlayer = {
         return true;
     },
     //===== 状态（给探针看）=====
+    //  【v1.12.2】把「页面里到底有什么」一次性报出来，
+    //    下次不用再靠猜：setFunction / myVid / streamName 在不在，一眼可见。
     state: function () {
         var out = [];
         try {
             out.push('直播接管=' + (this._armed ? '已接管' : '未接管') +
                 ' 驱动次数=' + this._driven +
-                ' 上次驱动=' + (this._lastDrive ? new Date(this._lastDrive).toLocaleTimeString() : '无'));
+                ' 上次驱动=' + (this._lastDrive ? new Date(this._lastDrive).toLocaleTimeString() : '无') +
+                ' 尝试接管=' + (this._tries || 0) + ' 次');
         } catch (e) { }
         try {
             var v = this.video();
             out.push('接管页 video=' + (v ? ('paused=' + v.paused + ' muted=' + v.muted +
                 ' currentTime=' + Math.floor(v.currentTime || 0) +
-                ' readyState=' + v.readyState) : '未找到'));
+                ' readyState=' + v.readyState + ' networkState=' + v.networkState) : '未找到'));
         } catch (e1) { }
         try {
             out.push('接管页 watchTime=' + (typeof _w !== 'undefined' && _w ? String(_w.watchTime) : '（读不到）'));
         } catch (e2) { }
+        try {
+            out.push('页面函数 setFunction=' + (this.hasOfficialBeat() ? '有' : '无') +
+                ' playHandler=' + (typeof _w !== 'undefined' && _w && typeof _w.playHandler === 'function' ? '有' : '无') +
+                ' handleWatchMomentJob=' + (typeof _w !== 'undefined' && _w && typeof _w.handleWatchMomentJob === 'function' ? '有' : '无'));
+        } catch (e3) { }
+        try {
+            out.push('页面参数 myVid=' + (typeof _w !== 'undefined' && _w && _w.myVid ? '有' : '无') +
+                ' streamName=' + (typeof _w !== 'undefined' && _w && _w.streamName ? String(_w.streamName) : '无') +
+                ' vdoid=' + (typeof _w !== 'undefined' && _w && _w.vdoid ? String(_w.vdoid) : '无'));
+        } catch (e4) { }
+        try {
+            if (this._lastWhy) out.push('未接管原因=' + this._lastWhy);
+        } catch (e5) { }
         return out.join('\n');
     },
-    //===== 入口：只在直播回放页上生效 =====
+    //===== 入口：不管当前是不是播放器页，都挂上重试 =====
+    //  【v1.12.2 改这里的原因】v1.12.1 在 init() 里先问「现在是不是播放器页」，
+    //    不是就直接 return —— 于是**一次机会都没有**（实测就是没接管上）。
+    //    现在改成：无论何时都挂一个 500ms 的重试循环（最多约 60 秒），
+    //    官方页面的脚本 / video.js 初始化得晚也没关系。
     init: function () {
         var self = this;
         try {
-            if (!this.isPlayerPage()) return false;
-            //① 官方页面的内联脚本可能比脚本注入晚一点 → 轮询几秒
             var tryArm = function () {
                 self._tries++;
                 if (self.arm()) return true;
-                if (self._tries > 60) return false;   // 约 30 秒
+                if (self._tries > 120) return false;   // 约 60 秒
                 setTimeout(tryArm, 500);
                 return false;
             };
@@ -1617,7 +1731,7 @@ try { livePlayer.init(); } catch (e) { console.log(e); }
         };
     } catch (e4) { }
 })();
-//==================== v1.12.1 直播播放页接管结束 ====================
+//==================== v1.12.2 直播播放页接管结束 ====================
     //==================== v1.8 翻章模式存储隔离开始 ====================
     // 【解决什么 —— 脚本「卡住不动」的根因】
     //   v1.5 的「暂停」功能是借上游的 jumpType=2（不跳转）实现的：
@@ -4950,6 +5064,7 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
                                 </div>
                                 <div style="margin-top:4px;font-size:12px;color:#999;">
                                     真实播放回放、脚本只监控进度与达标判定；服务端按真实流逝时间计时，脚本不加速。
+                                    回放页在后台标签页里播放（浏览器拦下自动播放时脚本会静音续播），并接管官方心跳时钟，避免最小化后被浏览器掐表。
                                 </div>
                                 <div style="margin-top:8px;">
                                     <a id='saveExButton' class="btn btn-default">保存附加功能设置</a>

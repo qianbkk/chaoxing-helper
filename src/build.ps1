@@ -77,7 +77,8 @@ Write-Output '==> 构建正式版（更新通道 = jsDelivr 大陆镜像 @latest
 & (Join-Path $PSScriptRoot 'patches\patch-v1.11.8.ps1') -Mode official -InPath (Join-Path $buildDir 'chaoxing-helper.user.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.v1.11.8.js')
 & (Join-Path $PSScriptRoot 'patches\patch-v1.12.0.ps1') -Mode official -InPath (Join-Path $buildDir 'chaoxing-helper.v1.11.8.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.v1.12.0.js')
 & (Join-Path $PSScriptRoot 'patches\patch-v1.12.1.ps1') -Mode official -InPath (Join-Path $buildDir 'chaoxing-helper.v1.12.0.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.v1.12.1.js')
-Copy-Item -LiteralPath (Join-Path $buildDir 'chaoxing-helper.v1.12.1.js') -Destination (Join-Path $buildDir 'chaoxing-helper.user.js') -Force
+& (Join-Path $PSScriptRoot 'patches\patch-v1.12.2.ps1') -Mode official -InPath (Join-Path $buildDir 'chaoxing-helper.v1.12.1.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.v1.12.2.js')
+Copy-Item -LiteralPath (Join-Path $buildDir 'chaoxing-helper.v1.12.2.js') -Destination (Join-Path $buildDir 'chaoxing-helper.user.js') -Force
 $official = Join-Path $buildDir 'chaoxing-helper.user.js'
 if (-not (Test-Path -LiteralPath $official)) { throw "构建产物缺失: $official" }
 Copy-Item -LiteralPath $official -Destination (Join-Path $distDir 'chaoxing-helper.user.js') -Force
@@ -101,7 +102,8 @@ Write-Output '==> 构建调试变体（更新地址 = 本机接收端 127.0.0.1:
 & (Join-Path $PSScriptRoot 'patches\patch-v1.11.8.ps1') -Mode debug -InPath (Join-Path $buildDir 'chaoxing-helper.debug.user.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.11.8.js')
 & (Join-Path $PSScriptRoot 'patches\patch-v1.12.0.ps1') -Mode debug -InPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.11.8.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.12.0.js')
 & (Join-Path $PSScriptRoot 'patches\patch-v1.12.1.ps1') -Mode debug -InPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.12.0.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.12.1.js')
-Copy-Item -LiteralPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.12.1.js') -Destination (Join-Path $buildDir 'chaoxing-helper.debug.user.js') -Force
+& (Join-Path $PSScriptRoot 'patches\patch-v1.12.2.ps1') -Mode debug -InPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.12.1.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.12.2.js')
+Copy-Item -LiteralPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.12.2.js') -Destination (Join-Path $buildDir 'chaoxing-helper.debug.user.js') -Force
 $debug = Join-Path $buildDir 'chaoxing-helper.debug.user.js'
 if (-not (Test-Path -LiteralPath $debug)) { throw "调试变体缺失: $debug" }
 & node (Join-Path $PSScriptRoot 'tools\make-meta.cjs') $debug (Join-Path $buildDir 'chaoxing-helper.debug.meta.js')
