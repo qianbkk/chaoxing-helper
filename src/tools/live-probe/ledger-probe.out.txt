@@ -1,0 +1,11 @@
+起始账本 = 120334 ms  @01:38:13
+[A静默60s] 01:39:13 | 账本 120334 -> 120334 ms | 增量=0 ms (0s) | 墙钟=60s | 心跳=0 | 每心跳=0 ms | 倍率=0
+   B官方30s 心跳1/4 @01:39:44: result=1 accepted=True
+   B官方30s 心跳2/4 @01:40:14: result=1 accepted=True
+   B官方30s 心跳3/4 @01:40:44: result=1 accepted=True
+   B官方30s 心跳4/4 @01:41:15: result=1 accepted=True
+[B官方30s] 01:41:15 | 账本 120334 -> 120334 ms | 增量=0 ms (0s) | 墙钟=120s | 心跳=4 | 每心跳=0 ms | 倍率=0
+   C加密10s 心跳1/6 @01:41:26: result=1 accepted=True
+   C加密10s 心跳2/6 @01:41:36: result=1 accepted=True
+   C加密10s 心跳3/6 @01:41:46: result=1 accepted=True
+   C加密10s 心跳4/6 @01:41:56: result=1 accepted=True

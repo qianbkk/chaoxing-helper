@@ -1,0 +1,34 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>节流探针</title></head><body>
+<h3 id="s">启动中…</h3>
+<script>
+var K = 'thr_probe';
+function load(){ try { return JSON.parse(localStorage.getItem(K) || 'null'); } catch(e){ return null; } }
+function save(d){ try { localStorage.setItem(K, JSON.stringify(d)); } catch(e){} }
+var st = load() || { main:0, worker:0, events:[], start:Date.now(), hiddenAt:null };
+st.start = st.start || Date.now();
+// 每次载入都记录一次可见性事件
+st.events.push({t:Date.now()-st.start, state:document.visibilityState, at:new Date().toISOString()});
+if (st.events.length > 40) st.events = st.events.slice(-40);
+save(st);
+setInterval(function(){ st.main++; save(st); }, 1000);
+try {
+  var src = "setInterval(function(){ postMessage(1); }, 1000);";
+  var w = new Worker(URL.createObjectURL(new Blob([src], {type:'application/javascript'})));
+  w.onmessage = function(){ st.worker++; };
+  window.__w = w;
+} catch(e) { st.workerErr = String(e && e.message || e); }
+document.addEventListener('visibilitychange', function(){
+  st.events.push({t:Date.now()-st.start, state:document.visibilityState, at:new Date().toISOString()});
+  if (document.visibilityState === 'hidden') st.hiddenAt = Date.now();
+  save(st);
+});
+function render(){
+  var d = load() || st;
+  document.getElementById('s').textContent =
+    '主线程tick=' + d.main + ' WorkerTick=' + d.worker +
+    ' 运行时长=' + Math.round((Date.now()-d.start)/1000) + 's' +
+    ' 事件=' + JSON.stringify(d.events);
+  setTimeout(render, 1000);
+}
+render();
+</script></body></html>

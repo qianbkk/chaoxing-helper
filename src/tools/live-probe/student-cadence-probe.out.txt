@@ -1,0 +1,8 @@
+起点  学生账本=468843 ms   uid0账本=282223 ms   @01:43:10
+学生心跳 #1 isStart=0 @01:43:10: result=1 accepted=True msg=''
+uid0 心跳 #1 isStart=0 @01:43:10: result=1 accepted=True msg=''
+心跳 #2 @01:43:40  学生: result=1 accepted=True msg='' | 学生账本=468843 ms  uid0账本=282223 ms
+心跳 #3 @01:44:12  学生: result=1 accepted=True msg='' | 学生账本=468843 ms  uid0账本=282223 ms
+心跳 #4 @01:44:43  学生: result=1 accepted=True msg='' | 学生账本=468843 ms  uid0账本=282223 ms
+结束  学生账本=468843 ms   uid0账本=282223 ms   @01:44:43
+注：本轮 120 秒墙钟、4 次官方节奏心跳 —— 若学生账本增量 < 120000 ms 则未超真实时间。

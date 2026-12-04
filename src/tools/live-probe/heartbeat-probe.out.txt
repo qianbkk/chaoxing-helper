@@ -1,0 +1,14 @@
+[A 起] 01:30:14  baseline=359670 ms
+[A 静默90s] 01:31:44  playbackTimelong=359670 ms (5.994 min)  段内增量=0 ms  墙钟=90s  斜率=0 ms/s
+   B 心跳1/6 @01:31:55: result=1 accepted=True code=''
+   B 心跳2/6 @01:32:05: result=1 accepted=True code=''
+   B 心跳3/6 @01:32:15: result=1 accepted=True code=''
+   B 心跳4/6 @01:32:25: result=1 accepted=True code=''
+   B 心跳5/6 @01:32:36: result=1 accepted=True code=''
+   B 心跳6/6 @01:32:46: result=1 accepted=True code=''
+[B 10s/次x6] 01:32:46  playbackTimelong=399847 ms (6.664 min)  段内增量=40177 ms  墙钟=60s  斜率=669.6 ms/s
+   C 心跳1/12 @01:32:52: result=1 accepted=True code=''
+   C 心跳2/12 @01:32:57: result=1 accepted=True code=''
+   C 心跳3/12 @01:33:02: result=1 accepted=True code=''
+   C 心跳4/12 @01:33:08: result=1 accepted=True code=''
+   C 心跳5/12 @01:33:14: result=1 accepted=True code=''
