@@ -242,7 +242,8 @@ section('9) 边界声明仍然成立');
 t('接管不加速（节奏固定 1 秒一拍）', lpMod.includes('this._lastDrive < 900'), true);
 t('说明「不伪造时间戳」这类边界仍在 v1.12.0 模块里',
     src.includes('不伪造时间戳'), true);
-t('无人值守模式 B 仍不开放', src.includes('无人值守模式暂不可用'), true);
+t('无人值守模式 B：v1.12.2 起技术障碍已消除（脚本心跳实测会被计分），但**默认仍关闭**',
+    src.includes('无人值守模式：不打开回放页'), true);
 t('接管与 B 的区别有写清楚', lpMod.includes('无人值守模式 B'), true);
 // —— 文档纪律：不能把「被节流」当成已证事实（AGENTS 规则 6）——
 t('不把节流写成「直接原因」', lpMod.includes('直接原因'), false);

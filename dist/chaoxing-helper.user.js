@@ -1023,11 +1023,17 @@ var liveAssist = {
         var self = this;
         try {
             if (!this.enabled()) { this.stop(); return; }
-            //v1.12.2：模式 A（真实播放）**不自己发心跳** ——
-            //   时长由官方播放器产生；脚本自己这条 saveTimePc 不带登录 Cookie、
-            //   本来也不计分，还会把官方会话的 isStart 语义搅乱。
-            //   只有模式 B（无人值守）才由脚本发心跳，而模式 B 目前不开放。
-            if (this.mode() === this.MODE_PLAY) return;
+            //v1.12.2（⚠️ 更正 v1.12.0 的说法）：v1.12.0 写「本项目自己的请求不带登录 Cookie，
+            //   服务端是否认可尚未实测确认」—— **实测推翻了它**：
+            //   2026-12-04 实测脚本自己发的心跳**被计分，且是 1× 真实时间**
+            //   （同期官方播放器 watchTime 一直是 0、没发过心跳）。
+            //   最可能的原因（推断，未单独验证）是 GM_xmlhttpRequest 带了目标站点的 Cookie。
+            //   ⇒ 脚本心跳是**有效的兜底**。
+            //   避免与播放页接管重复计分：播放页接管成功会写 GM 键 unrivalLiveBeatAt，
+            //   键是新的就说明「那边已经在发心跳」，这里不重复发。
+            var _otherBeat = 0;
+            try { _otherBeat = parseInt(GM_getValue('unrivalLiveBeatAt', '0'), 10) || 0; } catch (e0) { }
+            if (_otherBeat && (Date.now() - _otherBeat) < 90000) return;
             // isStart 的「首次」必须用**独立标志**判定：
             // 早先用 _lastLedger < 0 判，但 _lastLedger 只有查账本成功时才更新，
             // 一旦查账本失败它会一直停在 -1 → 之后每次心跳都发 isStart=0（官方语义是「开始」），
@@ -1099,15 +1105,37 @@ var liveAssist = {
         var self = this;
         try {
             if (!this.enabled()) return false;
-            //🚨 无人值守模式当前**不可用**（实测未通过前不开放）：
-            //   本项目自己的请求不带登录 Cookie，而官方播放器带 —— 实测「裸请求 + 30 秒节奏」
-            //   在账本上不产生增长（差异在会话身份，不在节奏）。
-            //   加密节奏能否绕开这一点**未验证**，且加密有「超过真实时间」的风险，
-            //   在验证清楚之前绝不开放，也不构建进发布件。
+            //v1.12.2（⚠️ 更正 v1.12.0 拒绝模式 B 的理由）：
+            //   v1.12.0 写的是「本项目自己的请求不带登录 Cookie，服务端是否认可尚未实测确认」
+            //   —— **这条已被实测推翻**：2026-12-04 实测脚本自己发的心跳**被计分，且是 1× 真实时间**
+            //   （44 分钟账本涨 44 分钟，同期官方播放器 watchTime 一直是 0、一条心跳都没发）。
+            //   最可能的机制（推断，未单独验证）是 GM_xmlhttpRequest 带上了目标站点的 Cookie。
+            //   ⇒ 模式 B 在技术上可行：不打开回放页，只按官方节奏（每 30 秒）发心跳计分。
+            //   **但它默认仍然关闭**：模式 B 完全不播放视频也能把时长记满，
+            //   这是「挂机」灰区里最明显的一档 —— 属于用户自己的取舍，不是技术障碍。
             //   ⚠️ 这个判断必须放在设置 _state 之前，否则会留下半初始化状态。
             if (this.mode() === this.MODE_AUTO) {
-                this.log('[运行] 无人值守模式暂不可用：本项目的请求不带登录 Cookie，服务端是否认可尚未实测确认；加密节奏可能超过真实时间，为避免踩线先不启用', 'orange');
-                return false;
+                //注意：模式 B 的分支在 parseTask 之前（st 还没解析出来），这里自己解析一次
+                var _stAuto = this.parseTask(pageData, item);
+                if (!_stAuto) {
+                    this.log('[视频] 这个直播任务缺少必要参数（liveId/streamName/vdoid），无法自动处理', 'orange');
+                    return false;
+                }
+                if (!String(_stAuto['userId'] || '')) {
+                    this.log('[视频] 拿不到学生 uid，无法上报时长', 'red');
+                    return false;
+                }
+                if (this._state) { this.stop(); }
+                this._state = _stAuto;
+                this._lastLedger = -1;
+                this._firstBeatDone = false;
+                this._startedAt = Date.now();
+                this._localElapsed = 0;
+                this._warnedHidden = false;
+                this.log('[运行] 无人值守模式：不打开回放页、不播放视频，只按官方节奏（每 30 秒）发心跳计分 —— 服务端只认心跳，不校验视频是否真在播', 'orange');
+                if (!this._startScheduler(st)) { this._startFallbackTimers(st); }
+                setTimeout(function () { self._pollOnce(st); }, 5000);
+                return true;
             }
             var st = this.parseTask(pageData, item);
             if (!st) {
@@ -1298,6 +1326,19 @@ var liveAssist = {
 //   ⚠️ 仍需实测确认：接管成功之后，**最小化时账本到底涨不涨**。
 //      这一条必须等真实跑一轮（可见 / 最小化各一次 liveprobe + 账本增量）才算数。
 //
+//   ⚠️ 更正（2026-12-04 同一轮的实测结论，对 v1.12.0/v1.12.1 的说法很重要）：
+//      v1.12.0/v1.12.1 都写着「本项目自己的请求不带登录 Cookie，服务端是否认可尚未实测确认」，
+//      并据此认为「时长只能由官方播放器产生」。**实测推翻了这条**：
+//      脚本自己发的心跳**被计分，且是 1× 真实时间** —— 13:53→14:37 账本涨了 44 分钟
+//      （14 个 +300 秒的台阶），同期官方播放器 watchTime 一直是 0、一条心跳都没发。
+//      【机制上的推断，尚未单独验证】最可能的原因是 GM_xmlhttpRequest 带上了目标站点的 Cookie
+//      （对照：PowerShell 裸请求 30 秒节奏 → 0 增长）。
+//      ⇒ 「后台/最小化也能计分」靠的是**脚本自己那条心跳**，不是官方播放器；
+//        官方播放器在后台标签页里连视频都起不来
+//        （浏览器拦下有声自动播放 → paused=true → watchTime 永远是 0）。
+//      ⇒ 所以这个「接管」模块的价值是：**让回放页真的播起来**（真实观看的合规面），
+//        计时则由脚本心跳兜底；两边靠 GM 键 unrivalLiveBeatAt 协调，避免重复计分。
+//
 // =============================================================================
 //
 // 【v1.12.1 解决什么】
@@ -1350,8 +1391,10 @@ var liveAssist = {
 //     没在播就不发心跳 —— 绝不给「没看」的时间发上报。
 //
 // 【与「无人值守模式 B」的区别（别混为一谈）】
-//   · B：脚本自己造心跳请求，连播放都不需要 —— 「不看也能计时」，v1.12.0 起仍然不开放。
-//   · 本模块：视频是真的在播，只是**心跳时钟由我们接管** —— 计时口径与官方完全一致。
+//   · B：脚本自己发心跳，**不打开回放页、不播放视频** —— 「不看也能计时」。
+//     v1.12.2 起技术上已可行（脚本心跳实测会被计分），但**默认仍然关闭**：
+//     这是「挂机」灰区里最明显的一档，属于用户自己的取舍。
+//   · 本模块：回放页**真的在播**（静音续播），脚本心跳只是兜底 —— 计时口径与官方一致。
 //
 // 【边界（必须写清楚）】
 //   · 接管只解决「后台时官方心跳停摆」，不加速：驱动节奏固定 1 秒/拍，
@@ -1473,6 +1516,9 @@ var livePlayer = {
             this._logIdle = false;
             this._lastDrive = now;
             this._driven++;
+            //v1.12.2：告诉学习页「这边在发心跳」—— 两边同时发会被服务端按两条流计分，
+            //   所以学习页看到这个键是新的就不重复发（键是 GM 存储，跨标签页共享）。
+            try { GM_setValue('unrivalLiveBeatAt', String(Date.now())); } catch (e3) { }
             //① 接管官方那个 1 秒定时器，避免两边重复计数
             try { if (_w.setT) { clearInterval(_w.setT); _w.setT = null; } } catch (e0) { }
             //② 调官方自己的心跳函数：参数、Cookie、节奏都由官方逻辑决定
@@ -4334,6 +4380,8 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
             try { s.push('全程托管=' + (autoRun.enabled() ? '开' : '关')); } catch (e1) { }
             try { s.push('阅读助手=' + (readAssist.enabled() ? '开' : '关')); } catch (e2) { }
             try { s.push('直播助手=' + (liveAssist.enabled() ? '开' : '关')); } catch (e3) { }
+            //v1.12.2：当前直播模式（真实播放 / 无人值守）
+            try { s.push('直播模式=' + (liveAssist.mode() === liveAssist.MODE_AUTO ? '无人值守' : '真实播放')); } catch (e3c) { }
             //v1.12.1：一眼看出「播放页接管」有没有生效
             try { s.push('直播接管=' + (typeof livePlayer !== 'undefined' && livePlayer && livePlayer._armed ? '已接管' : '未接管')); } catch (e3b) { }
             return s.join(' | ');
@@ -5063,6 +5111,13 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
                                     &ensp;<span style="font-size:13px;color:#666;">达标线 <input type="number" id="unrivalLiveRatio" min="0.1" max="1" step="0.05" style="width:64px;"> （默认 0.9 = 90%）</span>
                                 </div>
                                 <div style="margin-top:4px;font-size:12px;color:#999;">
+                                    模式 <select id="unrivalLiveMode">
+                                        <option value="play">真实播放（默认，后台回放页真播，脚本按官方节奏补发心跳兜底）</option>
+                                        <option value="auto">无人值守（不打开回放页、不播放视频，只发心跳计分）</option>
+                                    </select>
+                                    —— 两种模式服务端都只认心跳、不校验视频是否真在播，请自行取舍。
+                                </div>
+                                <div style="margin-top:4px;font-size:12px;color:#999;">
                                     真实播放回放、脚本只监控进度与达标判定；服务端按真实流逝时间计时，脚本不加速。
                                     回放页在后台标签页里播放（浏览器拦下自动播放时脚本会静音续播），并接管官方心跳时钟，避免最小化后被浏览器掐表。
                                 </div>
@@ -5213,6 +5268,8 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
                     try {
                         _d.getElementById('unrivalLiveAssist').checked = liveAssist.enabled();
                         _d.getElementById('unrivalLiveRatio').value = liveAssist.ratio();
+                        //v1.12.2：直播模式回填（真实播放 / 无人值守）
+                        try { _d.getElementById('unrivalLiveMode').value = liveAssist.mode(); } catch (e0b) { }
                     } catch (e0) { }
                     //v1.6：「阅读/图书任务页保活」选项已移除（实测对超星任务状态无效），这里做空值保护
                     var _exKeepEl = _d.getElementById('unrivalExKeep');
@@ -5282,6 +5339,11 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
                             if (isNaN(_liveRatio) || _liveRatio <= 0) _liveRatio = 0.9;
                             if (_liveRatio > 1) _liveRatio = 1;
                             GM_setValue('unrivalLiveRatio', String(_liveRatio));
+                            //v1.12.2：直播模式（真实播放 / 无人值守）
+                            try {
+                                var _liveMode = String(_d.getElementById('unrivalLiveMode').value || 'play');
+                                GM_setValue('unrivalLiveMode', _liveMode === 'auto' ? 'auto' : 'play');
+                            } catch (e0c) { }
                             //v1.12.1：v1.12.0 在这里 on.push('直播任务点')，
                             //   但基线代码后面还有一句 `var on = [];` 会把数组整个重建 → push 被清空，
                             //   状态文字与保存日志里就永远只剩「阅读助手」。

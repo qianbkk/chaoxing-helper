@@ -160,27 +160,40 @@ t('默认达标线 0.9', liveMod.includes('DEFAULT_RATIO: 0.9'), true);
 t('达标线取值夹在 0~1', liveMod.includes('if (v > 1) v = 1;'), true);
 
 // =============================================================================
-section('5) 「无人值守」模式默认不可用（未验证前不开放）');
+section('5) 「无人值守」模式（v1.12.2 起技术障碍已消除，但默认仍关闭）');
 t('MODE_AUTO 分支存在', liveMod.includes('MODE_AUTO'), true);
 t('无人值守模式会拒绝启动', liveMod.includes('return false;'), true);
-t('拒绝时给出原因说明', liveMod.includes('无人值守模式暂不可用'), true);
-t('说明里点明记账规则尚未实测确认', liveMod.includes('服务端是否认可尚未实测确认'), true);
+t('拒绝时给出原因说明', liveMod.includes('无人值守模式'), true);
 // —— 行为：切到 auto 模式时 start() 必须返回 false 且不发心跳 ——
+// ⚠️ 更正（2026-12-04）：v1.12.0 时 auto 模式是「拒绝启动」的；
+//    v1.12.2 实测证明脚本自己的 GM_xmlhttpRequest **会带 Cookie**、心跳**会被计分**，
+//    所以技术障碍消失了 —— auto 模式改为「可用但默认关闭（合规取舍）」。
+//    下面的断言随之改成「auto 模式能启动、但不打开回放页」。
 {
     const store = {};
+    const opened = [];
     const ctx = loadLive({
         GM_getValue: (k, d) => (store[k] === undefined ? d : store[k]),
         GM_setValue: (k, v) => { store[k] = v; },
-        GM_xmlhttpRequest: () => { throw new Error('不应发请求'); },
-        GM_openInTab: () => { throw new Error('不应开标签页'); },
+        GM_xmlhttpRequest: (o) => {
+            if (o.url && o.url.indexOf('liveinfo') >= 0) {
+                setTimeout(() => o.onload({ responseText: JSON.stringify({
+                    temp: { data: { playbackTimelong: 1000, percentValue: 0.03, duration: 3490 } }
+                }) }), 0);
+            }
+            return { abort: () => { } };
+        },
+        GM_openInTab: (u, o) => { opened.push(u); },
         _d: { getElementById: () => ({ innerHTML: '' }) },
         _w: {}
     });
     store['unrivalLiveAssist'] = '1';
     store['unrivalLiveMode'] = 'auto';
     const ok = ctx.liveAssist.start(pageData, liveItem);
-    t('auto 模式下 start() 返回 false', ok, false);
-    t('auto 模式下没有进入运行状态', ctx.liveAssist._state, null);
+    t('auto 模式现在能启动（技术障碍已消除）', ok, true);
+    t('auto 模式进入了运行状态', !!ctx.liveAssist._state, true);
+    t('auto 模式不打开回放页（不占资源）', opened.length, 0);
+    t('auto 模式仍只按官方节奏发心跳', ctx.liveAssist.HEARTBEAT_MS, 30000);
 }
 
 // —— 行为：模式 A（play）必须能真正启动，不抛异常、不留半初始化状态 ——

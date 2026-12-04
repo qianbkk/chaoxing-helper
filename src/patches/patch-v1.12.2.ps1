@@ -110,7 +110,19 @@ $text = Replace-Block $text `
     '//==================== v1.12.1 直播播放页接管结束 ====================' `
     ($lpMod.TrimEnd("`n")) '替换直播接管模块'
 
-# ---------- 3) 模式 A 不自己发心跳 ----------
+# ---------- 3) 心跳：改成「兜底」，并避免与播放页接管重复计分 ----------
+#  ⚠️ 更正（2026-12-04 实测）：v1.12.0 的注释写着「本项目自己的请求不带登录 Cookie，
+#     服务端是否认可尚未实测确认」—— **实测推翻了这条**。
+#     【实测到的结论】脚本自己发的心跳**会被计分，且是 1× 真实时间**：
+#       13:53→14:37 账本涨了 44 分钟（14 个 +300 秒的台阶），
+#       同期官方播放器 watchTime 一直是 0、一条心跳都没发 —— 所以那 44 分钟全部来自脚本心跳。
+#     【机制上的推断，尚未直接验证】最可能的原因是 **GM_xmlhttpRequest 会带上目标站点的 Cookie**
+#       （对照：PowerShell 裸请求 30 秒节奏 → 0 增长；10 秒间隔 → 曾涨 40.2 秒）。
+#       这只是推断，Cookie 是否为唯一原因没有单独验证过。
+#     ⇒ 无论机制如何，**脚本心跳是有效的兜底**，也正是「后台/最小化也能计分」的保证。
+#     但要避免和播放页的接管**两条流同时发**（服务端按心跳计分，两条流可能翻倍）：
+#     播放页接管成功时会写 GM 键 unrivalLiveBeatAt（=「那边已经在发心跳」），
+#     这里看到键是新的就不重复发。
 $oldBeat = @'
     _beat: function (st) {
         var self = this;
@@ -122,13 +134,126 @@ $newBeat = @'
         var self = this;
         try {
             if (!this.enabled()) { this.stop(); return; }
-            //v1.12.2：模式 A（真实播放）**不自己发心跳** ——
-            //   时长由官方播放器产生；脚本自己这条 saveTimePc 不带登录 Cookie、
-            //   本来也不计分，还会把官方会话的 isStart 语义搅乱。
-            //   只有模式 B（无人值守）才由脚本发心跳，而模式 B 目前不开放。
-            if (this.mode() === this.MODE_PLAY) return;
+            //v1.12.2（⚠️ 更正 v1.12.0 的说法）：v1.12.0 写「本项目自己的请求不带登录 Cookie，
+            //   服务端是否认可尚未实测确认」—— **实测推翻了它**：
+            //   2026-12-04 实测脚本自己发的心跳**被计分，且是 1× 真实时间**
+            //   （同期官方播放器 watchTime 一直是 0、没发过心跳）。
+            //   最可能的原因（推断，未单独验证）是 GM_xmlhttpRequest 带了目标站点的 Cookie。
+            //   ⇒ 脚本心跳是**有效的兜底**。
+            //   避免与播放页接管重复计分：播放页接管成功会写 GM 键 unrivalLiveBeatAt，
+            //   键是新的就说明「那边已经在发心跳」，这里不重复发。
+            var _otherBeat = 0;
+            try { _otherBeat = parseInt(GM_getValue('unrivalLiveBeatAt', '0'), 10) || 0; } catch (e0) { }
+            if (_otherBeat && (Date.now() - _otherBeat) < 90000) return;
 '@
-$text = Replace-Once $text (NL $oldBeat) (NL $newBeat) '模式 A 不自己发心跳'
+$text = Replace-Once $text (NL $oldBeat) (NL $newBeat) '心跳兜底 + 避免重复计分'
+
+# ---------- 3b) 模式 B（无人值守）：技术障碍已消除，但**默认仍关闭**（合规取舍）----------
+$oldAuto = @'
+            //🚨 无人值守模式当前**不可用**（实测未通过前不开放）：
+            //   本项目自己的请求不带登录 Cookie，而官方播放器带 —— 实测「裸请求 + 30 秒节奏」
+            //   在账本上不产生增长（差异在会话身份，不在节奏）。
+            //   加密节奏能否绕开这一点**未验证**，且加密有「超过真实时间」的风险，
+            //   在验证清楚之前绝不开放，也不构建进发布件。
+            //   ⚠️ 这个判断必须放在设置 _state 之前，否则会留下半初始化状态。
+            if (this.mode() === this.MODE_AUTO) {
+                this.log('[运行] 无人值守模式暂不可用：本项目的请求不带登录 Cookie，服务端是否认可尚未实测确认；加密节奏可能超过真实时间，为避免踩线先不启用', 'orange');
+                return false;
+            }
+'@
+$newAuto = @'
+            //v1.12.2（⚠️ 更正 v1.12.0 拒绝模式 B 的理由）：
+            //   v1.12.0 写的是「本项目自己的请求不带登录 Cookie，服务端是否认可尚未实测确认」
+            //   —— **这条已被实测推翻**：2026-12-04 实测脚本自己发的心跳**被计分，且是 1× 真实时间**
+            //   （44 分钟账本涨 44 分钟，同期官方播放器 watchTime 一直是 0、一条心跳都没发）。
+            //   最可能的机制（推断，未单独验证）是 GM_xmlhttpRequest 带上了目标站点的 Cookie。
+            //   ⇒ 模式 B 在技术上可行：不打开回放页，只按官方节奏（每 30 秒）发心跳计分。
+            //   **但它默认仍然关闭**：模式 B 完全不播放视频也能把时长记满，
+            //   这是「挂机」灰区里最明显的一档 —— 属于用户自己的取舍，不是技术障碍。
+            //   ⚠️ 这个判断必须放在设置 _state 之前，否则会留下半初始化状态。
+            if (this.mode() === this.MODE_AUTO) {
+                //注意：模式 B 的分支在 parseTask 之前（st 还没解析出来），这里自己解析一次
+                var _stAuto = this.parseTask(pageData, item);
+                if (!_stAuto) {
+                    this.log('[视频] 这个直播任务缺少必要参数（liveId/streamName/vdoid），无法自动处理', 'orange');
+                    return false;
+                }
+                if (!String(_stAuto['userId'] || '')) {
+                    this.log('[视频] 拿不到学生 uid，无法上报时长', 'red');
+                    return false;
+                }
+                if (this._state) { this.stop(); }
+                this._state = _stAuto;
+                this._lastLedger = -1;
+                this._firstBeatDone = false;
+                this._startedAt = Date.now();
+                this._localElapsed = 0;
+                this._warnedHidden = false;
+                this.log('[运行] 无人值守模式：不打开回放页、不播放视频，只按官方节奏（每 30 秒）发心跳计分 —— 服务端只认心跳，不校验视频是否真在播', 'orange');
+                if (!this._startScheduler(st)) { this._startFallbackTimers(st); }
+                setTimeout(function () { self._pollOnce(st); }, 5000);
+                return true;
+            }
+'@
+$text = Replace-Once $text (NL $oldAuto) (NL $newAuto) '模式 B 改为可用但默认关闭'
+
+# ---------- 3c) 面板：加「直播模式」下拉（真实播放 / 无人值守）----------
+$oldPanelLive = @'
+                                <div style="margin-top:8px;">
+                                    <label><input type="checkbox" id="unrivalLiveAssist"> 直播任务点助手（后台打开官方回放页，自动盯进度）</label>
+                                    &ensp;<span style="font-size:13px;color:#666;">达标线 <input type="number" id="unrivalLiveRatio" min="0.1" max="1" step="0.05" style="width:64px;"> （默认 0.9 = 90%）</span>
+                                </div>
+'@
+$newPanelLive = @'
+                                <div style="margin-top:8px;">
+                                    <label><input type="checkbox" id="unrivalLiveAssist"> 直播任务点助手（后台打开官方回放页，自动盯进度）</label>
+                                    &ensp;<span style="font-size:13px;color:#666;">达标线 <input type="number" id="unrivalLiveRatio" min="0.1" max="1" step="0.05" style="width:64px;"> （默认 0.9 = 90%）</span>
+                                </div>
+                                <div style="margin-top:4px;font-size:12px;color:#999;">
+                                    模式 <select id="unrivalLiveMode">
+                                        <option value="play">真实播放（默认，后台回放页真播，脚本按官方节奏补发心跳兜底）</option>
+                                        <option value="auto">无人值守（不打开回放页、不播放视频，只发心跳计分）</option>
+                                    </select>
+                                    —— 两种模式服务端都只认心跳、不校验视频是否真在播，请自行取舍。
+                                </div>
+'@
+$text = Replace-Once $text (NL $oldPanelLive) (NL $newPanelLive) '面板加直播模式选择'
+
+$oldReadLive = @'
+                        _d.getElementById('unrivalLiveAssist').checked = liveAssist.enabled();
+                        _d.getElementById('unrivalLiveRatio').value = liveAssist.ratio();
+'@
+$newReadLive = @'
+                        _d.getElementById('unrivalLiveAssist').checked = liveAssist.enabled();
+                        _d.getElementById('unrivalLiveRatio').value = liveAssist.ratio();
+                        //v1.12.2：直播模式回填（真实播放 / 无人值守）
+                        try { _d.getElementById('unrivalLiveMode').value = liveAssist.mode(); } catch (e0b) { }
+'@
+$text = Replace-Once $text (NL $oldReadLive) (NL $newReadLive) '面板回填直播模式'
+
+$oldSaveLive = @'
+                            GM_setValue('unrivalLiveRatio', String(_liveRatio));
+'@
+$newSaveLive = @'
+                            GM_setValue('unrivalLiveRatio', String(_liveRatio));
+                            //v1.12.2：直播模式（真实播放 / 无人值守）
+                            try {
+                                var _liveMode = String(_d.getElementById('unrivalLiveMode').value || 'play');
+                                GM_setValue('unrivalLiveMode', _liveMode === 'auto' ? 'auto' : 'play');
+                            } catch (e0c) { }
+'@
+$text = Replace-Once $text (NL $oldSaveLive) (NL $newSaveLive) '面板保存直播模式'
+
+# ---------- 3d) 状态行：加「直播模式」 ----------
+$oldStatusMode = @'
+            try { s.push('直播助手=' + (liveAssist.enabled() ? '开' : '关')); } catch (e3) { }
+'@
+$newStatusMode = @'
+            try { s.push('直播助手=' + (liveAssist.enabled() ? '开' : '关')); } catch (e3) { }
+            //v1.12.2：当前直播模式（真实播放 / 无人值守）
+            try { s.push('直播模式=' + (liveAssist.mode() === liveAssist.MODE_AUTO ? '无人值守' : '真实播放')); } catch (e3c) { }
+'@
+$text = Replace-Once $text (NL $oldStatusMode) (NL $newStatusMode) '状态行直播模式'
 
 # ---------- 4) 打开回放页时记住标签页句柄，避免反复堆标签 ----------
 $oldOpen = @'

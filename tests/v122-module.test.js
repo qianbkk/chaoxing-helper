@@ -168,16 +168,31 @@ t('不再用「页面切到后台后播放器停播了」这句旧文案', lpMod
 }
 
 // =============================================================================
-section('6) 模式 A 不自己发心跳');
+section('6) 心跳：脚本心跳是兜底，且不与播放页重复计分');
 {
     const liveMod = sliceModule(
         '//==================== v1.12.0 直播任务点助手开始 ====================',
         '//==================== v1.12.0 直播任务点助手结束 ===================='
     );
-    t('模式 A 下 _beat 直接返回', liveMod.includes('if (this.mode() === this.MODE_PLAY) return;'), true);
-    t('说明为什么不自己发', liveMod.includes('不自己发心跳'), true);
-    t('模式 B 仍然不开放', liveMod.includes('无人值守模式暂不可用'), true);
+    t('心跳前先看 GM 键 unrivalLiveBeatAt（避免与播放页重复计分）',
+        liveMod.includes("GM_getValue('unrivalLiveBeatAt'"), true);
+    t('键是新的就不重复发', liveMod.includes('(Date.now() - _otherBeat) < 90000'), true);
+    t('不再有「模式 A 一律不发心跳」的写法', liveMod.includes('if (this.mode() === this.MODE_PLAY) return;'), false);
+    t('带「⚠️ 更正」标注', liveMod.includes('⚠️ 更正'), true);
+    t('更正里写的是实测结论（脚本心跳被计分、1× 真实时间）',
+        liveMod.includes('被计分') && liveMod.includes('1× 真实时间'), true);
+    t('Cookie 只作为「推断」出现，不写成已证事实',
+        liveMod.includes('最可能的原因') && !liveMod.includes('会带目标站点的 Cookie**'), true);
+    t('心跳间隔仍是官方 30 秒', liveMod.includes('HEARTBEAT_MS: 30000'), true);
 }
+t('播放页接管会写 GM 键 unrivalLiveBeatAt', lpMod.includes("GM_setValue('unrivalLiveBeatAt'"), true);
+t('模式 B 现在可用但默认关闭（合规取舍）', src.includes('无人值守模式：不打开回放页'), true);
+t('模式 B 的日志点明「服务端只认心跳，不校验视频是否真在播」', src.includes('服务端只认心跳，不校验视频是否真在播'), true);
+t('面板有直播模式下拉', src.includes('id="unrivalLiveMode"'), true);
+t('面板列出两个模式', src.includes('value="play"') && src.includes('value="auto"'), true);
+t('面板保存直播模式', src.includes("GM_setValue('unrivalLiveMode'"), true);
+t('面板回填直播模式', src.includes("getElementById('unrivalLiveMode').value = liveAssist.mode()"), true);
+t('状态行有直播模式', src.includes("s.push('直播模式='"), true);
 
 // =============================================================================
 section('7) 回放页不重复开');
