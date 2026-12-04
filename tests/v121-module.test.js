@@ -44,15 +44,15 @@ function sliceModule(startMark, endMark) {
 
 // =============================================================================
 section('1) 版本号与模块标记');
-t('@version 为 1.12.2-AI', src.includes('// @version      1.12.2-AI'), true);
-t('存在直播接管模块起始标记', src.includes('//==================== v1.12.2 直播播放页接管开始 ===================='), true);
-t('存在直播接管模块结束标记', src.includes('//==================== v1.12.2 直播播放页接管结束 ===================='), true);
+t('@version 为 1.12.3-AI', src.includes('// @version      1.12.3-AI'), true);
+t('存在直播接管模块起始标记', src.includes('//==================== v1.12.3 直播播放页接管开始 ===================='), true);
+t('存在直播接管模块结束标记', src.includes('//==================== v1.12.3 直播播放页接管结束 ===================='), true);
 t('v1.12.0 的直播助手模块仍在（接管是叠加，不是替换）',
-    src.includes('//==================== v1.12.0 直播任务点助手开始 ===================='), true);
+    src.includes('//==================== v1.12.3 直播任务点助手开始 ===================='), true);
 
 const lpMod = sliceModule(
-    '//==================== v1.12.2 直播播放页接管开始 ====================',
-    '//==================== v1.12.2 直播播放页接管结束 ===================='
+    '//==================== v1.12.3 直播播放页接管开始 ====================',
+    '//==================== v1.12.3 直播播放页接管结束 ===================='
 );
 // 去掉注释再查「有没有真的发请求」—— 注释里写着「不新增任何 GM_xmlhttpRequest」，
 // 直接全文搜会把说明文字当成代码。
@@ -86,7 +86,13 @@ t('监听开关变化（开关后开也能接管）', lpMod.includes("GM_addValu
 section('3) 硬红线：接管模块不自己造请求');
 t('接管模块的代码里没有 GM_xmlhttpRequest', lpCode.includes('GM_xmlhttpRequest'), false);
 t('接管模块的代码里没有新增 fetch/XHR', /new XMLHttpRequest|\bfetch\s*\(/.test(lpCode), false);
-t('心跳请求仍然由官方页面发出（调用官方函数而不是自造 URL）', lpMod.includes('_w.setFunction()'), true);
+// —— ⚠️ 更正（v1.12.3）：v1.12.2 断言「心跳请求仍然由官方页面发出」——
+//    v1.12.3 起方向相反：**官方那条计分请求被结构性抑制**，
+//    计分只由学习页那条脚本心跳产生（两条流同时发可能被服务端按两倍计分）。
+t('接管模块的代码里没有 saveTimePc（既不自造，也不转发官方那条）',
+    lpCode.includes('saveTimePc'), false);
+t('官方 setFunction 被换成「只加计数、不发请求」的替身',
+    lpMod.includes('_w.setFunction = function ()'), true);
 t('说明里写明「不自己造请求」', lpMod.includes('不自己造请求'), true);
 
 // =============================================================================
@@ -154,27 +160,34 @@ function loadPlayer(extra) {
     });
     t('播放页能接管', ctx.livePlayer.arm(), true);
     t('接管后清掉了官方定时器', calls.clearInterval > 0, true);
+    // —— v1.12.3：接管会把官方那个 setFunction 换成「只加计数、不发请求」的替身 ——
+    //    官方原函数（里面发 /saveTimePc）**不再被调用** → 全局只有学习页那条脚本心跳流。
+    //    ⚠️ 更正：v1.12.1 的断言是「调用了官方心跳函数 == 1」，那是旧行为。
+    t('官方心跳请求已被抑制', ctx.livePlayer._beatSuppressed, true);
+    t('官方原函数被留了底（解除接管时要还原，不能把用户页面改坏）',
+        typeof ctx.livePlayer._origSetFunction, 'function');
     // 第一次 drive：距上次 > 900ms → 应该驱动
     ctx.livePlayer._lastDrive = 0;
     const d1 = ctx.livePlayer.drive();
     t('在播时驱动一次', d1, true);
-    t('调用了官方心跳函数', calls.setFunction, 1);
+    t('官方计分请求没发出（官方原函数一次都没被调）', calls.setFunction, 0);
+    t('官方 watchTime 计数照旧推进', ctx._w.watchTime, 1);
     t('调用了官方断点续看打点', calls.watchMoment, 1);
     // 立刻再驱动一次：不足 900ms → 不驱动
     const d2 = ctx.livePlayer.drive();
     t('不到 1 秒不重复驱动', d2, false);
-    t('心跳调用次数没增加', calls.setFunction, 1);
+    t('watchTime 计数也没再涨', ctx._w.watchTime, 1);
     // 视频暂停 → 不驱动
     vid.paused = true;
     ctx.livePlayer._lastDrive = 0;
     const d3 = ctx.livePlayer.drive();
     t('暂停时不再驱动', d3, false);
-    t('暂停时没有再发心跳', calls.setFunction, 1);
+    t('暂停时官方计数也没推进', ctx._w.watchTime, 1);
     // 恢复播放 → 重新驱动
     vid.paused = false;
     ctx.livePlayer._lastDrive = 0;
     t('恢复播放后重新驱动', ctx.livePlayer.drive(), true);
-    t('恢复后心跳次数增加', calls.setFunction, 2);
+    t('恢复后官方计数继续推进', ctx._w.watchTime, 2);
 }
 // —— 开关关闭 → 不接管 ——
 {

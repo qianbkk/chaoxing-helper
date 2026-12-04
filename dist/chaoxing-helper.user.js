@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name          超星学习通小助手（AI 版）
 // @namespace    unrival
-// @version      1.12.2-AI
+// @version      1.12.3-AI
 // @description  超星学习通小助手（AI 版）：自动刷视频与文档、自动做章节测验/作业。章节测验先用免费题库作答（多源并发 + 打分匹配），查不到时才自动降级到 AI（OpenAI 兼容接口）；超星的加密字体自动解密，题干与选项都能正常识别。题库 Token、正确率门槛、翻章模式、AI 接口地址与密钥都可在面板配置。
 // @author       qianbkk
 // @run-at       document-end
@@ -675,7 +675,33 @@
     //启动时读回熔断状态（跨翻章/刷新保持，与主脚本的题库熔断同一思路）
     try { ctBank.init(); } catch (e) { }
     //==================== v1.11.3 多源免费题库结束 ====================
-//==================== v1.12.0 直播任务点助手开始 ====================
+//==================== v1.12.3 直播任务点助手开始 ====================
+// 【v1.12.3 改了什么 —— 全部来自 2026-12-04 两场直播的对照实测】
+//
+//   同一台机器、同一套代码，只因为**脚本版本不同**，两场直播的结果天差地别：
+//     · 第一场（跑的是 v1.12.1，**没有**「接管优先」的互斥）：
+//         13:51:54 日志出现「[视频] 已开始上报直播观看时长（每 30 秒一次）」，
+//         账本随后按 +300 秒/5 分钟增长，44 分钟墙钟 = 44 分钟计分（1× 真实时间）。
+//     · 第二场（跑的是 v1.12.2，**有**那条互斥）：
+//         接管在 16:48:49 成功，但 72 分钟里上面那条成功日志**一次都没有**，
+//         失败日志「心跳上报未成功」也**一次都没有** ——
+//         因为 v1.12.2 的互斥是**静默 return、不打任何日志**，从日志上看就是「心跳凭空消失」；
+//         同期账本只从 0 涨到 60998 ms（61 秒）。
+//
+//   ⇒ 根因：**v1.12.2 的「接管优先」把计分源换掉了**。
+//      被换掉的那条（脚本自己的 GM_xmlhttpRequest 心跳）是**唯一被实测验证会计分**的路径；
+//      被换上来的那条（接管驱动的官方 setFunction → /saveTimePc）**从未被单独验证过计分**。
+//
+//   ⇒ v1.12.3：计分源**回到脚本心跳**（不再被任何键压制）；
+//      「不能两条心跳流同时发」改由播放页侧**结构性抑制官方计分请求**来保证
+//      （见 liveplayer.v1.12.3.js）。另加全套心跳诊断（发送结果 / 计数 / 探针字段）。
+//
+//   ⚠️ 措辞纪律：「官方心跳根本不计分」目前**只是推断**（第二场那轮变量没分开：
+//      脚本心跳被压住了，官方心跳也没单独跑过）。要坐实需要一场对照实验。
+//      两边从 v1.12.3 起都有诊断日志，下一场直播就能把变量分开 —— **别写成定论**。
+//
+// =============================================================================
+//
 // 【v1.12.0 解决什么】
 //   课程里的「直播」任务点之前一律判为「未支持的任务」，脚本停下等人工。
 //   这一版把它接进来：后台打开官方回放页，由脚本按官方节奏上报观看时长，
@@ -759,6 +785,12 @@ var liveAssist = {
     _pollTimer: null,
     _lastLedger: -1,    // 上次读到的服务端账本（ms）
     _firstBeatDone: false,
+    //v1.12.3：心跳诊断计数（取证用）
+    _beatTried: 0,      // 调度器触发心跳的次数
+    _beatSent: 0,       // 真正发出请求的次数
+    _beatOk: 0,         // 服务端回 result=1 的次数
+    _beatFail: 0,       // 失败（网络错误 / 超时 / 非 result=1）的次数
+    _lastBeat: null,    // 最后一次心跳的结果
     _startedAt: 0,      // 本地计时起点（ms）
     _localElapsed: 0,   // 本地已计时长（ms）—— 只作为参考报出，不用于判定完成
     _warnedHidden: false,
@@ -904,6 +936,7 @@ var liveAssist = {
     //  与官方播放器同一套参数：streamName / vdoid / userId / isStart / t / courseId。
     //  t 用本机真实时间，不伪造；isStart 首次用 0（开始），之后一直 1（进行中）。
     sendHeartbeat: function (st, isStart, cb) {
+        var self = this;
         try {
             var t = Date.now();
             var url = 'https://' + this.PLAYER_HOST + this.HEARTBEAT_PATH +
@@ -913,25 +946,64 @@ var liveAssist = {
                 '&isStart=' + (isStart ? 1 : 0) +
                 '&t=' + t +
                 '&courseId=' + encodeURIComponent(st.courseId);
+            this._beatSent++;
             GM_xmlhttpRequest({
                 method: 'GET',
                 url: url,
                 timeout: 20000,
                 headers: { 'Referer': 'https://mooc1.chaoxing.com/ananas/modules/live/index.html' },
                 onload: function (res) {
-                    try {
-                        var j = JSON.parse(res.responseText || '{}');
-                        cb({ ok: (j['result'] == 1), accepted: !!(j['data'] && j['data']['accepted']), msg: String(j['msg'] || '') });
-                    } catch (e) {
+                    var status = 0, body = '', j = null;
+                    try { status = Number(res && res.status || 0); } catch (e0) { }
+                    try { body = String(res && res.responseText || ''); } catch (e1) { }
+                    try { j = JSON.parse(body || '{}'); } catch (e2) { }
+                    //v1.12.3：每次心跳的结果都留一份（探针 + 调试通道可见）——
+                    //   「心跳到底发出去没有、服务端怎么回的」必须能查，这是第二场那个坑的直接教训。
+                    if (!j) {
+                        self._beatFail++;
+                        self._lastBeat = { at: t, status: status, ok: false, accepted: false, msg: '返回解析失败', isStart: isStart ? 1 : 0, body: body.slice(0, 200) };
+                        self._beatDbg(status, '返回解析失败', body, isStart);
                         cb({ ok: false, accepted: false, msg: '返回解析失败' });
+                        return;
                     }
+                    var ok = (j['result'] == 1);
+                    var accepted = !!(j['data'] && j['data']['accepted']);
+                    var msg = String(j['msg'] || '');
+                    if (ok) { self._beatOk++; } else { self._beatFail++; }
+                    self._lastBeat = { at: t, status: status, ok: ok, accepted: accepted, msg: msg, isStart: isStart ? 1 : 0, body: body.slice(0, 200) };
+                    self._beatDbg(status, (ok ? '成功' : '未成功') + ' result=' + j['result'] +
+                        ' accepted=' + accepted + ' msg=' + msg, body, isStart);
+                    cb({ ok: ok, accepted: accepted, msg: msg });
                 },
-                onerror: function (err) { cb({ ok: false, accepted: false, msg: String(err && err.error || '网络错误') }); },
-                ontimeout: function () { cb({ ok: false, accepted: false, msg: '请求超时' }); }
+                onerror: function (err) {
+                    var m = String(err && err.error || '网络错误');
+                    self._beatFail++;
+                    self._lastBeat = { at: t, status: 0, ok: false, accepted: false, msg: m, isStart: isStart ? 1 : 0, body: '' };
+                    self._beatDbg(0, '请求失败 ' + m, '', isStart);
+                    cb({ ok: false, accepted: false, msg: m });
+                },
+                ontimeout: function () {
+                    self._beatFail++;
+                    self._lastBeat = { at: t, status: 0, ok: false, accepted: false, msg: '请求超时', isStart: isStart ? 1 : 0, body: '' };
+                    self._beatDbg(0, '请求超时', '', isStart);
+                    cb({ ok: false, accepted: false, msg: '请求超时' });
+                }
             });
         } catch (e) {
+            this._beatFail++;
             cb({ ok: false, accepted: false, msg: String(e && e.message || e) });
         }
+    },
+    //===== v1.12.3：把每次心跳的结果写进调试通道（取证用，**不进用户日志**）=====
+    //  为什么只进调试通道：心跳每 30 秒一条，全进用户日志会把日志刷爆；
+    //  而日志规范要求用户日志只放有意义的句子、同一句话只留一份。
+    _beatDbg: function (status, note, body, isStart) {
+        try {
+            if (typeof dbg !== 'undefined' && dbg && dbg.log) {
+                dbg.log('info', '[直播心跳] http=' + status + ' isStart=' + (isStart ? 1 : 0) + ' ' +
+                    note + ' body=' + String(body || '').slice(0, 120));
+            }
+        } catch (e) { }
     },
     //===== 通用 Worker 调度器 =====
     //  【为什么所有定时任务都要挂在 Worker 上】
@@ -1023,17 +1095,28 @@ var liveAssist = {
         var self = this;
         try {
             if (!this.enabled()) { this.stop(); return; }
-            //v1.12.2（⚠️ 更正 v1.12.0 的说法）：v1.12.0 写「本项目自己的请求不带登录 Cookie，
-            //   服务端是否认可尚未实测确认」—— **实测推翻了它**：
-            //   2026-12-04 实测脚本自己发的心跳**被计分，且是 1× 真实时间**
-            //   （同期官方播放器 watchTime 一直是 0、没发过心跳）。
-            //   最可能的原因（推断，未单独验证）是 GM_xmlhttpRequest 带了目标站点的 Cookie。
-            //   ⇒ 脚本心跳是**有效的兜底**。
-            //   避免与播放页接管重复计分：播放页接管成功会写 GM 键 unrivalLiveBeatAt，
-            //   键是新的就说明「那边已经在发心跳」，这里不重复发。
-            var _otherBeat = 0;
-            try { _otherBeat = parseInt(GM_getValue('unrivalLiveBeatAt', '0'), 10) || 0; } catch (e0) { }
-            if (_otherBeat && (Date.now() - _otherBeat) < 90000) return;
+            //v1.12.3（⚠️ 更正 v1.12.2 的做法 —— 这是第二场直播「72 分钟只记 61 秒」的根因）：
+            //   v1.12.2 在这里加了一条「互斥」：播放页接管成功时写 GM 键 unrivalLiveBeatAt，
+            //   学习页看到键是新的（90 秒内）就**静默 return**，不再发自己的心跳。
+            //   【实测依据 —— 2026-12-04 两场直播对照，同一台机器、同一套代码】
+            //     · 第一场（跑的是 v1.12.1，**没有**这条互斥）：
+            //       13:51:54 日志出现「[视频] 已开始上报直播观看时长（每 30 秒一次）」，
+            //       账本随之按 +300 秒/5 分钟增长，44 分钟墙钟 = 44 分钟计分（1× 真实时间）。
+            //     · 第二场（跑的是 v1.12.2，**有**这条互斥）：
+            //       72 分钟里上面那条成功日志**一次都没有**，「心跳上报未成功」也**一次都没有**
+            //       —— 因为这条互斥是**静默 return、不打任何日志**，从日志上看就是「心跳凭空消失」；
+            //       同期账本只从 0 涨到 60998 ms（61 秒）。
+            //   ⇒ 被换掉的那条（脚本自己的 GM_xmlhttpRequest 心跳）是**唯一被实测验证会计分**的路径；
+            //     被换上来的那条（接管驱动的官方 setFunction 心跳）**从未被单独验证过计分**。
+            //   ⇒ v1.12.3 把计分源**换回脚本心跳**；「不能两条流同时发」这个约束改由播放页侧
+            //     **结构性抑制官方计分请求**来保证（见 liveplayer.v1.12.3.js）。
+            //   【机制上的推断，尚未单独验证】脚本心跳之所以被计分，
+            //     最可能的原因是 GM_xmlhttpRequest 带上了目标站点的 Cookie
+            //     （对照实测：PowerShell 裸请求 30 秒节奏 → 账本 0 增长）。
+            //     Cookie 是否为唯一原因没有单独验证过 —— 按「推断」写，别当已证事实。
+            //   ⚠️ 「官方心跳根本不计分」目前**只是推断**，两边从 v1.12.3 起都有诊断日志，
+            //      要坐实还需要一场对照实验 —— 别把它当定论。
+            this._beatTried++;
             // isStart 的「首次」必须用**独立标志**判定：
             // 早先用 _lastLedger < 0 判，但 _lastLedger 只有查账本成功时才更新，
             // 一旦查账本失败它会一直停在 -1 → 之后每次心跳都发 isStart=0（官方语义是「开始」），
@@ -1129,6 +1212,12 @@ var liveAssist = {
                 this._state = _stAuto;
                 this._lastLedger = -1;
                 this._firstBeatDone = false;
+                //v1.12.3：心跳诊断计数归零
+                this._beatTried = 0;
+                this._beatSent = 0;
+                this._beatOk = 0;
+                this._beatFail = 0;
+                this._lastBeat = null;
                 this._startedAt = Date.now();
                 this._localElapsed = 0;
                 this._warnedHidden = false;
@@ -1150,6 +1239,12 @@ var liveAssist = {
             this._state = st;
             this._lastLedger = -1;
             this._firstBeatDone = false;
+            //v1.12.3：心跳诊断计数归零（换一场直播就从零开始数）
+            this._beatTried = 0;
+            this._beatSent = 0;
+            this._beatOk = 0;
+            this._beatFail = 0;
+            this._lastBeat = null;
             this._startedAt = Date.now();
             this._localElapsed = 0;
             this._warnedHidden = false;
@@ -1293,11 +1388,56 @@ var liveAssist = {
                 ' 本地计时=' + this._fmt(this._localElapsed) +
                 ' 服务端账本=' + this._fmt(this._lastLedger < 0 ? 0 : this._lastLedger));
         } catch (e7) { }
+        //—— v1.12.3：心跳诊断 ——
+        //   「心跳到底发出去没有、服务端怎么回的」必须一眼可见。
+        //   第二场那个坑的教训：心跳被静默压掉时，日志里**一条记录都没有**，
+        //   只能靠「计数全是 0」反推 —— 所以这里把计数和最后一次结果都报出来。
+        try {
+            var lb = this._lastBeat;
+            out.push('心跳 触发=' + (this._beatTried || 0) +
+                ' 已发=' + (this._beatSent || 0) +
+                ' 成功=' + (this._beatOk || 0) +
+                ' 失败=' + (this._beatFail || 0) +
+                ' 最后=' + (lb ? (new Date(lb.at).toLocaleTimeString() + ' http=' + lb.status +
+                    ' ok=' + lb.ok + ' accepted=' + lb.accepted +
+                    ' isStart=' + lb.isStart + ' msg=' + (lb.msg || '无')) : '无'));
+        } catch (e8) { }
+        //—— v1.12.3：接管在位标记（只作诊断，**不再用来压制心跳**）——
+        try {
+            var _ob = 0;
+            try { _ob = parseInt(GM_getValue('unrivalLiveBeatAt', '0'), 10) || 0; } catch (e9) { }
+            out.push('接管在位标记=' + (_ob ? new Date(_ob).toLocaleTimeString() : '无'));
+        } catch (e10) { }
         return out.join('\n');
     }
 };
-//==================== v1.12.0 直播任务点助手结束 ====================
-//==================== v1.12.2 直播播放页接管开始 ====================
+//==================== v1.12.3 直播任务点助手结束 ====================
+//==================== v1.12.3 直播播放页接管开始 ====================
+// 【v1.12.3 改了什么 —— 全部来自 2026-12-04 两场直播的对照实测】
+//
+//   实测现场：
+//     · 第一场（跑 v1.12.1）：脚本心跳 13:51:54 起持续发（日志「[视频] 已开始上报直播观看时长」），
+//       账本 44 分钟墙钟 = 44 分钟计分（1× 真实时间），同期官方播放器 watchTime 一直是 0。
+//     · 第二场（跑 v1.12.2）：接管在 16:48:49 **成功**（本模块头「已接管官方心跳计时」那条日志），
+//       但 72 分钟里脚本心跳**一条都没发出去**（成功日志没有、失败日志也没有 —— v1.12.2 的互斥是
+//       **静默 return、不打日志**），账本只从 0 涨到 60998 ms（61 秒）。
+//
+//   ⇒ 根因：**v1.12.2 的「接管优先」把计分源换掉了**。
+//      被换掉的那条（脚本自己的 GM_xmlhttpRequest 心跳）是**唯一被实测验证会计分**的路径；
+//      被换上来的那条（接管驱动的官方 setFunction → /saveTimePc）**从未被单独验证过计分**。
+//
+//   ⇒ v1.12.3 的做法：**计分源回到脚本心跳；本模块不再发官方计分请求。**
+//      「不能两条心跳流同时发」（否则服务端可能按两倍计分）这个约束，改由本模块
+//      **结构性抑制**来保证：接管时把官方那个 setFunction 换成「只加计数、不发请求」的替身。
+//
+//   ⚠️ 措辞纪律：
+//      「官方心跳根本不计分」目前**只是推断**（第二场 72 分钟只换来 61 秒，但那一轮脚本心跳
+//      被压住了，变量没分开）。要坐实，需要一场「官方心跳单独跑」的对照实验。
+//      v1.12.3 起两边都有诊断日志（接管侧「官方计分请求已抑制」、学习侧「心跳已发/成功/失败」），
+//      下一场直播就能把变量分开。**在坐实之前，别把任何一边写成定论。**
+//
+// =============================================================================
+//
 // 【v1.12.2 改了什么 —— 全部来自真实页面实测（v1.12.1 装上后的第一次真实运行）】
 //
 //   实测现场：v1.12.1 装上 → 直播任务**确实被分派了**（后台打开了官方回放页），
@@ -1338,6 +1478,10 @@ var liveAssist = {
 //        （浏览器拦下有声自动播放 → paused=true → watchTime 永远是 0）。
 //      ⇒ 所以这个「接管」模块的价值是：**让回放页真的播起来**（真实观看的合规面），
 //        计时则由脚本心跳兜底；两边靠 GM 键 unrivalLiveBeatAt 协调，避免重复计分。
+//      ⚠️ 更正（v1.12.3）：**「靠 GM 键协调」这条路已经被实测推翻** ——
+//        那个键是**静默**判据：键一新，学习页就悄悄不发心跳了（不成功也不失败、不打任何日志）。
+//        2026-12-04 第二场直播 72 分钟只记 61 秒，根因就在这里（详见本模块头）。
+//        v1.12.3 改成由本模块**结构性抑制官方计分请求**，不再用键去压制学习页的心跳。
 //
 // =============================================================================
 //
@@ -1417,6 +1561,11 @@ var livePlayer = {
     _logIdle: false,
     _logResume: false,
     _logFail: false,
+    //v1.12.3：官方计分请求是否已被抑制 + 官方 watchTime 推进次数 + 相关日志标志
+    _beatSuppressed: false,
+    _origSetFunction: null,
+    _wtPushed: 0,
+    _logNoSuppress: false,
 
     log: function (msg, color) {
         try { if (typeof liveAssist !== 'undefined' && liveAssist && liveAssist.log) liveAssist.log(msg, color); } catch (e) { }
@@ -1443,6 +1592,33 @@ var livePlayer = {
     hasOfficialBeat: function () {
         try {
             return !!(typeof _w !== 'undefined' && _w && typeof _w.setFunction === 'function');
+        } catch (e) { return false; }
+    },
+    //===== v1.12.3：抑制官方那条计分请求（结构性保证「全局只有一条心跳流」）=====
+    //  官方 setFunction 的内容（从官方回放页的内联脚本里读出来的）：
+    //      function setFunction() {
+    //          watchTime += 1;
+    //          if (watchTime == 1)      → GET /saveTimePc?…&isStart=0
+    //          if (watchTime % 30 == 0) → GET /saveTimePc?…&isStart=1
+    //      }
+    //  ⇒ 那两条 GET 就是**第二条心跳流**。v1.12.3 把它换成「只加计数、不发请求」的替身：
+    //     · 官方那条 watchTime 计数照旧推进（断点续看打点要用这个值）；
+    //     · /saveTimePc 一条都不再发 —— 计分只由学习页那条脚本心跳产生。
+    //  这样「两条流不能同时发」就由**结构**保证，而不是靠一个会静默失效的键。
+    //  ⚠️ 「官方心跳根本不计分」目前**只是推断**（见本模块头）—— 别把它写成定论。
+    _suppressOfficialBeat: function () {
+        try {
+            if (this._beatSuppressed) return true;
+            if (typeof _w === 'undefined' || !_w) return false;
+            var orig = _w.setFunction;
+            if (typeof orig !== 'function') return false;
+            this._origSetFunction = orig;
+            _w.setFunction = function () {
+                //只保留官方那条 watchTime 计数，不再发 saveTimePc
+                try { _w.watchTime = (Number(_w.watchTime) || 0) + 1; } catch (e) { }
+            };
+            this._beatSuppressed = true;
+            return true;
         } catch (e) { return false; }
     },
     //===== 取播放器的 <video> =====
@@ -1516,16 +1692,29 @@ var livePlayer = {
             this._logIdle = false;
             this._lastDrive = now;
             this._driven++;
-            //v1.12.2：告诉学习页「这边在发心跳」—— 两边同时发会被服务端按两条流计分，
-            //   所以学习页看到这个键是新的就不重复发（键是 GM 存储，跨标签页共享）。
+            //v1.12.3：接管在位标记 —— **只作诊断**（探针能看到「接管在不在位」），
+            //   不再用来压制学习页的心跳。原因见本模块头：v1.12.2 用它压制，
+            //   结果把唯一被验证会计分的脚本心跳换掉了（第二场 72 分钟只记 61 秒）。
             try { GM_setValue('unrivalLiveBeatAt', String(Date.now())); } catch (e3) { }
             //① 接管官方那个 1 秒定时器，避免两边重复计数
             try { if (_w.setT) { clearInterval(_w.setT); _w.setT = null; } } catch (e0) { }
-            //② 调官方自己的心跳函数：参数、Cookie、节奏都由官方逻辑决定
-            try { _w.setFunction(); } catch (e1) {
+            //② v1.12.3：**不再让官方那个 setFunction 发计分请求**。
+            //   官方 setFunction 内部会 GET /saveTimePc（isStart=0/1）—— 那就是第二条心跳流，
+            //   两条流同时发可能被服务端按两倍计分。
+            //   arm() 里已经把官方 setFunction 换成「只加计数、不发请求」的替身，
+            //   这里调用它只是**推进官方那条 watchTime 计数**（断点续看打点要用）。
+            try {
+                if (this._beatSuppressed) {
+                    _w.setFunction();
+                    this._wtPushed++;
+                } else if (!this._logNoSuppress) {
+                    this._logNoSuppress = true;
+                    this.log('[视频] 没能抑制官方计分请求，本页不再推进官方心跳时钟 —— 避免两条心跳流同时发', 'orange');
+                }
+            } catch (e1) {
                 if (!this._logFail) {
                     this._logFail = true;
-                    this.log('[视频] 调用官方心跳函数失败，本页不再驱动心跳：' + String(e1 && e1.message || e1), 'orange');
+                    this.log('[视频] 推进官方 watchTime 计数失败，本页不再驱动心跳：' + String(e1 && e1.message || e1), 'orange');
                 }
                 this.disarm();
                 return false;
@@ -1563,6 +1752,12 @@ var livePlayer = {
             if (!v) { this._sayWait('接管等待中：页面里还没有 <video> 元素'); return false; }
             if (!this.hasOfficialBeat()) {
                 this._sayWait('接管等待中：页面里还没找到官方心跳函数 setFunction');
+                return false;
+            }
+            //v1.12.3：先把官方那条计分请求抑制掉，再接管时钟 ——
+            //   顺序不能反：抑制不成功就不能推进官方心跳时钟，否则会多出一条心跳流。
+            if (!this._suppressOfficialBeat()) {
+                this._sayWait('接管等待中：没能抑制官方心跳函数 setFunction 的计分请求');
                 return false;
             }
             this._armed = true;
@@ -1614,6 +1809,14 @@ var livePlayer = {
     disarm: function () {
         try { if (this._worker) { this._worker.terminate(); this._worker = null; } } catch (e) { }
         try { if (this._timer) { clearInterval(this._timer); this._timer = null; } } catch (e1) { }
+        //v1.12.3：解除接管时把官方 setFunction **还原**回去 ——
+        //   否则用户自己手动看回放时官方页面也不再上报，等于把页面改坏了。
+        try {
+            if (this._beatSuppressed && this._origSetFunction && typeof _w !== 'undefined' && _w) {
+                _w.setFunction = this._origSetFunction;
+            }
+        } catch (e2) { }
+        this._beatSuppressed = false;
         this._armed = false;
         return true;
     },
@@ -1628,6 +1831,11 @@ var livePlayer = {
                 ' 上次驱动=' + (this._lastDrive ? new Date(this._lastDrive).toLocaleTimeString() : '无') +
                 ' 尝试接管=' + (this._tries || 0) + ' 次');
         } catch (e) { }
+        //v1.12.3：官方计分请求是否已被抑制 + 官方 watchTime 推进次数（取证用）
+        try {
+            out.push('官方计分请求已抑制=' + (this._beatSuppressed ? '是' : '否') +
+                ' 官方watchTime推进=' + (this._wtPushed || 0) + ' 次');
+        } catch (e6) { }
         try {
             var v = this.video();
             out.push('接管页 video=' + (v ? ('paused=' + v.paused + ' muted=' + v.muted +
@@ -1777,7 +1985,7 @@ try { livePlayer.init(); } catch (e) { console.log(e); }
         };
     } catch (e4) { }
 })();
-//==================== v1.12.2 直播播放页接管结束 ====================
+//==================== v1.12.3 直播播放页接管结束 ====================
     //==================== v1.8 翻章模式存储隔离开始 ====================
     // 【解决什么 —— 脚本「卡住不动」的根因】
     //   v1.5 的「暂停」功能是借上游的 jumpType=2（不跳转）实现的：
