@@ -19,6 +19,7 @@
 |---|---|---|
 | `exam-look-page.html` | 34,202 B | **交卷成功页** `/exam-ans/exam/test/look?courseId=256520883&classId=131542242&examId=8034707&examAnswerId=167068014&cpi=477047770` 的服务端源码。含**考试系统的全部机制弹窗**（切屏强制收卷、多终端强制收卷、人脸识别、单题限时、分卷限时、交卷确认……）。 |
 | `exam-paper-detail.html` | 182,325 B | **试卷详情页** `/exam-ans/exam/test/reVersionPaperMarkContentNew?...&newMooc=true` 的服务端源码。含**全部 50 道题的题面 DOM**（题型标注、选项、我的答案、正确答案、得分）。 |
+| `check-exam-match.cjs` | — | 可复跑的判定脚本：`node src/tools/exam-probe/check-exam-match.cjs` —— 直接从发布件里抽出 `extras.matchExamPage` 的原逻辑，对真实考试 URL 集合跑一遍，输出判定表（见下文第 5 节）。 |
 
 ## 关键发现（实测）
 
@@ -89,6 +90,23 @@
 - **考试窗口期 2026-05-01 ~ 2026-11-30**（长期开放，不是当场限时）；
 - 领取 2026-04-15 16:57 → 提交 2026-04-15 17:32，**考试用时 34 分钟**；
 - **提交方式：学生交卷**。
+
+### 5. 页面识别判定表（`check-exam-match.cjs` 的实测输出）
+
+```
+页面                      路径                                                            判定
+交卷成功页                 /exam-ans/exam/test/look                                      （不识别，什么都不做）
+试卷详情页                 /exam-ans/exam/test/reVersionPaperMarkContentNew              （不识别，什么都不做）
+考试说明页                 /exam-ans/exam/test/examcode/examnotes                        （不识别，什么都不做）
+答题页(带newMooc)           /exam-ans/exam/test/reVersionTestStartNew                     examNew
+答题页(不带newMooc)         /exam-ans/exam/test/reVersionTestStartNew                     examOld
+答题页(旧路径带newMooc)      /exam/test/reVersionTestStartNew                              examNew
+新版作业                    /mooc2/work/dowork                                            workNew
+旧版作业                    /work/doHomeWorkNew                                           workOld
+```
+
+⇒ 三个**只读页都不识别**（脚本不会在交卷页/详情页/说明页乱动）；
+**答题页的判定全押在 `newMooc=true` 在不在**。
 
 ## 边界（明确没验证的）
 
