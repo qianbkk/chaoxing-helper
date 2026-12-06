@@ -142,7 +142,7 @@ chaoxing-helper/
     - 开发自检类信息（页面就绪、面板整理、调试命令回显）只走调试通道，不进用户日志；
     - 同一句话在源码里只留一份；紧挨着重复的运行时消息由 `loghist` 合并成 `（×N）`；
     - `tests/v112-module.test.js` 会逐条扫描发布件，断言每条日志消息都带合法标签前缀。
-19. **`src/modules/` 里只有 14 个文件是构建输入，其余是历史快照**（v1.12.5 核实）：
+19. **`src/modules/` 里只有 15 个文件是构建输入，其余是历史快照**（v1.12.6 核实）：
     - 活源码（改动会进发布件；补丁用 `Join-Path $root 'src\modules\…'` 读进去）：
       `loghist.v1.10.js`、`autorun.v1.11.js`、`reading.v1.11.1.js`、
       `logging.v1.11.2.js`、`loghist.v1.11.2.js`、`autorun.v1.11.2.js`、`reading.v1.11.2.js`、
@@ -151,16 +151,18 @@ chaoxing-helper/
       `liveplayer.v1.12.1.js`、`liveplayer.v1.12.2.js`、`liveplayer.v1.12.3.js`（直播播放页接管；
       每个都被下一个版本整段替换，**三个文件都还在补丁链里，别删**）、
       `exam.v1.12.5.js`（考试端，v1.12.5 整段插入；考试端实现**整体搬进 `examDom`**，
-      `extras` 里只留 `cfg`/`paste`/`keep`/`init`）；
+      `extras` 里只留 `cfg`/`paste`/`keep`/`init`）、
+      `panel.v1.12.6.html`（**面板 HTML 整块**，v1.12.6 整段替换章节列表页那块面板；
+      它是 HTML 不是 JS，但同样是构建输入，**改面板要改它**）；
     - 历史快照（15 个）：内容早已在基线里，或在补丁链里被后续版本整段替换 ——
       **改它们不会影响发布件**，改了等于没改；
       其中 `exam.v1.12.4.js` 是被 v1.12.5 整段替换掉的那一版（**别删**，是审计痕迹），
       `live.v1.12.0.js`/`liveplayer.v1.12.1.js`/`liveplayer.v1.12.2.js` 同理；
     - 改动前先确认改哪个文件：跑
       `Select-String -Path src\patches\*.ps1 -Pattern 'src\\modules\\'`，
-      其中 **patch-v1.10.0 及以后的补丁共 15 处引用**（含被整段替换掉的旧版本模块，
+      其中 **patch-v1.10.0 及以后的补丁共 16 处引用**（含被整段替换掉的旧版本模块，
       所以引用数比「活源码数」多）就是活源码清单
-      （全量 20 处里，前 6 处来自 v1.4~v1.7 的早期补丁链，内容早已进基线）；
+      （全量 22 处里，前 6 处来自 v1.4~v1.7 的早期补丁链，内容早已进基线）；
     - 旧版本模块文件**不要删**：它们是「改动过程可审计」的证据。
 20. **题库一律走 `ctBank` 多源客户端，不要在别处再写一条查题链路**（v1.11.3 起）：
     - 三个免费源：icodef 主源、百度不挂科（零密钥）、icodef 备用源（**只在主源全败后才试**，
@@ -276,6 +278,28 @@ chaoxing-helper/
       `tests/v125-module.test.js` 有断言守着「代码里没有交卷逻辑」。
     - 措辞纪律：S2 是**依样式包推断**、S3 是**结构启发式**，
       文档里必须写「推断」，不能写成实测。
+24. **面板的写法（v1.12.6 起，写面板前先看）**：
+    - **面板源码是独立文件**：`src/modules/panel.v1.12.6.html`（整块面板 HTML），
+      由 `src/patches/patch-v1.12.6.ps1` 整段替换进产物。
+      **改面板 = 改这个文件**，不是改 `dist/`。
+    - **两个页面各有一块面板**：章节列表页（`col-md-10 col-md-offset-1`）与
+      挂机小助手页（`col-md-6 col-md-offset-3`）。产物里面板 HTML 是**模板串**，
+      替换锚点必须落在**第一块**面板上（`patch-v1.12.6.ps1` 的起止标记），
+      **别跨到第二页去**（第二页在文件更靠后，模板串更晚才闭合）。
+    - **模板串里不能出现反引号和 `${`**（会破坏产物语法）；
+      `<div>` 与 `</div>` 必须配平（`tests/v110-module.test.js` 在断言）。
+    - **控件一律用统一的类**，别再各写各的：
+      - 布尔项 → `.unrival-switch`（`<label>` 包 `<input type="checkbox">` +
+        `.unrival-switch-box`），说明写 `.unrival-switch-desc`；
+      - 按钮组 → `.unrival-actions`（**不要用 `&nbsp;|&nbsp;` 文本分隔符**）；
+      - 面板引导句 → `.unrival-lead`；面板内分组 → `.unrival-subhead`；
+      - 状态文字 → `.unrival-status`；主按钮 → `.btn.unrival-primary`（每个面板最多一个）；
+      - **带输入框的开关，输入框要放在 `<label>` 外面**，否则点输入框会连带勾选开关。
+    - **内联 `<style>` 在 bootstrap 的 `<link>` 之前**：同优先级时 bootstrap 赢 ⇒
+      自定义样式要**多写一个类**（`.btn.unrival-primary`）才压得住 `.btn-default`。
+    - **一级区块顺序与标题原文不许动**（规则 14），右栏只放运行控制，
+      题库与 AI 分开存（规则 14）——`tests/v110-module.test.js`、
+      `tests/v112-module.test.js`、`tests/v126-module.test.js` 都在盯着。
 
 ## 4. 本机调试通道（维护者自用）
 

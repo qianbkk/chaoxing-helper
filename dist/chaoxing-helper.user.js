@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name          超星学习通小助手（AI 版）
 // @namespace    unrival
-// @version      1.12.5-AI
+// @version      1.12.6-AI
 // @description  超星学习通小助手（AI 版）：自动刷视频与文档、自动做章节测验/作业。章节测验先用免费题库作答（多源并发 + 打分匹配），查不到时才自动降级到 AI（OpenAI 兼容接口）；超星的加密字体自动解密，题干与选项都能正常识别。题库 Token、正确率门槛、翻章模式、AI 接口地址与密钥都可在面板配置。
 // @author       qianbkk
 // @run-at       document-end
@@ -5954,232 +5954,370 @@ var examDom = {
                 .unrival-mainrow { flex-wrap:wrap; }
                 .unrival-sidecol { order:-1; flex:1 1 100%; position:static; margin-bottom:12px; }
             }
+            /* ================= v1.12.6：面板可用性改造 ================= */
+            /* ① 统一的说明文字（所有「这是干什么的 / 有什么后果」） */
+            .unrival-hint { font-size:12px; color:#8a93a0; line-height:1.7; margin:2px 0 0; }
+            .unrival-hint b { color:#5a6472; font-weight:600; }
+            /* ② 面板开头的引导句：一句话说清这个面板是干什么的 */
+            .unrival-lead { font-size:12px; color:#8a93a0; line-height:1.7; margin:0 0 10px; }
+            /* ③ 面板内的分组小标题（不新增一级面板，区块顺序保持约定） */
+            .unrival-subhead {
+                font-size:13px; font-weight:600; color:#12456f; margin:14px 0 8px;
+                padding-left:8px; border-left:3px solid #c9dcf0; line-height:1.4;
+            }
+            .unrival-subhead:first-child { margin-top:0; }
+            .unrival-sec { border-top:1px solid #eef2f6; margin-top:12px; padding-top:2px; }
+            /* ④ 按钮组：去掉竖线文本分隔符，统一用 gap 排间距 */
+            .unrival-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+            .unrival-actions .btn { margin:0; }
+            /* ⑤ 开关：所有布尔设置统一用它，开/关一眼可见 */
+            .unrival-switch { display:flex; align-items:flex-start; gap:8px; cursor:pointer; margin:0 0 8px; }
+            .unrival-switch > input[type="checkbox"] { position:absolute; opacity:0; width:0; height:0; }
+            .unrival-switch-box {
+                flex:0 0 auto; width:38px; height:20px; margin-top:1px; border-radius:10px;
+                background:#cfd8e3; position:relative; transition:background .15s;
+            }
+            .unrival-switch-box::after {
+                content:''; position:absolute; top:2px; left:2px; width:16px; height:16px;
+                border-radius:50%; background:#fff; transition:transform .15s;
+                box-shadow:0 1px 3px rgba(0,0,0,.2);
+            }
+            .unrival-switch > input:checked + .unrival-switch-box { background:#1a7f37; }
+            .unrival-switch > input:checked + .unrival-switch-box::after { transform:translateX(18px); }
+            .unrival-switch > input:focus + .unrival-switch-box { box-shadow:0 0 0 3px rgba(26,127,55,.25); }
+            .unrival-switch-label { font-size:14px; color:#333; line-height:1.5; }
+            .unrival-switch-desc { display:block; font-size:12px; color:#8a93a0; line-height:1.6; margin:1px 0 0; }
+            .unrival-indent { margin-left:46px; }
+            /* ⑥ 状态行：各面板保存结果统一在这里，位置与样式一致 */
+            .unrival-status { font-size:12px; color:#7a8390; }
+            .unrival-status.ok { color:#1a7f37; }
+            .unrival-status.warn { color:#b26a00; }
+            /* ⑦ 主按钮：每个面板最多一个。
+                  注意：内联 <style> 在 bootstrap 的 <link> 之前，同优先级时 bootstrap 赢，
+                  所以必须写成 .btn.unrival-primary（两个类）才压得住 .btn-default。 */
+            .btn.unrival-primary { background:#12456f; border-color:#0f3a5c; color:#fff; }
+            .btn.unrival-primary:hover { background:#0f3a5c; color:#fff; }
         </style>
         <meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0" name="viewport">
         <link href="https://z.chaoxing.com/yanshi/css/bootstrap.min.css" rel="stylesheet">
     </head>
     <body>
         <div class="row" style="margin: 10px;">
-            <div class="col-md-10 col-md-offset-1">
-                <div class="header clearfix">
-                    <h3 id="unrivalTitle" class="text-muted" style="margin-top: 20px;margin-bottom: 0;float: left;">超星学习通小助手 <span id="unrivalVer">v?</span>（AI 版）&ensp;<span style="font-size:12px;font-weight:normal;">qianbkk</span></h3><div id="onlineNum"></div>
-                </div>
-                <hr style="margin-top: 10px;margin-bottom: 20px;">
-                <div class="unrival-mainrow">
-                    <div class="unrival-maincol">
-                        <div class="panel panel-info" id="normalQuery">
-                            <div class="panel-heading">任务配置</div>
+    <div class="col-md-10 col-md-offset-1">
+            <div class="header clearfix">
+                <h3 id="unrivalTitle" class="text-muted" style="margin-top: 20px;margin-bottom: 0;float: left;">超星学习通小助手 <span id="unrivalVer">v?</span>（AI 版）&ensp;<span style="font-size:12px;font-weight:normal;">qianbkk</span></h3><div id="onlineNum"></div>
+            </div>
+            <hr style="margin-top: 10px;margin-bottom: 20px;">
+            <p class="unrival-lead" style="margin:0 0 14px;">
+                设置只存在本机浏览器里，<b>改完点对应面板的「保存」才生效</b>；真正的操作入口在右侧「运行控制」。
+            </p>
+            <div class="unrival-mainrow">
+                <div class="unrival-maincol">
+
+                    <!-- ============ 任务配置 ============ -->
+                    <div class="panel panel-info" id="normalQuery">
+                        <div class="panel-heading">任务配置</div>
+                        <div class="panel-body">
+                            <p class="unrival-lead">这里放的是<b>播放</b>与<b>章节测验</b>的处理方式：开关改完立即生效；倍速要另外点「保存倍速」。</p>
+                            <div class="unrival-subhead">播放</div>
+                            <div class="unrival-field" style="max-width:340px;">
+                                <span>视频倍速（对允许倍速的视频生效）</span>
+                                <div class="unrival-actions">
+                                    <input type="number" id="unrivalRate" style="width: 90px;">
+                                    <a id='updateRateButton' class="btn btn-default">保存倍速</a>
+                                </div>
+                                <p class="unrival-hint">超星不允许倍速的视频会自动降回 1 倍；倍速过高可能导致进度被清空。</p>
+                            </div>
+                            <label class="unrival-switch">
+                                <input type="checkbox" id="reviewModeButton">
+                                <span class="unrival-switch-box"></span>
+                                <span>
+                                    <span class="unrival-switch-label">复习模式</span>
+                                    <span class="unrival-switch-desc">已完成的视频<b>也重看一遍</b>（默认关）。关着的时候，已完成的视频直接跳过。</span>
+                                </span>
+                            </label>
+
+                            <div class="unrival-subhead unrival-sec">章节测验（学习页任务）</div>
+                            <p class="unrival-hint" style="margin:0 0 8px;">学习页任务列表里的<b>作业类任务</b>怎么处理：要不要进去、进去后提不提交。</p>
+                            <label class="unrival-switch">
+                                <input type="checkbox" id="autoDoWorkButton">
+                                <span class="unrival-switch-box"></span>
+                                <span>
+                                    <span class="unrival-switch-label">自动答题</span>
+                                    <span class="unrival-switch-desc">遇到章节测验/作业任务时<b>自动打开并进入</b>；关了就只停在任务列表里。</span>
+                                </span>
+                            </label>
+                            <label class="unrival-switch">
+                                <input type="checkbox" id="autoSubmitButton">
+                                <span class="unrival-switch-box"></span>
+                                <span>
+                                    <span class="unrival-switch-label">自动提交</span>
+                                    <span class="unrival-switch-desc">正确率<b>达到门槛</b>才提交（门槛在下方「答题设置 · 题库」里设）。</span>
+                                </span>
+                            </label>
+                            <label class="unrival-switch">
+                                <input type="checkbox" id="autoSaveButton">
+                                <span class="unrival-switch-box"></span>
+                                <span>
+                                    <span class="unrival-switch-label">自动保存</span>
+                                    <span class="unrival-switch-desc">没达到门槛时<b>只存答案不提交</b>，由你手动交。</span>
+                                </span>
+                            </label>
+
+                            <div class="unrival-subhead unrival-sec">一次性操作</div>
+                            <div class="unrival-actions">
+                                <a id='videoTimeButton' class="btn btn-default">查看学习进度</a>
+                                <a id='backGround' class="btn btn-default" target="view_window">激活挂机</a>
+                                <a id='fuckMeModeButton' class="btn btn-default" href="https://scriptcat.org/script-show-page/379" target="view_window" style="display:none;">后台挂机</a>
+                            </div>
+                            <p class="unrival-hint">
+                                「查看学习进度」在下方展开超星官方进度页（只读）；「激活挂机」点一次之后就可以<b>最小化窗口</b>。
+                                「后台挂机」是给另一个脚本「超星挂机小助手」预留的入口，<b>当前版本没有接通</b>，所以不显示。
+                            </p>
+
+                            <div class="unrival-subhead unrival-sec">全程托管</div>
+                            <label class="unrival-switch">
+                                <input type="checkbox" id="unrivalAutoRun">
+                                <span class="unrival-switch-box"></span>
+                                <span>
+                                    <span class="unrival-switch-label">自动跳过做不了的任务，一路推进到最后一节</span>
+                                    <span class="unrival-switch-desc">默认关。开启后遇到做不了的任务会跳过并继续（跳过 ≠ 完成，那一节不会打勾）。</span>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- ============ 题库 / AI ============ -->
+                    <div class="unrival-grid">
+                        <div class="panel panel-info" id="ctPanel">
+                            <div class="panel-heading">答题设置 · 题库</div>
                             <div class="panel-body">
-                                <div class="unrival-row">
-                                    <div class="unrival-label">视频倍速：</div>
-                                    <div class="unrival-ctl">
-                                        <input type="number" id="unrivalRate" style="width: 80px;">
-                                        &ensp;
-                                        <a id='updateRateButton' class="btn btn-default">保存</a>
-                                        &nbsp;|&nbsp;
-                                        <a id='reviewModeButton' class="btn btn-default">复习模式</a>
-                                        &nbsp;|&nbsp;
-                                        <a id='videoTimeButton' class="btn btn-default">查看学习进度</a>
-                                        &nbsp;|&nbsp;
-                                        <a id='fuckMeModeButton' class="btn btn-default" href="https://scriptcat.org/script-show-page/379" target="view_window">后台挂机</a>
-                                        &nbsp;
-                                        <a id='backGround' class="btn btn-default" target="view_window">激活挂机</a>
-                                    </div>
+                                <p class="unrival-lead">三个免费源同时查，按选项文字相似度匹配；查不到才转 AI。</p>
+                                <div class="unrival-field">
+                                    <span>题库 Token（选填）</span>
+                                    <input type="password" id="unrivalCtToken" placeholder="选填">
                                 </div>
-                                <div class="unrival-row">
-                                    <div class="unrival-label">章节测试：</div>
-                                    <div class="unrival-ctl">
-                                        <a id='autoDoWorkButton' class="btn btn-default">自动答题</a>&nbsp;|&nbsp;
-                                        <a id='autoSubmitButton' class="btn btn-default">自动提交</a>&nbsp;|&nbsp;
-                                        <a id='autoSaveButton' class="btn btn-default">自动保存</a>
-                                    </div>
+                                <div class="unrival-field">
+                                    <span title="章节测验的正确率达到这个百分比才自动提交">正确率门槛（%，自动提交门槛）</span>
+                                    <input type="number" id="unrivalAccuracy" min="0" max="100">
                                 </div>
-                                <div class="unrival-row">
-                                    <div class="unrival-label">托管模式：</div>
-                                    <div class="unrival-ctl">
-                                        <label><input type="checkbox" id="unrivalAutoRun"> 全程托管：自动跳过无法处理的任务，一路推进到最后一节</label>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="unrival-grid">
-                            <div class="panel panel-info" id="ctPanel">
-                                <div class="panel-heading">答题设置 · 题库</div>
-                                <div class="panel-body">
-                                    <div style="font-size:12px;color:#888;margin-bottom:8px;">
-                                        三个免费源同时查，按选项文字相似度匹配；查不到才转 AI。
-                                    </div>
-                                    <div class="unrival-field">
-                                        <span>题库 Token（选填）</span>
-                                        <input type="password" id="unrivalCtToken" placeholder="选填">
-                                    </div>
-                                    <div class="unrival-field">
-                                        <span>正确率门槛（%，自动提交门槛）</span>
-                                        <input type="number" id="unrivalAccuracy" min="0" max="100">
-                                    </div>
-                                    <div class="unrival-field">
-                                        <span>翻章模式</span>
-                                        <select id="unrivalJumpType">
-                                            <option value="1">遍历</option>
-                                            <option value="2">不跳转</option>
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <a id='saveCtButton' class="btn btn-default">保存题库设置</a>
-                                        &nbsp;|&nbsp;<span id="ctStatusText" style="font-size:13px;color:#666;">已保存</span>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="panel panel-info" id="aiPanel">
-                                <div class="panel-heading">答题设置 · AI 接口</div>
-                                <div class="panel-body">
-                                    <div class="unrival-field">
-                                        <span>Base URL（接口根地址，不带 /chat/completions）</span>
-                                        <input type="text" id="unrivalAiBaseUrl" placeholder="https://api.deepseek.com/v1">
-                                    </div>
-                                    <div class="unrival-field">
-                                        <span>模型</span>
-                                        <input type="text" id="unrivalAiModel" placeholder="deepseek-chat">
-                                    </div>
-                                    <div class="unrival-field">
-                                        <span>API Key</span>
-                                        <input type="password" id="unrivalAiKey" placeholder="sk-...">
-                                    </div>
-                                    <div>
-                                        <a id='saveAiButton' class="btn btn-default">保存AI设置</a>
-                                        &nbsp;|&nbsp;<a id='testAiButton' class="btn btn-default">测试连通性</a>
-                                        &nbsp;|&nbsp;<span id="aiStatusText" style="font-size:13px;color:#666;">未配置</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="panel panel-info" id="workAutoPanel">
-                            <div class="panel-heading">章节测验 / 作业自动作答</div>
-                            <div class="panel-body">
-                                <div class="unrival-grid" style="margin:0;">
-                                    <label style="flex:1 1 0;min-width:230px;">
-                                        <input type="checkbox" id="unrivalWorkAuto"> 章节测验/作业自动作答
-                                    </label>
-                                    <label style="flex:1 1 0;min-width:230px;">
-                                        <input type="checkbox" id="unrivalWorkSubmit"> 全部题目有依据时自动提交
-                                    </label>
-                                </div>
-                                <div style="margin-top:8px;">
-                                    <a id='saveWorkAutoButton' class="btn btn-default">保存自动作答设置</a>
-                                    &nbsp;|&nbsp;<span id="workAutoStatusText" style="font-size:13px;color:#666;">已开启</span>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="panel panel-info" id="logPanel">
-                            <div class="panel-heading">运行日志</div>
-                            <div class="panel-body">
-                                <div style="text-align:right;margin-bottom:6px;">
-                                    <a id='clearLogButton' class='btn btn-default btn-xs'>清空运行日志</a>
-                                </div>
-                                <div id="result" style="overflow:auto;line-height: 30px;">
-                                    <div id="log">
-                                        <span style="color: red">[00:00:00] [系统] 如果这条提示还在，说明页面出错了，请联系作者</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="panel panel-info" id="jobPanel">
-                            <div class="panel-heading">任务列表</div>
-                            <div class="panel-body" id='joblist'>
-                            </div>
-                        </div>
-                        <div class="panel panel-info" id="extrasPanel">
-                            <div class="panel-heading">附加功能（实验性 · 未验证）</div>
-                            <div class="panel-body">
-                                <div class="unrival-grid" style="margin:0;">
-                                    <label style="flex:1 1 0;min-width:230px;">
-                                        <input type="checkbox" id="unrivalExPaste"> 强制启用复制粘贴
-                                    </label>
-                                    <label style="flex:1 1 0;min-width:230px;">
-                                        <input type="checkbox" id="unrivalExExam"> 考试/作业端自动作答（只作答，不自动交卷）
-                                    </label>
-                                    <label style="flex:1 1 0;min-width:230px;">
-                                        <input type="checkbox" id="unrivalExExamProbe"> 考试页 DOM 探针（只读，不作答）
-                                        <span style="color:#888;font-size:12px;">&ensp;只读取考试页结构并输出到页面面板，不点任何选项</span>
-                                    </label>
-                                </div>
-                                <div style="margin-top:6px;">
-                                    <label><input type="checkbox" id="unrivalReadAssist"> 阅读助手（自动逐段滚到底，把整篇读完）</label>
-                                    &ensp;<span style="font-size:13px;color:#666;">每段停留 <input type="number" id="unrivalReadSpeed" min="0.3" max="10" step="0.1" style="width:64px;"> 秒（默认 10）</span>
-                                </div>
-                                <div style="margin-top:4px;font-size:12px;color:#999;">
-                                    往下滚会加载出后续内容，助手会一直读到加载不出来为止；全程只滚动，不发任何完成上报请求。
-                                </div>
-                                <div style="margin-top:8px;">
-                                    <label><input type="checkbox" id="unrivalLiveAssist"> 直播任务点助手（后台打开官方回放页，自动盯进度）</label>
-                                    &ensp;<span style="font-size:13px;color:#666;">达标线 <input type="number" id="unrivalLiveRatio" min="0.1" max="1" step="0.05" style="width:64px;"> （默认 0.9 = 90%）</span>
-                                </div>
-                                <div style="margin-top:4px;font-size:12px;color:#999;">
-                                    模式 <select id="unrivalLiveMode">
-                                        <option value="play">真实播放（默认，后台回放页真播，脚本按官方节奏补发心跳兜底）</option>
-                                        <option value="auto">无人值守（不打开回放页、不播放视频，只发心跳计分）</option>
+                                <div class="unrival-field">
+                                    <span>翻章模式</span>
+                                    <select id="unrivalJumpType">
+                                        <option value="1">遍历</option>
+                                        <option value="2">不跳转</option>
                                     </select>
-                                    —— 两种模式服务端都只认心跳、不校验视频是否真在播，请自行取舍。
+                                    <p class="unrival-hint">「遍历」= 做完一节自动翻到下一节；「不跳转」= 只做当前这一节。</p>
                                 </div>
-                                <div style="margin-top:4px;font-size:12px;color:#999;">
-                                    真实播放回放、脚本只监控进度与达标判定；服务端按真实流逝时间计时，脚本不加速。
-                                    回放页在后台标签页里播放（浏览器拦下自动播放时脚本会静音续播），并接管官方心跳时钟，避免最小化后被浏览器掐表。
-                                </div>
-                                <div style="margin-top:8px;">
-                                    <a id='saveExButton' class="btn btn-default">保存附加功能设置</a>
-                                    &nbsp;|&nbsp;<span id="exStatusText" style="font-size:13px;color:#666;">全部关闭</span>
+                                <div class="unrival-actions">
+                                    <a id='saveCtButton' class="btn btn-default unrival-primary">保存题库设置</a>
+                                    <span id="ctStatusText" class="unrival-status ok">已保存</span>
                                 </div>
                             </div>
                         </div>
-                        <div class="panel panel-warning" id="debugPanel">
-                            <div class="panel-heading">调试模式</div>
+                        <div class="panel panel-info" id="aiPanel">
+                            <div class="panel-heading">答题设置 · AI 接口</div>
                             <div class="panel-body">
-                                <div style="font-size:12px;color:#999;margin-bottom:8px;">
-                                    仅开发时使用：需先在本机运行 log-sink（端口 8124）。开启后面板日志实时落盘，并可用 POST /__cmd 远程操控脚本。
+                                <p class="unrival-lead">题库查不到时用 AI 兜底。需要 OpenAI 兼容接口（自带 /chat/completions）。</p>
+                                <div class="unrival-field">
+                                    <span>Base URL（接口根地址，不带 /chat/completions）</span>
+                                    <input type="text" id="unrivalAiBaseUrl" placeholder="https://api.deepseek.com/v1">
                                 </div>
-                                <div style="font-size:14px;">
-                                    <label><input type="checkbox" id="unrivalDbgEnabled"> 调试模式（发送日志到本机）</label>
+                                <div class="unrival-field">
+                                    <span>模型</span>
+                                    <input type="text" id="unrivalAiModel" placeholder="deepseek-chat">
                                 </div>
-                                <div style="font-size:14px;margin-top:6px;">
-                                    接收端地址：<input type="text" id="unrivalDbgSink" style="width:300px;">
+                                <div class="unrival-field">
+                                    <span>API Key</span>
+                                    <input type="password" id="unrivalAiKey" placeholder="sk-...">
                                 </div>
-                                <div style="margin-top:8px;">
-                                    <a id='saveDbgButton' class="btn btn-default">保存调试设置</a>
-                                    &nbsp;|&nbsp;<span id="dbgStatusText" style="font-size:13px;color:#666;">已关闭</span>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="panel panel-info" id='videoTime' style="display: none;height: 300px;">
-                            <div class="panel-heading">学习进度</div>
-                            <div class="panel-body" style="height: 100%;">
-                                <iframe id="videoTimeContent" src="" frameborder="0" scrolling="auto"
-                                    style="width: 100%;height: 85%;"></iframe>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="unrival-sidecol">
-                        <div class="panel panel-primary" id="runCtlPanel">
-                            <div class="panel-heading">运行控制</div>
-                            <div class="panel-body">
-                                <a id='pauseStartButton' class="btn btn-success btn-lg btn-block" aria-disabled="true">开始/继续</a>
-                                <a id='pauseToggleButton' class="btn btn-danger btn-sm btn-block" style="margin-top:8px;">暂停</a>
-                                <div style="margin-top:12px;text-align:center;font-size:13px;color:#666;">
-                                    当前状态：<span id="pauseStatusText">运行中</span>
-                                </div>
-                                <div style="margin-top:10px;font-size:12px;color:#999;line-height:1.8;">
-                                    「开始/继续」恢复自动运行，「暂停」立即挂起。
+                                <div class="unrival-actions">
+                                    <a id='saveAiButton' class="btn btn-default unrival-primary">保存AI设置</a>
+                                    <a id='testAiButton' class="btn btn-default">测试连通性</a>
+                                    <span id="aiStatusText" class="unrival-status warn">未配置</span>
                                 </div>
                             </div>
                         </div>
                     </div>
-                </div>                <div class="panel panel-info" id='workPanel' style="display: none;height: 520px;">
-                    <div class="panel-heading">章节测试</div>
-                    <div class="panel-body" id='workWindow' style="height: 100%;">
-                        <iframe id="frame_content" name="frame_content" src="" frameborder="0" scrolling="auto"
-                            style="width: 100%;height: 95%;"></iframe>
+
+                    <!-- ============ 作业自动作答 ============ -->
+                    <div class="panel panel-info" id="workAutoPanel">
+                        <div class="panel-heading">章节测验 / 作业自动作答</div>
+                        <div class="panel-body">
+                            <p class="unrival-lead">进到作业页之后由<b>题库 → AI</b> 作答。上面「章节测验 → 自动答题」决定<b>要不要进</b>，这里决定<b>进去之后谁来答</b>。</p>
+                            <label class="unrival-switch">
+                                <input type="checkbox" id="unrivalWorkAuto">
+                                <span class="unrival-switch-box"></span>
+                                <span>
+                                    <span class="unrival-switch-label">章节测验/作业自动作答</span>
+                                    <span class="unrival-switch-desc">进到作业页后自动查题并作答。</span>
+                                </span>
+                            </label>
+                            <label class="unrival-switch">
+                                <input type="checkbox" id="unrivalWorkSubmit">
+                                <span class="unrival-switch-box"></span>
+                                <span>
+                                    <span class="unrival-switch-label">全部题目有依据时自动提交</span>
+                                    <span class="unrival-switch-desc">只要有一道题没查到依据就不提交，留给你人工确认。</span>
+                                </span>
+                            </label>
+                            <div class="unrival-actions" style="margin-top:10px;">
+                                <a id='saveWorkAutoButton' class="btn btn-default unrival-primary">保存自动作答设置</a>
+                                <span id="workAutoStatusText" class="unrival-status ok">已开启</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ============ 运行日志 ============ -->
+                    <div class="panel panel-info" id="logPanel">
+                        <div class="panel-heading">运行日志</div>
+                        <div class="panel-body">
+                            <div class="unrival-actions" style="justify-content:flex-end;margin-bottom:6px;">
+                                <a id='clearLogButton' class="btn btn-default btn-xs">清空运行日志</a>
+                            </div>
+                            <div id="result" style="overflow:auto;line-height: 30px;">
+                                <div id="log">
+                                    <span style="color: red">[00:00:00] [系统] 如果这条提示还在，说明页面出错了，请联系作者</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ============ 任务列表 ============ -->
+                    <div class="panel panel-info" id="jobPanel">
+                        <div class="panel-heading">任务列表</div>
+                        <div class="panel-body" id='joblist'>
+                        </div>
+                    </div>
+
+                    <!-- ============ 附加功能 ============ -->
+                    <div class="panel panel-info" id="extrasPanel">
+                        <div class="panel-heading">附加功能（实验性 · 未验证）</div>
+                        <div class="panel-body">
+                            <p class="unrival-lead">都是实验性功能，<b>默认全部关闭</b>，按需单独开启。</p>
+
+                            <label class="unrival-switch">
+                                <input type="checkbox" id="unrivalExPaste">
+                                <span class="unrival-switch-box"></span>
+                                <span>
+                                    <span class="unrival-switch-label">强制启用复制粘贴</span>
+                                    <span class="unrival-switch-desc">解除页面的复制/粘贴/右键限制，方便把题干复制出来搜题。</span>
+                                </span>
+                            </label>
+
+                            <label class="unrival-switch">
+                                <input type="checkbox" id="unrivalExExam">
+                                <span class="unrival-switch-box"></span>
+                                <span>
+                                    <span class="unrival-switch-label">考试/作业端自动作答（只作答，不自动交卷）</span>
+                                    <span class="unrival-switch-desc">进考试页才生效；交卷仍需人工（切屏/离开超阈值会强制收卷）。</span>
+                                </span>
+                            </label>
+
+                            <label class="unrival-switch">
+                                <input type="checkbox" id="unrivalExExamProbe">
+                                <span class="unrival-switch-box"></span>
+                                <span>
+                                    <span class="unrival-switch-label">考试页 DOM 探针（只读，不作答）</span>
+                                    <span class="unrival-switch-desc">只读取考试页结构并输出到页面面板，不点任何选项。</span>
+                                </span>
+                            </label>
+
+                            <label class="unrival-switch">
+                                <input type="checkbox" id="unrivalReadAssist">
+                                <span class="unrival-switch-box"></span>
+                                <span>
+                                    <span class="unrival-switch-label">阅读助手（自动逐段滚到底）</span>
+                                    <span class="unrival-switch-desc">往下滚会加载出后续内容，助手会一直读到加载不出来为止；全程只滚动，不发任何完成上报请求。</span>
+                                </span>
+                            </label>
+                            <div class="unrival-field unrival-indent">
+                                <span>每段停留 <input type="number" id="unrivalReadSpeed" min="0.3" max="10" step="0.1" style="width:80px;"> 秒（默认 10）</span>
+                            </div>
+
+                            <label class="unrival-switch">
+                                <input type="checkbox" id="unrivalLiveAssist">
+                                <span class="unrival-switch-box"></span>
+                                <span>
+                                    <span class="unrival-switch-label">直播任务点助手（后台打开官方回放页，自动盯进度）</span>
+                                    <span class="unrival-switch-desc">回放页在后台标签页里播放（浏览器拦下自动播放时脚本会静音续播），并接管官方心跳时钟，避免最小化后被浏览器掐表；脚本只监控进度与达标判定，不加速。</span>
+                                </span>
+                            </label>
+                            <div class="unrival-field unrival-indent">
+                                <span>达标线 <input type="number" id="unrivalLiveRatio" min="0.1" max="1" step="0.05" style="width:80px;"> （默认 0.9 = 90%）</span>
+                                <span>模式</span>
+                                <select id="unrivalLiveMode">
+                                    <option value="play">真实播放（默认，后台回放页真播，脚本按官方节奏补发心跳兜底）</option>
+                                    <option value="auto">无人值守（不打开回放页、不播放视频，只发心跳计分）</option>
+                                </select>
+                                <p class="unrival-hint">两种模式服务端都只认心跳、不校验视频是否真在播，请自行取舍。</p>
+                            </div>
+
+                            <div class="unrival-actions" style="margin-top:10px;">
+                                <a id='saveExButton' class="btn btn-default unrival-primary">保存附加功能设置</a>
+                                <span id="exStatusText" class="unrival-status">全部关闭</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ============ 调试模式 ============ -->
+                    <div class="panel panel-warning" id="debugPanel">
+                        <div class="panel-heading">调试模式</div>
+                        <div class="panel-body">
+                            <p class="unrival-lead">仅开发时使用：需先在本机运行 log-sink（端口 8124）。开启后面板日志实时落盘，并可用 POST /__cmd 远程操控脚本。</p>
+                            <label class="unrival-switch">
+                                <input type="checkbox" id="unrivalDbgEnabled">
+                                <span class="unrival-switch-box"></span>
+                                <span>
+                                    <span class="unrival-switch-label">调试模式（发送日志到本机）</span>
+                                </span>
+                            </label>
+                            <div class="unrival-field" style="margin-top:8px;">
+                                <span>接收端地址</span>
+                                <input type="text" id="unrivalDbgSink" style="width:300px;">
+                            </div>
+                            <div class="unrival-actions">
+                                <a id='saveDbgButton' class="btn btn-default unrival-primary">保存调试设置</a>
+                                <span id="dbgStatusText" class="unrival-status">已关闭</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ============ 学习进度（默认隐藏）============ -->
+                    <div class="panel panel-info" id='videoTime' style="display: none;height: 300px;">
+                        <div class="panel-heading">学习进度</div>
+                        <div class="panel-body" style="height: 100%;">
+                            <iframe id="videoTimeContent" src="" frameborder="0" scrolling="auto"
+                                style="width: 100%;height: 85%;"></iframe>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============ 右栏：运行控制 ============ -->
+                <div class="unrival-sidecol">
+                    <div class="panel panel-primary" id="runCtlPanel">
+                        <div class="panel-heading">运行控制</div>
+                        <div class="panel-body">
+                            <a id='pauseStartButton' class="btn btn-success btn-lg btn-block" aria-disabled="true">开始/继续</a>
+                            <a id='pauseToggleButton' class="btn btn-danger btn-sm btn-block" style="margin-top:8px;">暂停</a>
+                            <div style="margin-top:12px;text-align:center;font-size:13px;color:#666;">
+                                当前状态：<span id="pauseStatusText">运行中</span>
+                            </div>
+                            <p class="unrival-hint" style="text-align:center;">「开始/继续」恢复自动运行，「暂停」立即挂起。</p>
+                        </div>
                     </div>
                 </div>
             </div>
+
+            <!-- ============ 章节测试（默认隐藏）============ -->
+            <div class="panel panel-info" id='workPanel' style="display: none;height: 520px;">
+                <div class="panel-heading">章节测试</div>
+                <div class="panel-body" id='workWindow' style="height: 100%;">
+                    <iframe id="frame_content" name="frame_content" src="" frameborder="0" scrolling="auto"
+                        style="width: 100%;height: 95%;"></iframe>
+                </div>
+            </div>
+        </div>
         </div>
     </body>
 </html>
@@ -6466,57 +6604,47 @@ var examDom = {
                         logs.addLog('[系统] 挂机激活成功，现在可以最小化页面了', 'green');
                         _w.top.backNow = 1;
                     }
-                    _d.getElementById('reviewModeButton').onclick = function () {
-                        let reviewButton = _d.getElementById('reviewModeButton');
-                        if (reviewButton.getAttribute('class') == 'btn btn-default') {
-                            _d.getElementById('reviewModeButton').setAttribute('class', 'btn btn-success');
+                    //v1.12.6：这四个开关在面板上改成了 checkbox（原来是「按钮变绿」表示开）。
+                    //  行为保持等价：存储键、运行时全局变量、日志文案一律不变。
+                    _d.getElementById('reviewModeButton').onchange = function () {
+                        if (this.checked) {
                             logs.addLog('[设置] 复习模式已开启：遇到已完成的视频任务不会跳过', 'green');
                             GM_setValue('unrivalreview', '1');
                             _w.top.unrivalReviewMode = '1';
                         } else {
-                            _d.getElementById('reviewModeButton').setAttribute('class', 'btn btn-default');
                             logs.addLog('[设置] 复习模式已关闭：遇到已完成的视频任务会自动跳过', 'green');
                             GM_setValue('unrivalreview', '0');
                             _w.top.unrivalReviewMode = '0';
                         }
                     }
-                    _d.getElementById('autoDoWorkButton').onclick = function () {
-                        let autoDoWorkButton = _d.getElementById('autoDoWorkButton');
-                        if (autoDoWorkButton.getAttribute('class') == 'btn btn-default') {
-                            _d.getElementById('autoDoWorkButton').setAttribute('class', 'btn btn-success');
+                    _d.getElementById('autoDoWorkButton').onchange = function () {
+                        if (this.checked) {
                             logs.addLog('[设置] 章节测试自动作答已开启', 'green');
                             GM_setValue('unrivaldowork', '1');
                             _w.top.unrivalDoWork = '1';
                         } else {
-                            _d.getElementById('autoDoWorkButton').setAttribute('class', 'btn btn-default');
                             logs.addLog('[设置] 章节测试自动作答已关闭', 'green');
                             GM_setValue('unrivaldowork', '0');
                             _w.top.unrivalDoWork = '0';
                         }
                     }
-                    _d.getElementById('autoSubmitButton').onclick = function () {
-                        let autoSubmitButton = _d.getElementById('autoSubmitButton');
-                        if (autoSubmitButton.getAttribute('class') == 'btn btn-default') {
-                            _d.getElementById('autoSubmitButton').setAttribute('class', 'btn btn-success');
+                    _d.getElementById('autoSubmitButton').onchange = function () {
+                        if (this.checked) {
                             logs.addLog('[设置] 符合提交标准的章节测试将自动提交', 'green');
                             GM_setValue('unrivalautosubmit', '1');
                             _w.top.unrivalAutoSubmit = '1';
                         } else {
-                            _d.getElementById('autoSubmitButton').setAttribute('class', 'btn btn-default');
                             logs.addLog('[设置] 章节测试不自动提交', 'green');
                             GM_setValue('unrivalautosubmit', '0');
                             _w.top.unrivalAutoSubmit = '0';
                         }
                     }
-                    _d.getElementById('autoSaveButton').onclick = function () {
-                        let autoSaveButton = _d.getElementById('autoSaveButton');
-                        if (autoSaveButton.getAttribute('class') == 'btn btn-default') {
-                            _d.getElementById('autoSaveButton').setAttribute('class', 'btn btn-success');
+                    _d.getElementById('autoSaveButton').onchange = function () {
+                        if (this.checked) {
                             logs.addLog('[设置] 不符合提交标准的章节测试将自动保存', 'green');
                             GM_setValue('unrivalautosave', '1');
                             _w.top.unrivalAutoSave = '1';
                         } else {
-                            _d.getElementById('autoSaveButton').setAttribute('class', 'btn btn-default');
                             logs.addLog('[设置] 不符合提交标准的章节测试不自动保存，请自行操作', 'green');
                             GM_setValue('unrivalautosave', '0');
                             _w.top.unrivalAutoSave = '0'; //v1.1修复：原为'1'，导致关闭自动保存后依然生效
@@ -6594,24 +6722,12 @@ var examDom = {
                                 '[系统] 推荐使用 <a href="https://docs.scriptcat.org/use/#%E5%AE%89%E8%A3%85%E6%89%A9%E5%B1%95" target="view_window">脚本猫</a> 运行此脚本，其他脚本管理器不保证能正常运行',
                                 'orange');
                         }
-                        if (_w.top.unrivalReviewMode == '1') {
-                            //v1.11.2：原来这里还会再打一遍「复习模式已开启」，与按钮点击处重复 → 去掉
-                            _d.getElementById('reviewModeButton').setAttribute('class', ['btn btn-default',
-                                'btn btn-success'
-                            ][_w.top.unrivalReviewMode]);
-                        }
-                        if (_w.top.unrivalDoWork == '1') {
-                            //v1.11.2：原来这里还会再打一遍「自动做章节测试已开启」，与按钮点击处重复 → 去掉
-                            _d.getElementById('autoDoWorkButton').setAttribute('class', ['btn btn-default',
-                                'btn btn-success'
-                            ][_w.top.unrivalDoWork]);
-                        }
-                        _d.getElementById('autoSubmitButton').setAttribute('class', ['btn btn-default',
-                            'btn btn-success'
-                        ][_w.top.unrivalAutoSubmit]);
-                        _d.getElementById('autoSaveButton').setAttribute('class', ['btn btn-default',
-                            'btn btn-success'
-                        ][_w.top.unrivalAutoSave]);
+                        //v1.12.6：四个开关改成 checkbox 之后，这里按存储值回填勾选状态
+                        //  （原来是靠换 class 表示开关；日志文案照旧不在这里重复打）
+                        _d.getElementById('reviewModeButton').checked = (_w.top.unrivalReviewMode == '1');
+                        _d.getElementById('autoDoWorkButton').checked = (_w.top.unrivalDoWork == '1');
+                        _d.getElementById('autoSubmitButton').checked = (_w.top.unrivalAutoSubmit == '1');
+                        _d.getElementById('autoSaveButton').checked = (_w.top.unrivalAutoSave == '1');
                     } catch (e) {
                         console.log(e);
                         readyCheck();
