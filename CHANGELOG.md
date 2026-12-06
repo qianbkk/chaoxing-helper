@@ -68,6 +68,20 @@
 且对选项「有 input / 无 input」两种情况都做了兼容，但答题页到底长什么样，
 仍需一次真实作答页才能坐实。
 
+**发布记录（2026-12-06）**：
+
+| 项 | 实测值 |
+|---|---|
+| tag | `v1.12.4`（已推 origin） |
+| Release | <https://github.com/qianbkk/chaoxing-helper/releases/tag/v1.12.4> |
+| Release 资产 `chaoxing-helper.user.js` | 643,468 B，`sha256 85973d273b37cc1e…` ✅ 与本地 `dist/` 一致 |
+| Release 资产 `chaoxing-helper.meta.js` | 1,986 B，`sha256 58ecea0d079e8746…` ✅ 与本地 `dist/` 一致 |
+| CDN `@v1.12.4`（不可变 tag 路径） | 两个文件与本地 `dist/` **逐字节一致** ✅（`node src\tools\verify-cdn.cjs --ref v1.12.4`） |
+| CDN `@latest`（用户实际命中的地址） | 两个文件与本地 `dist/` **逐字节一致** ✅（`node src\tools\verify-cdn.cjs`，重试一次后全部 OK；首次跑时 `user.js` 遇一次 `ECONNRESET`，属网络抖动非内容不一致） |
+
+> 注：v1.12.0 ~ v1.12.3 未单独发版（代码在仓库里、逐版有补丁与测试），
+> **一并含在这个 v1.12.4 里** —— 上一个公开版是 v1.11.8。
+
 ---
 
 ## v1.12.3-AI —— 2026-12-05 · 把「第二场直播 72 分钟只记 61 秒」定性并修掉
