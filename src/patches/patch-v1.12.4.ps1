@@ -1,7 +1,7 @@
 # =============================================================================
-# patch-v1.13.0.ps1 —— v1.12.3-AI → v1.13.0-AI 增量补丁
+# patch-v1.12.4.ps1 —— v1.12.3-AI → v1.12.4-AI 增量补丁
 #
-# 【v1.13.0 内容：按**实测**的超星新版考试页 DOM 重写考试端】
+# 【v1.12.4 内容：按**实测**的超星新版考试页 DOM 重写考试端】
 #
 #   背景与依据（2026-12-06 实测，取证归档 src/tools/exam-probe/）：
 #     用户 Edge 另一个账号**已交卷**的「实验室安全准入学习与考试」。
@@ -21,7 +21,7 @@
 #       判 examNew 会被「题干选择器 + 题型」卡死；判 examOld 会被「.TiMu 是外层容器」卡死。
 #
 #   本补丁做四件事：
-#     ① 插入新模块 src/modules/exam.v1.13.0.js（var examDom = {...}）：
+#     ① 插入新模块 src/modules/exam.v1.12.4.js（var examDom = {...}）：
 #        · 页面识别：不再靠 newMooc=true 猜新旧（实测新版三个页面全是 /exam-ans/ 前缀），
 #          并**明确排除**三个只读页（交卷页 / 试卷详情页 / 考试说明页）；
 #        · 收题：按实测 DOM 收（题干 span.qtContent、选项 ul.mark_letter > li、
@@ -33,7 +33,7 @@
 #        · 翻页兼容「下一题」按钮与答题卡题号两种方式。
 #     ② 删掉 extras 里 v1.3 那套旧考试端函数（实现整体搬进 examDom）。
 #     ③ extras.init 的考试分支改成调 examDom.start(kind)。
-#     ④ 版本号 1.12.3-AI → 1.13.0-AI。
+#     ④ 版本号 1.12.3-AI → 1.12.4-AI。
 #
 #   【安全边界（有意保留，不动）】
 #     · 仍然**只作答、不自动交卷**：交卷是弹窗确认（#submitConfirmPop），
@@ -58,12 +58,12 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)   # src/patches → src → 仓库根
 
-if (-not $InPath) { throw "必须显式指定 -InPath（v1.13.0 接在 v1.12.3 之后）" }
+if (-not $InPath) { throw "必须显式指定 -InPath（v1.12.4 接在 v1.12.3 之后）" }
 if (-not $OutPath) {
     $OutPath = if ($Mode -eq 'debug') {
-        Join-Path $root 'build\chaoxing-helper.debug.v1.13.0.js'
+        Join-Path $root 'build\chaoxing-helper.debug.v1.12.4.js'
     } else {
-        Join-Path $root 'build\chaoxing-helper.v1.13.0.js'
+        Join-Path $root 'build\chaoxing-helper.v1.12.4.js'
     }
 }
 if (-not (Test-Path -LiteralPath $InPath)) { throw "找不到输入文件: $InPath" }
@@ -99,13 +99,13 @@ function Replace-Block([string]$t, [string]$startMark, [string]$endMark, [string
 
 # ---------- 1) 版本号 ----------
 if ($text.Contains('// @version      1.12.3-AI')) {
-    $text = Replace-Once $text '// @version      1.12.3-AI' '// @version      1.13.0-AI' 'version'
-} elseif (-not $text.Contains('// @version      1.13.0-AI')) {
-    throw '版本号既不是 1.12.3-AI 也不是 1.13.0-AI'
+    $text = Replace-Once $text '// @version      1.12.3-AI' '// @version      1.12.4-AI' 'version'
+} elseif (-not $text.Contains('// @version      1.12.4-AI')) {
+    throw '版本号既不是 1.12.3-AI 也不是 1.12.4-AI'
 }
 
-# ---------- 2) 插入 v1.13.0 的考试端模块 ----------
-$examPath = Join-Path $root 'src\modules\exam.v1.13.0.js'
+# ---------- 2) 插入 v1.12.4 的考试端模块 ----------
+$examPath = Join-Path $root 'src\modules\exam.v1.12.4.js'
 if (-not (Test-Path -LiteralPath $examPath)) { throw "找不到考试端模块源码: $examPath" }
 $examMod = ([System.IO.File]::ReadAllText($examPath)) -replace "`r`n", "`n"
 $text = Replace-Once $text `
@@ -118,7 +118,7 @@ $text = Replace-Once $text `
 #   终点标记本身要保留，所以原样写回 new 里。
 $oldExamEndMark = '        //===== 强制复制粘贴（移植自上游 pasteEnabler，ES5 改写）====='
 $newExamEndMark = @'
-        //===== 考试/作业端（v1.13.0）：实现已整体搬到 examDom（见 src/modules/exam.v1.13.0.js）=====
+        //===== 考试/作业端（v1.12.4）：实现已整体搬到 examDom（见 src/modules/exam.v1.12.4.js）=====
         //  旧的那套选择器（.TiMu / .Cy_TItle .clearfix / h3 div / input[name^=type]）
         //  与实测的新版考试页对不上，已在 examDom 里按真实 DOM 重写。
         //===== 强制复制粘贴（移植自上游 pasteEnabler，ES5 改写）=====
@@ -138,7 +138,7 @@ $oldInit = @'
 '@
 $newInit = @'
                 if (this.cfg.exam) {
-                    //v1.13.0：考试端实现已搬到 examDom（按实测 DOM 重写）
+                    //v1.12.4：考试端实现已搬到 examDom（按实测 DOM 重写）
                     var kind = examDom.matchExamPage(_l.pathname, _l.href);
                     if (kind) examDom.start(kind);
                 }
@@ -147,4 +147,4 @@ $text = Replace-Once $text (NL $oldInit) (NL $newInit) 'extras.init 考试分支
 
 # ---------- 5) 写出 ----------
 [System.IO.File]::WriteAllText($OutPath, $text)
-Write-Output ("patch-v1.13.0 完成: {0} -> {1}" -f $InPath, $OutPath)
+Write-Output ("patch-v1.12.4 完成: {0} -> {1}" -f $InPath, $OutPath)

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name          超星学习通小助手（AI 版）
 // @namespace    unrival
-// @version      1.13.0-AI
+// @version      1.12.4-AI
 // @description  超星学习通小助手（AI 版）：自动刷视频与文档、自动做章节测验/作业。章节测验先用免费题库作答（多源并发 + 打分匹配），查不到时才自动降级到 AI（OpenAI 兼容接口）；超星的加密字体自动解密，题干与选项都能正常识别。题库 Token、正确率门槛、翻章模式、AI 接口地址与密钥都可在面板配置。
 // @author       qianbkk
 // @run-at       document-end
@@ -2987,7 +2987,7 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
     //   ① 强制复制粘贴：解除 paste/contextmenu/selectstart/copy/cut 限制 + user-select:text。
     //   ② 考试/作业端自动作答：题库 → AI → 随机兜底；只作答+翻页，不自动交卷。
     //   ③ 阅读/图书任务保活 + 自定义任务页（直播等）保活。
-//==================== v1.13.0 考试端（按真实 DOM 重写）开始 ====================
+//==================== v1.12.4 考试端（按真实 DOM 重写）开始 ====================
 // 【这一版为什么做】
 //   2026-12-06 实测（用户 Edge 另一个账号**已交卷**的「实验室安全准入」考试，
 //   取证归档：src/tools/exam-probe/）：超星的新版考试系统（mooc2 模板）的题面结构，
@@ -3028,10 +3028,10 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
 //   本模块对「新版题面」是按**同一套 mooc2 模板的详情页**写的，
 //   并且对选项「有 input / 无 input」两种情况都做了兼容，
 //   但答题页到底长什么样，仍需一次真实作答页才能坐实。
-//==================== v1.13.0 考试端（按真实 DOM 重写）开始 ====================
+//==================== v1.12.4 考试端（按真实 DOM 重写）开始 ====================
 var examDom = {
     //===== 考试/作业页面识别（纯函数，可单测）=====
-    //  v1.13.0：实测（2026-12-06）超星新版考试系统的三个页面都是 /exam-ans/ 前缀：
+    //  v1.12.4：实测（2026-12-06）超星新版考试系统的三个页面都是 /exam-ans/ 前缀：
     //    交卷成功页 /exam-ans/exam/test/look
     //    试卷详情页 /exam-ans/exam/test/reVersionPaperMarkContentNew
     //    考试说明页 /exam-ans/exam/test/examcode/examnotes
@@ -3093,7 +3093,7 @@ var examDom = {
         };
         return map[kind] || null;
     },
-    //===== 题型解析（v1.13.0，纯函数，可单测）=====
+    //===== 题型解析（v1.12.4，纯函数，可单测）=====
     //  实测：题型是**服务端渲染在题干里的**，形如
     //  「(单选题, 2.0 分)」「(多选题, 3.0 分)」「(判断题, 2.0 分)」
     //  （见 src/tools/exam-probe/exam-paper-detail.html 的 h3.mark_name）
@@ -3122,7 +3122,7 @@ var examDom = {
         var m = ctBank.matchText(text, opts, typeName || '');
         return (m && m.idxs) ? m.idxs : [];
     },
-    //===== 收集考试/作业页的题目（v1.13.0 按实测 DOM 重写）=====
+    //===== 收集考试/作业页的题目（v1.12.4 按实测 DOM 重写）=====
     //  返回 { list: [...], skipped: N }：skipped = 题型不支持 / 没选项 / 读不出题干的题数
     collectExamQuestions: function (kind) {
         var p = this.examProfile(kind);
@@ -3358,7 +3358,7 @@ var examDom = {
                     return;
                 }
                 //兜底：只选第一项。
-                //  v1.13.0 改：原来多选是「全选」—— 超星多选**错选直接 0 分**，
+                //  v1.12.4 改：原来多选是「全选」—— 超星多选**错选直接 0 分**，
                 //  全选必然错选；改成只选一项（少选至少不违例；
                 //  少选是否给部分分**未验证**）。
                 var pick = [0];
@@ -3450,7 +3450,7 @@ var examDom = {
         } catch (e2) { }
         return false;
     },
-    //===== 考试页最小日志面板（v1.13.0）=====
+    //===== 考试页最小日志面板（v1.12.4）=====
     //  原来考试页没有面板，aiLog 只会把消息塞进 top.unrivalWorkInfo —— 谁也看不到。
     panel: {
         id: 'unrivalExamLog',
@@ -3484,7 +3484,7 @@ var examDom = {
         try { this.panel.add('<span style="color:' + c + '">' + msg + '</span>'); } catch (e) { }
         try { _w.top.unrivalWorkInfo = msg; } catch (e1) { }
     },
-    //===== 入口（v1.13.0）：等 DOM 就绪再开始 =====
+    //===== 入口（v1.12.4）：等 DOM 就绪再开始 =====
     start: function (kind) {
         var self = this;
         this.panel.init();
@@ -3501,7 +3501,7 @@ var examDom = {
         setTimeout(wait, 800);
     }
 };
-//==================== v1.13.0 考试端（按真实 DOM 重写）结束 ====================
+//==================== v1.12.4 考试端（按真实 DOM 重写）结束 ====================
 
     var extras = {
         cfg: {
@@ -3511,7 +3511,7 @@ var examDom = {
             keepKeys: GM_getValue('unrivalExKeepKeys', '') || '', //自定义任务页关键词（逗号分隔）
             scrollSec: parseInt(GM_getValue('unrivalExScrollSec', 8), 10) || 8 //阅读滚动间隔（秒）
         },
-        //===== 考试/作业端（v1.13.0）：实现已整体搬到 examDom（见 src/modules/exam.v1.13.0.js）=====
+        //===== 考试/作业端（v1.12.4）：实现已整体搬到 examDom（见 src/modules/exam.v1.12.4.js）=====
         //  旧的那套选择器（.TiMu / .Cy_TItle .clearfix / h3 div / input[name^=type]）
         //  与实测的新版考试页对不上，已在 examDom 里按真实 DOM 重写。
         //===== 强制复制粘贴（移植自上游 pasteEnabler，ES5 改写）=====
@@ -3649,7 +3649,7 @@ var examDom = {
                     aiLog('[设置] 附加功能：已启用强制复制粘贴', 'green');
                 }
                 if (this.cfg.exam) {
-                    //v1.13.0：考试端实现已搬到 examDom（按实测 DOM 重写）
+                    //v1.12.4：考试端实现已搬到 examDom（按实测 DOM 重写）
                     var kind = examDom.matchExamPage(_l.pathname, _l.href);
                     if (kind) examDom.start(kind);
                 }

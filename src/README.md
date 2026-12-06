@@ -33,7 +33,7 @@ src/baseline/chaoxing-helper.base.js
    │                                                                 ├─ patch-v1.12.1 ─→ build/chaoxing-helper.v1.12.1.js
    │                                                                 ├─ patch-v1.12.2 ─→ build/chaoxing-helper.v1.12.2.js
    │                                                                 ├─ patch-v1.12.3 ─→ build/chaoxing-helper.v1.12.3.js
-   │                                                                 └─ patch-v1.13.0 ─→ build/chaoxing-helper.v1.13.0.js
+   │                                                                 └─ patch-v1.12.4 ─→ build/chaoxing-helper.v1.12.4.js
    │                                                                                       ─→ build/chaoxing-helper.user.js
    │                                                                                       ─→ dist/chaoxing-helper.user.js
    │                                                                                       ─→ build/chaoxing-helper.meta.js  ─→ dist/chaoxing-helper.meta.js
@@ -74,7 +74,7 @@ src/baseline/chaoxing-helper.base.js
 | `liveplayer.v1.12.2.js` | `patch-v1.12.2.ps1` | 直播播放页接管 v1.12.2：重试 + 诊断字段 + 静音续播 + GM 键去重（**已被 v1.12.3 整段替换**） |
 | `live.v1.12.3.js` | `patch-v1.12.3.ps1` | 直播任务点助手 v1.12.3：计分源回到脚本心跳 + 心跳诊断 + 探针字段 |
 | `liveplayer.v1.12.3.js` | `patch-v1.12.3.ps1` | 直播播放页接管 v1.12.3：结构性抑制官方计分请求 + 还原 + 诊断 |
-| `exam.v1.13.0.js` | `patch-v1.13.0.ps1` | 考试端（`var examDom = {...}`）：按**实测**的超星新版考试页 DOM 收题、题型从题干解析、等 DOM 就绪、最小日志面板 |
+| `exam.v1.12.4.js` | `patch-v1.12.4.ps1` | 考试端（`var examDom = {...}`）：按**实测**的超星新版考试页 DOM 收题、题型从题干解析、等 DOM 就绪、最小日志面板 |
 
 ### 历史快照（不参与构建，14 个）
 

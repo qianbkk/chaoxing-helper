@@ -1,11 +1,11 @@
-// tests/v130-module.test.js —— v1.13.0 考试端（按实测 DOM 重写）的结构与行为断言
-// 运行：node tests/v130-module.test.js
+// tests/v124-module.test.js —— v1.12.4 考试端（按实测 DOM 重写）的结构与行为断言
+// 运行：node tests/v124-module.test.js
 //
 // 【背景】
 //   2026-12-06 实测（用户 Edge 另一个账号**已交卷**的考试，两个**只读页**的源码，
 //   取证归档 src/tools/exam-probe/）：超星新版考试系统（mooc2 模板）的题面结构与
 //   v1.3 从上游移植的那套选择器完全对不上 ⇒ v1.12.3 及之前在真实考试页上
-//   **一道题都识别不到**。v1.13.0 按实测 DOM 重写。
+//   **一道题都识别不到**。v1.12.4 按实测 DOM 重写。
 //
 //   本测试的夹具**照抄实测结构**（见 src/tools/exam-probe/exam-paper-detail.html）：
 //     .questionLi > .aiArea > .aiAreaContent > h3.mark_name
@@ -21,11 +21,11 @@ const path = require('path');
 const root = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(root, 'dist', 'chaoxing-helper.user.js'), 'utf8');
 
-const START = '//==================== v1.13.0 考试端（按真实 DOM 重写）开始 ====================';
-const END = '//==================== v1.13.0 考试端（按真实 DOM 重写）结束 ====================';
+const START = '//==================== v1.12.4 考试端（按真实 DOM 重写）开始 ====================';
+const END = '//==================== v1.12.4 考试端（按真实 DOM 重写）结束 ====================';
 const s = src.indexOf(START);
 const e = src.indexOf(END);
-if (s < 0 || e < 0) throw new Error('未找到 v1.13.0 考试端模块标记');
+if (s < 0 || e < 0) throw new Error('未找到 v1.12.4 考试端模块标记');
 const mod = src.slice(s, e);
 
 // ---------------------------------------------------------------- 断言脚手架
@@ -201,9 +201,9 @@ const X = M.examDom;
 
 // ---------------------------------------------------------------- 1
 section('1) 版本与模块标记');
-t('@version 为 1.13.0-AI', src.includes('// @version      1.13.0-AI'), true);
-t('存在 v1.13.0 考试端起始标记', src.includes(START), true);
-t('存在 v1.13.0 考试端结束标记', src.includes(END), true);
+t('@version 为 1.12.4-AI', src.includes('// @version      1.12.4-AI'), true);
+t('存在 v1.12.4 考试端起始标记', src.includes(START), true);
+t('存在 v1.12.4 考试端结束标记', src.includes(END), true);
 t('旧的 1.12.3-AI 版本号已不存在', src.includes('// @version      1.12.3-AI'), false);
 
 // ---------------------------------------------------------------- 2

@@ -1,4 +1,4 @@
-//==================== v1.13.0 考试端（按真实 DOM 重写）开始 ====================
+//==================== v1.12.4 考试端（按真实 DOM 重写）开始 ====================
 // 【这一版为什么做】
 //   2026-12-06 实测（用户 Edge 另一个账号**已交卷**的「实验室安全准入」考试，
 //   取证归档：src/tools/exam-probe/）：超星的新版考试系统（mooc2 模板）的题面结构，
@@ -39,10 +39,10 @@
 //   本模块对「新版题面」是按**同一套 mooc2 模板的详情页**写的，
 //   并且对选项「有 input / 无 input」两种情况都做了兼容，
 //   但答题页到底长什么样，仍需一次真实作答页才能坐实。
-//==================== v1.13.0 考试端（按真实 DOM 重写）开始 ====================
+//==================== v1.12.4 考试端（按真实 DOM 重写）开始 ====================
 var examDom = {
     //===== 考试/作业页面识别（纯函数，可单测）=====
-    //  v1.13.0：实测（2026-12-06）超星新版考试系统的三个页面都是 /exam-ans/ 前缀：
+    //  v1.12.4：实测（2026-12-06）超星新版考试系统的三个页面都是 /exam-ans/ 前缀：
     //    交卷成功页 /exam-ans/exam/test/look
     //    试卷详情页 /exam-ans/exam/test/reVersionPaperMarkContentNew
     //    考试说明页 /exam-ans/exam/test/examcode/examnotes
@@ -104,7 +104,7 @@ var examDom = {
         };
         return map[kind] || null;
     },
-    //===== 题型解析（v1.13.0，纯函数，可单测）=====
+    //===== 题型解析（v1.12.4，纯函数，可单测）=====
     //  实测：题型是**服务端渲染在题干里的**，形如
     //  「(单选题, 2.0 分)」「(多选题, 3.0 分)」「(判断题, 2.0 分)」
     //  （见 src/tools/exam-probe/exam-paper-detail.html 的 h3.mark_name）
@@ -133,7 +133,7 @@ var examDom = {
         var m = ctBank.matchText(text, opts, typeName || '');
         return (m && m.idxs) ? m.idxs : [];
     },
-    //===== 收集考试/作业页的题目（v1.13.0 按实测 DOM 重写）=====
+    //===== 收集考试/作业页的题目（v1.12.4 按实测 DOM 重写）=====
     //  返回 { list: [...], skipped: N }：skipped = 题型不支持 / 没选项 / 读不出题干的题数
     collectExamQuestions: function (kind) {
         var p = this.examProfile(kind);
@@ -369,7 +369,7 @@ var examDom = {
                     return;
                 }
                 //兜底：只选第一项。
-                //  v1.13.0 改：原来多选是「全选」—— 超星多选**错选直接 0 分**，
+                //  v1.12.4 改：原来多选是「全选」—— 超星多选**错选直接 0 分**，
                 //  全选必然错选；改成只选一项（少选至少不违例；
                 //  少选是否给部分分**未验证**）。
                 var pick = [0];
@@ -461,7 +461,7 @@ var examDom = {
         } catch (e2) { }
         return false;
     },
-    //===== 考试页最小日志面板（v1.13.0）=====
+    //===== 考试页最小日志面板（v1.12.4）=====
     //  原来考试页没有面板，aiLog 只会把消息塞进 top.unrivalWorkInfo —— 谁也看不到。
     panel: {
         id: 'unrivalExamLog',
@@ -495,7 +495,7 @@ var examDom = {
         try { this.panel.add('<span style="color:' + c + '">' + msg + '</span>'); } catch (e) { }
         try { _w.top.unrivalWorkInfo = msg; } catch (e1) { }
     },
-    //===== 入口（v1.13.0）：等 DOM 就绪再开始 =====
+    //===== 入口（v1.12.4）：等 DOM 就绪再开始 =====
     start: function (kind) {
         var self = this;
         this.panel.init();
@@ -512,4 +512,4 @@ var examDom = {
         setTimeout(wait, 800);
     }
 };
-//==================== v1.13.0 考试端（按真实 DOM 重写）结束 ====================
+//==================== v1.12.4 考试端（按真实 DOM 重写）结束 ====================
