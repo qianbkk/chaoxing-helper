@@ -63,6 +63,23 @@ v1.12.5 的面板是 v1.10.0 那套两栏布局，跑了很多轮之后攒下三
 **没动的（有测试钉着，不许顺手改）**：一级区块顺序与标题原文、右栏职责、
 题库与 AI 各存各的、开关的存储键与默认值、四条日志文案。
 
+**发布记录（2026-12-07）**：
+
+| 项 | 实测值 |
+|---|---|
+| tag | `v1.12.6`（已推 origin，指向 `f978176`） |
+| Release | <https://github.com/qianbkk/chaoxing-helper/releases/tag/v1.12.6> |
+| Release 资产 `chaoxing-helper.user.js` | 678,623 B，`sha256 3896bc2af1731f48…` ✅ 与本地 `dist/` 一致 |
+| Release 资产 `chaoxing-helper.meta.js` | 1,986 B，`sha256 64fa1547aaec916f…` ✅ 与本地 `dist/` 一致 |
+| CDN `@v1.12.6`（不可变 tag 路径 = README 的安装地址） | 两个文件与本地 `dist/` **逐字节一致** ✅（`node src\tools\verify-cdn.cjs --ref v1.12.6`） |
+| CDN `@latest`（更新机制实际命中的地址） | ⚠️ **别名还指着上一个 tag**：两个文件都是 `1.12.4-AI`（连测 2 轮一致）；`node src\tools\purge-cdn.cjs` 已刷过 CF + Fastly（返回 200），但**刷不到大陆镜像**（`jsd.onmicrosoft.cn` 独立缓存），边缘 `s-maxage=43200`（12 小时）到点后会前进 |
+
+⇒ **内容本身是对的**（不可变 tag 路径已验证），只是 `@latest` 别名在边缘上没跟上。
+   老用户点「检查更新」在这段时间里**看不到 v1.12.6**（版本号与字节同源，不会装错版本）；
+   **新装用户现在就该走钉了版本号的路径**（README 顶部与 `docs/安装与自动更新.md` 里
+   都已改成 `@v1.12.6`）：
+   `https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@v1.12.6/dist/chaoxing-helper.user.js`
+
 ---
 
 ## v1.12.5-AI —— 2026-12-06 · 考试端「多策略识别 + 只读 DOM 探针」
