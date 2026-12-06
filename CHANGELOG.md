@@ -74,6 +74,26 @@ v1.12.4 按「实测的**试卷详情页**」DOM 重写了考试端。2026-12-06
 S2 是**依样式包推断**、S3 是**结构启发式**，都没在真实页跑过；
 坐实这两条的唯一办法就是开探针，在用户自己那场考试里取证。
 
+**发布记录（2026-12-06）**：
+
+| 项 | 实测值 |
+|---|---|
+| tag | `v1.12.5`（已推 origin） |
+| Release | <https://github.com/qianbkk/chaoxing-helper/releases/tag/v1.12.5> |
+| Release 资产 `chaoxing-helper.user.js` | 671,509 B，`sha256 005f357a3ae537e1…` ✅ 与本地 `dist/` 一致 |
+| Release 资产 `chaoxing-helper.meta.js` | 1,986 B，`sha256 a720a361bb82bd26…` ✅ 与本地 `dist/` 一致 |
+| CDN `@v1.12.5`（不可变 tag 路径） | 两个文件与本地 `dist/` **逐字节一致** ✅（`node src\tools\verify-cdn.cjs --ref v1.12.5`） |
+| CDN `@latest`（用户实际命中的地址） | ⚠️ **别名还指着旧 tag**：meta.js 是 `1.12.4-AI`、user.js 是 `1.11.7-AI`（连跑 3 轮一致）；`node src\tools\purge-cdn.cjs` 已刷过 CF + Fastly，但**刷不到大陆镜像**（`jsd.onmicrosoft.cn` 独立缓存），边缘 `s-maxage=43200`（12 小时）到点后会前进 |
+
+⇒ **内容本身是对的**（不可变 tag 路径已验证），只是 `@latest` 别名在边缘上没跟上。
+   等边缘 TTL 过期即自动前进；**这期间要立刻用新版，装钉了版本号的路径**：
+   `https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@v1.12.5/dist/chaoxing-helper.user.js`
+
+> ⚠️ 补充一条观察：`@latest` 的两个文件**各自滞后**（meta.js 落后一版、user.js 落后两版），
+> 与规则 21 记的「CDN 的文件树与文件内容是两套缓存、刷新不同步」一致 ——
+> **因为 `@updateURL` 与 `@downloadURL` 是同一个地址**，所以不会出现「版本号说是新版、
+> 下到的却是旧版」的错配，最坏情况只是**晚点看到更新**。
+
 ---
 
 ## v1.12.4-AI —— 2026-12-06 · 考试端按**实测**的超星新版考试页 DOM 重写
