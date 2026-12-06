@@ -34,9 +34,10 @@ src/baseline/chaoxing-helper.base.js
    │                                                                 ├─ patch-v1.12.2 ─→ build/chaoxing-helper.v1.12.2.js
    │                                                                 ├─ patch-v1.12.3 ─→ build/chaoxing-helper.v1.12.3.js
    │                                                                 └─ patch-v1.12.4 ─→ build/chaoxing-helper.v1.12.4.js
-   │                                                                                       ─→ build/chaoxing-helper.user.js
-   │                                                                                       ─→ dist/chaoxing-helper.user.js
-   │                                                                                       ─→ build/chaoxing-helper.meta.js  ─→ dist/chaoxing-helper.meta.js
+   │                                                                                      └─ patch-v1.12.5 ─→ build/chaoxing-helper.v1.12.5.js
+   │                                                                                                        ─→ build/chaoxing-helper.user.js
+   │                                                                                                        ─→ dist/chaoxing-helper.user.js
+   │                                                                                                        ─→ build/chaoxing-helper.meta.js  ─→ dist/chaoxing-helper.meta.js
    └─ patch-v1.9.0.ps1  -Mode debug   ─→ …（同一条链，每步再跑一次）─→ build/chaoxing-helper.debug.user.js
                                                                         build/chaoxing-helper.debug.meta.js
 ```
@@ -74,14 +75,18 @@ src/baseline/chaoxing-helper.base.js
 | `liveplayer.v1.12.2.js` | `patch-v1.12.2.ps1` | 直播播放页接管 v1.12.2：重试 + 诊断字段 + 静音续播 + GM 键去重（**已被 v1.12.3 整段替换**） |
 | `live.v1.12.3.js` | `patch-v1.12.3.ps1` | 直播任务点助手 v1.12.3：计分源回到脚本心跳 + 心跳诊断 + 探针字段 |
 | `liveplayer.v1.12.3.js` | `patch-v1.12.3.ps1` | 直播播放页接管 v1.12.3：结构性抑制官方计分请求 + 还原 + 诊断 |
-| `exam.v1.12.4.js` | `patch-v1.12.4.ps1` | 考试端（`var examDom = {...}`）：按**实测**的超星新版考试页 DOM 收题、题型从题干解析、等 DOM 就绪、最小日志面板 |
+| `exam.v1.12.5.js` | `patch-v1.12.5.ps1` | 考试端（`var examDom = {...}`）：**多策略识别**（S1 详情页式 → S2 新版学生端式 → S3 结构启发式，按题干去重）+ 置信度校验 + 点击后回读 + **只读 DOM 探针** |
 
-### 历史快照（不参与构建，14 个）
+### 历史快照（不参与构建，15 个）
 
 `cxdecrypt.v1.4.js`、`workauto.v1.4.js`、`debuglog.v1.5.js`、`pause.v1.5.js`、
 `layout.v1.6.js`、`layout.v1.8.js`、`debugcmd.v1.7.js`、`debugcmd.v1.8.2.js`、
 `jumptype.v1.8.js`、`panelver.v1.8.js`、`loghist.v1.8.js`、`loghist.v1.8.1.js`、
-`workresult.v1.8.js`、`workresult.v1.8.1.js`
+`workresult.v1.8.js`、`workresult.v1.8.1.js`、`exam.v1.12.4.js`
+
+> `exam.v1.12.4.js` 仍被 `patch-v1.12.4.ps1` 读入（所以
+> `Select-String -Path src\patches\*.ps1 -Pattern 'src\\modules\\'` 有 **15 处引用**），
+> 但它的输出已被 `patch-v1.12.5.ps1` 整段替换 ⇒ **改它不会进发布件**。
 
 这些文件的内容**早已在基线里**（基线 = 脱敏后的 v1.8.2 发布件），
 或者在补丁链里被后续版本**整段替换**掉了。

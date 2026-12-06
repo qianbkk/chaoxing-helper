@@ -70,7 +70,7 @@ chaoxing-helper/
    node tests\serve-dist.test.js ; node tests\release-meta.test.js
    node tests\v110-module.test.js ; node tests\v111-module.test.js ; node tests\v112-module.test.js
    node tests\v113-module.test.js ; node tests\v120-module.test.js ; node tests\v121-module.test.js
-   node tests\v122-module.test.js ; node tests\v123-module.test.js ; node tests\v124-module.test.js
+   node tests\v122-module.test.js ; node tests\v123-module.test.js ; node tests\v125-module.test.js
    node --check dist\chaoxing-helper.user.js
    ```
 4. **API Key / 题库 Token 绝不写进源码**，也不进任何文档示例。由使用者自己在面板里填，
@@ -142,21 +142,24 @@ chaoxing-helper/
     - 开发自检类信息（页面就绪、面板整理、调试命令回显）只走调试通道，不进用户日志；
     - 同一句话在源码里只留一份；紧挨着重复的运行时消息由 `loghist` 合并成 `（×N）`；
     - `tests/v112-module.test.js` 会逐条扫描发布件，断言每条日志消息都带合法标签前缀。
-19. **`src/modules/` 里只有 14 个文件是构建输入，其余是历史快照**（v1.12.4 核实）：
-    - 活源码（补丁用 `Join-Path $root 'src\modules\…'` 读进去）：
+19. **`src/modules/` 里只有 14 个文件是构建输入，其余是历史快照**（v1.12.5 核实）：
+    - 活源码（改动会进发布件；补丁用 `Join-Path $root 'src\modules\…'` 读进去）：
       `loghist.v1.10.js`、`autorun.v1.11.js`、`reading.v1.11.1.js`、
       `logging.v1.11.2.js`、`loghist.v1.11.2.js`、`autorun.v1.11.2.js`、`reading.v1.11.2.js`、
       `ctbank.v1.11.3.js`、`live.v1.12.0.js`（直播任务点助手，v1.12.3 整段替换它）、
       `live.v1.12.3.js`（直播任务点助手，当前版本）、
       `liveplayer.v1.12.1.js`、`liveplayer.v1.12.2.js`、`liveplayer.v1.12.3.js`（直播播放页接管；
       每个都被下一个版本整段替换，**三个文件都还在补丁链里，别删**）、
-      `exam.v1.12.4.js`（考试端，v1.12.4 整段插入；考试端实现**整体搬进 `examDom`**，
+      `exam.v1.12.5.js`（考试端，v1.12.5 整段插入；考试端实现**整体搬进 `examDom`**，
       `extras` 里只留 `cfg`/`paste`/`keep`/`init`）；
-    - 历史快照（14 个）：内容早已在基线里，或在补丁链里被后续版本整段替换 ——
+    - 历史快照（15 个）：内容早已在基线里，或在补丁链里被后续版本整段替换 ——
       **改它们不会影响发布件**，改了等于没改；
+      其中 `exam.v1.12.4.js` 是被 v1.12.5 整段替换掉的那一版（**别删**，是审计痕迹），
+      `live.v1.12.0.js`/`liveplayer.v1.12.1.js`/`liveplayer.v1.12.2.js` 同理；
     - 改动前先确认改哪个文件：跑
       `Select-String -Path src\patches\*.ps1 -Pattern 'src\\modules\\'`，
-      其中 **patch-v1.10.0 及以后的补丁共 14 处引用**就是活源码清单
+      其中 **patch-v1.10.0 及以后的补丁共 15 处引用**（含被整段替换掉的旧版本模块，
+      所以引用数比「活源码数」多）就是活源码清单
       （全量 20 处里，前 6 处来自 v1.4~v1.7 的早期补丁链，内容早已进基线）；
     - 旧版本模块文件**不要删**：它们是「改动过程可审计」的证据。
 20. **题库一律走 `ctBank` 多源客户端，不要在别处再写一条查题链路**（v1.11.3 起）：
@@ -254,6 +257,25 @@ chaoxing-helper/
       速率结论要等终点结算。
       结论与实测数据见 [docs/直播任务点支持说明.md](docs/直播任务点支持说明.md) §3.6，
       取证脚本归档在 [src/tools/live-probe/](src/tools/live-probe/)。
+23. **考试端的 DOM 纪律（v1.12.5 起，写代码前先看）**：
+    - **详情页 ≠ 答题页**。实测详情页题面是 `.questionLi` / `span.qtContent` /
+      `ul.mark_letter`；答题页样式包（`newBuiltStudent.css`）里那套是 `.stem_con` /
+      `.stemText` / `.num_option` 字母块 / `.line_option_answer`，且**没有任何
+      `input[type=radio|checkbox]` 样式**。两套几乎不重叠 ⇒ **别拿详情页的选择器
+      去赌答题页**。依据见 [src/tools/exam-probe/exam-css-evidence.md](src/tools/exam-probe/exam-css-evidence.md)。
+    - **多策略 + 去重**：考试端按 S1 详情页式 → S2 新版学生端式 → S3 结构启发式
+      依次尝试，同一道题按**题干**去重（**题数不能翻倍**）。
+    - **认不准就不做**：选项正文读不到（只剩 "A/B/C"）、选项数不在 2~12、题型不认识
+      ⇒ **跳过这道题**，绝不乱点（超星多选错选直接 0 分）。
+    - **点完要回读**：勾选后重新读一次 DOM 状态；页面不给选中信号时用内部标记防重复点。
+    - **探针必须只读**：只 `querySelectorAll` + 读文本 + 读 `outerHTML`；
+      **绝不 click、绝不改 DOM、绝不发网络请求**。探针是「不消耗考试机会」前提下
+      取证的唯一现实办法（取证发生在用户本来就要考的那场考试里）。
+      探针开关 `unrivalExExamProbe` **默认关闭**。
+    - **仍然不自动交卷**（`#submitConfirmPop` + 切屏/离开/多终端强制收卷），
+      `tests/v125-module.test.js` 有断言守着「代码里没有交卷逻辑」。
+    - 措辞纪律：S2 是**依样式包推断**、S3 是**结构启发式**，
+      文档里必须写「推断」，不能写成实测。
 
 ## 4. 本机调试通道（维护者自用）
 
