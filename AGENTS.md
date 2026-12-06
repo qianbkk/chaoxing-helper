@@ -70,7 +70,7 @@ chaoxing-helper/
    node tests\serve-dist.test.js ; node tests\release-meta.test.js
    node tests\v110-module.test.js ; node tests\v111-module.test.js ; node tests\v112-module.test.js
    node tests\v113-module.test.js ; node tests\v120-module.test.js ; node tests\v121-module.test.js
-   node tests\v122-module.test.js ; node tests\v123-module.test.js
+   node tests\v122-module.test.js ; node tests\v123-module.test.js ; node tests\v130-module.test.js
    node --check dist\chaoxing-helper.user.js
    ```
 4. **API Key / 题库 Token 绝不写进源码**，也不进任何文档示例。由使用者自己在面板里填，
@@ -142,20 +142,22 @@ chaoxing-helper/
     - 开发自检类信息（页面就绪、面板整理、调试命令回显）只走调试通道，不进用户日志；
     - 同一句话在源码里只留一份；紧挨着重复的运行时消息由 `loghist` 合并成 `（×N）`；
     - `tests/v112-module.test.js` 会逐条扫描发布件，断言每条日志消息都带合法标签前缀。
-19. **`src/modules/` 里只有 13 个文件是构建输入，其余是历史快照**（v1.12.3 核实）：
+19. **`src/modules/` 里只有 14 个文件是构建输入，其余是历史快照**（v1.13.0 核实）：
     - 活源码（补丁用 `Join-Path $root 'src\modules\…'` 读进去）：
       `loghist.v1.10.js`、`autorun.v1.11.js`、`reading.v1.11.1.js`、
       `logging.v1.11.2.js`、`loghist.v1.11.2.js`、`autorun.v1.11.2.js`、`reading.v1.11.2.js`、
       `ctbank.v1.11.3.js`、`live.v1.12.0.js`（直播任务点助手，v1.12.3 整段替换它）、
       `live.v1.12.3.js`（直播任务点助手，当前版本）、
       `liveplayer.v1.12.1.js`、`liveplayer.v1.12.2.js`、`liveplayer.v1.12.3.js`（直播播放页接管；
-      每个都被下一个版本整段替换，**三个文件都还在补丁链里，别删**）；
+      每个都被下一个版本整段替换，**三个文件都还在补丁链里，别删**）、
+      `exam.v1.13.0.js`（考试端，v1.13.0 整段插入；考试端实现**整体搬进 `examDom`**，
+      `extras` 里只留 `cfg`/`paste`/`keep`/`init`）；
     - 历史快照（14 个）：内容早已在基线里，或在补丁链里被后续版本整段替换 ——
       **改它们不会影响发布件**，改了等于没改；
     - 改动前先确认改哪个文件：跑
       `Select-String -Path src\patches\*.ps1 -Pattern 'src\\modules\\'`，
-      其中 **patch-v1.10.0 及以后的补丁共 13 处引用**就是活源码清单
-      （全量 19 处里，前 6 处来自 v1.4~v1.7 的早期补丁链，内容早已进基线）；
+      其中 **patch-v1.10.0 及以后的补丁共 14 处引用**就是活源码清单
+      （全量 20 处里，前 6 处来自 v1.4~v1.7 的早期补丁链，内容早已进基线）；
     - 旧版本模块文件**不要删**：它们是「改动过程可审计」的证据。
 20. **题库一律走 `ctBank` 多源客户端，不要在别处再写一条查题链路**（v1.11.3 起）：
     - 三个免费源：icodef 主源、百度不挂科（零密钥）、icodef 备用源（**只在主源全败后才试**，

@@ -172,68 +172,12 @@ function t(name, actual, expect) {
   else { fail++; console.log('  [FAIL] ' + name + '\n         期望 ' + b + '\n         实际 ' + a); }
 }
 
-console.log('\n=== 1) matchExamPage：考试/作业页面识别 ===');
-t('旧版考试', X.matchExamPage('/exam/test/reVersionTestStartNew', 'https://mooc1-1.chaoxing.com/exam/test/reVersionTestStartNew'), 'examOld');
-t('旧版考试(带newMooc→新版)', X.matchExamPage('/exam/test/reVersionTestStartNew', 'https://x/exam/test/reVersionTestStartNew?newMooc=true'), 'examNew');
-t('exam-ans 旧版考试', X.matchExamPage('/exam-ans/exam/test/reVersionTestStartNew', 'https://x/exam-ans/exam/test/reVersionTestStartNew'), 'examOld');
-t('mooc-ans 新版考试', X.matchExamPage('/mooc-ans/exam/test/reVersionTestStartNew', 'https://x/mooc-ans/exam/test/reVersionTestStartNew?newMooc=true'), 'examNew');
-t('新版考试 preview', X.matchExamPage('/mooc2/exam/preview', 'https://x/mooc2/exam/preview'), 'examNew');
-t('新版作业', X.matchExamPage('/mooc2/work/dowork', 'https://x/mooc2/work/dowork'), 'workNew');
-t('mooc-ans 新版作业', X.matchExamPage('/mooc-ans/mooc2/work/dowork', 'https://x/mooc-ans/mooc2/work/dowork'), 'workNew');
-t('旧版作业', X.matchExamPage('/work/doHomeWorkNew', 'https://x/work/doHomeWorkNew'), 'workOld');
-t('mooc-ans 旧版作业', X.matchExamPage('/mooc-ans/work/doHomeWorkNew', 'https://x/mooc-ans/work/doHomeWorkNew'), 'workOld');
-t('学习页不误判', X.matchExamPage('/mycourse/studentstudy', 'https://x/mycourse/studentstudy'), '');
-t('空输入', X.matchExamPage('', ''), '');
-
-console.log('\n=== 2) examProfile：各页面 DOM 规则 ===');
-t('旧版考试 root', X.examProfile('examOld').root, '.TiMu');
-t('旧版考试 题干选择器', X.examProfile('examOld').question, '.Cy_TItle .clearfix');
-t('新版考试 root', X.examProfile('examNew').root, '.questionLi');
-t('新版作业 root', X.examProfile('workNew').root, '.questionLi');
-t('旧版作业 root', X.examProfile('workOld').root, '.clearfix .TiMu');
-t('未知类型返回 null', X.examProfile('nope'), null);
-
-console.log('\n=== 3) normText / matchAnswerText：题库答案文字匹配 ===');
-t('去掉选项字母与空格', X.normText('A. 人民代表大会制度'), '人民代表大会制度');
-t('去掉首尾空白', X.normText('  正确  '), '正确');
-t('空串', X.normText(''), '');
-t('全等匹配', X.matchAnswerText('人民代表大会制度', [{ text: 'A. 人民代表大会制度' }, { text: 'B. 政协' }]), [0]);
-t('判断题正确', X.matchAnswerText('正确', [{ text: '正确' }, { text: '错误' }]), [0]);
-t('判断题错误', X.matchAnswerText('错误', [{ text: '正确' }, { text: '错误' }]), [1]);
-t('无匹配返回空', X.matchAnswerText('完全不存在的答案', [{ text: 'A' }, { text: 'B' }]), []);
-t('空答案返回空', X.matchAnswerText('', [{ text: 'A' }]), []);
-
-console.log('\n=== 4) collectExamQuestions：旧版考试页题目收集 ===');
-let qs = X.collectExamQuestions('examOld');
-t('识别到 1 道题', qs.length, 1);
-t('题干', qs[0].question, '下列关于人民代表大会制度的说法正确的是');
-t('题型（全局 type 输入框）', qs[0].type, '单选题');
-t('选项数', qs[0].options.length, 2);
-t('选项1文字', qs[0].options[0].text, 'A. 人民代表大会制度是根本政治制度');
-t('选项2文字', qs[0].options[1].text, 'B. 人民代表大会大会是最高国家权力机关');
-
-console.log('\n=== 5) collectExamQuestions：新版考试页题目收集 ===');
-useBody(buildNewExamDom());
-qs = X.collectExamQuestions('examNew');
-t('识别到 1 道题', qs.length, 1);
-t('题干', qs[0].question, '中国的根本政治制度是');
-t('题型（多选）', qs[0].type, '多选题');
-t('选项数', qs[0].options.length, 2);
-
-console.log('\n=== 6) applyExamAnswer：勾选行为 ===');
-useBody(buildOldExamDom());
-qs = X.collectExamQuestions('examOld');
-let ok = X.applyExamAnswer(qs[0], [1]);
-t('单选：返回成功', ok, true);
-t('单选：只点了目标项', qs[0].options[1].input.clicked, 1);
-t('单选：没点其它项', qs[0].options[0].input.clicked || 0, 0);
-// 多选：取消没选中的
-useBody(buildNewExamDom());
-qs = X.collectExamQuestions('examNew');
-qs[0].options[0].input.checked = true; // 模拟原本已勾选
-X.applyExamAnswer(qs[0], [1]);
-t('多选：目标项被勾选', qs[0].options[1].input.checked, true);
-t('多选：未选项被取消', qs[0].options[0].input.checked, false);
+// =============================================================================
+// v1.13.0 起，考试/作业端的实现已整体搬到 examDom（见 src/modules/exam.v1.13.0.js），
+//   本文件里与考试端有关的断言（页面识别 / DOM 规则 / 收题 / 勾选 / 题库查询 / 题型解析）
+//   **已迁移到 tests/v130-module.test.js**（那里按 2026-12-06 的实测 DOM 建夹具）。
+//   本文件只保留 v1.3 附加模块里**没有搬走**的部分：任务页保活识别、强制复制粘贴、默认开关。
+// =============================================================================
 
 console.log('\n=== 7) matchTaskPage：任务页识别 ===');
 t('阅读正文页', X.matchTaskPage('https://mooc1-1.chaoxing.com/ztnodedetailcontroller/visitnodedetail?courseId=1', ''), 'reading');
@@ -249,49 +193,6 @@ X.paste.removeElementRestrictions(inp);
 t('onpaste 属性被移除', inp.getAttribute('onpaste'), null);
 t('readonly 被移除', inp.getAttribute('readonly'), null);
 t('user-select 恢复为 text', inp.style.userSelect, 'text');
-
-console.log('\n=== 9) ctAsk：多源免费题库（v1.11.3）===');
-// 测试里不等节流、不吃缓存，方便断言请求本身
-M.ctBank.MIN_INTERVAL = 0;
-M.ctBank.cacheClear();
-function flushReqs(payload) {
-    let guard = 0;
-    while (guard++ < 20) {
-        const pend = reqs.filter(r => !r.__flushed);
-        if (!pend.length) break;
-        pend.forEach(r => { r.__flushed = true; try { if (r.onload) r.onload(payload); } catch (e) { } });
-    }
-}
-let cbResult = 'NOTCALLED';
-reqs.length = 0;
-X.ctAsk('人民代表大会制度', '单选题', (v) => { cbResult = v; });
-const icodefReq = reqs.find(r => String(r.url).indexOf('icodef') >= 0);
-const baiduReq = reqs.find(r => String(r.url).indexOf('easylearn') >= 0);
-t('主源里有 icodef', !!icodefReq, true);
-t('icodef 指向 cx.icodef.com', icodefReq && icodefReq.url, 'https://cx.icodef.com/wyn-nb?v=4');
-t('icodef 请求带 type=0', icodefReq && /type=0/.test(icodefReq.data), true);
-t('主源里有百度不挂科（零密钥）', !!baiduReq, true);
-t('百度请求是 GET', baiduReq && baiduReq.method, 'GET');
-t('百度请求带题干', baiduReq && /query=/.test(baiduReq.url), true);
-t('主源命中即回调答案', (icodefReq.onload({ responseText: JSON.stringify({ code: 1, data: '人民代表大会制度' }) }), cbResult), '人民代表大会制度');
-
-console.log('\n=== 9b) 全部未收录 → 不给答案（交给 AI）===');
-cbResult = 'NOTCALLED';
-reqs.length = 0;
-M.ctBank.cacheClear();
-X.ctAsk('题库里没有的题', '单选题', (v) => { cbResult = v; });
-flushReqs({ responseText: JSON.stringify({ code: -1, data: '未搜索到答案' }) });
-t('全部源未收录返回 null', cbResult, null);
-
-console.log('\n=== 9c) 流控(-2) 会退避重试，不直接放弃===');
-cbResult = 'NOTCALLED';
-reqs.length = 0;
-M.ctBank.cacheClear();
-X.ctAsk('被限流的题', '单选题', (v) => { cbResult = v; });
-const icodef2 = reqs.find(r => String(r.url).indexOf('icodef') >= 0);
-t('icodef 主源已发出', !!icodef2, true);
-t('流控先不算失败（退避重试中）', cbResult, 'NOTCALLED');
-t('未收录不计入熔断计数', M.ctBank._failStreak, 0);
 
 console.log('\n=== 10) 默认开关状态（未开启即不生效） ===');
 t('复制粘贴默认关闭', X.cfg.paste, false);

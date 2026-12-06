@@ -70,7 +70,7 @@ const lpCode = stripComments(lpMod);
 
 // =============================================================================
 section('1) 版本号与模块标记');
-t('@version 为 1.12.3-AI', src.includes('// @version      1.12.3-AI'), true);
+t('@version 为 1.13.0-AI', src.includes('// @version      1.13.0-AI'), true);
 t('存在 v1.12.3 直播助手模块起始标记',
     src.includes('//==================== v1.12.3 直播任务点助手开始 ===================='), true);
 t('存在 v1.12.3 直播助手模块结束标记',

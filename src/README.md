@@ -29,6 +29,11 @@ src/baseline/chaoxing-helper.base.js
    │                               └─ patch-v1.11.6.ps1 -Mode official ─→ build/chaoxing-helper.v1.11.6.js
 │                                   └─ patch-v1.11.7.ps1 -Mode official ─→ build/chaoxing-helper.user.js
    │                                       └─ patch-v1.11.8.ps1 -Mode official ─→ build/chaoxing-helper.v1.11.8.js
+   │                                                                 ├─ patch-v1.12.0 ─→ build/chaoxing-helper.v1.12.0.js
+   │                                                                 ├─ patch-v1.12.1 ─→ build/chaoxing-helper.v1.12.1.js
+   │                                                                 ├─ patch-v1.12.2 ─→ build/chaoxing-helper.v1.12.2.js
+   │                                                                 ├─ patch-v1.12.3 ─→ build/chaoxing-helper.v1.12.3.js
+   │                                                                 └─ patch-v1.13.0 ─→ build/chaoxing-helper.v1.13.0.js
    │                                                                                       ─→ build/chaoxing-helper.user.js
    │                                                                                       ─→ dist/chaoxing-helper.user.js
    │                                                                                       ─→ build/chaoxing-helper.meta.js  ─→ dist/chaoxing-helper.meta.js
@@ -49,10 +54,10 @@ src/baseline/chaoxing-helper.base.js
 
 ## 模块文件：活源码 vs 历史快照
 
-`src/modules/` 里放着 25 个模块文件，但**只有 11 个会进到发布件里**。
+`src/modules/` 里放着 28 个模块文件，但**只有 14 个会进到发布件里**。
 判据只有一条：**补丁脚本有没有用 `Join-Path $root 'src\modules\…'` 把它读进去**。
 
-### 活源码（构建输入，11 个）
+### 活源码（构建输入，14 个）
 
 | 文件 | 被谁读入 | 内容 |
 |---|---|---|
@@ -64,9 +69,12 @@ src/baseline/chaoxing-helper.base.js
 | `autorun.v1.11.2.js` | `patch-v1.11.2.ps1` | 全程托管模式（只改日志文案） |
 | `reading.v1.11.2.js` | `patch-v1.11.2.ps1` | 阅读助手：默认 10 秒 + 懒加载续读 |
 | `ctbank.v1.11.3.js` | `patch-v1.11.3.ps1` | 多源免费题库：多源并发 + 打分匹配 + 缓存 + 节流 + 失败分类 |
-| `live.v1.12.0.js` | `patch-v1.12.0.ps1` | 直播任务点助手：参数解析 + 回放页 + 账本轮询 + 达标判定 + 心跳 |
+| `live.v1.12.0.js` | `patch-v1.12.0.ps1` | 直播任务点助手：参数解析 + 回放页 + 账本轮询 + 达标判定 + 心跳（**已被 v1.12.3 整段替换，保留作审计痕迹，别删**） |
 | `liveplayer.v1.12.1.js` | `patch-v1.12.1.ps1` | 直播播放页接管 v1.12.1（**已被 v1.12.2 整段替换，保留作审计痕迹，别删**） |
-| `liveplayer.v1.12.2.js` | `patch-v1.12.2.ps1` | 直播播放页接管 v1.12.2：重试 + 诊断字段 + 静音续播 + GM 键去重 |
+| `liveplayer.v1.12.2.js` | `patch-v1.12.2.ps1` | 直播播放页接管 v1.12.2：重试 + 诊断字段 + 静音续播 + GM 键去重（**已被 v1.12.3 整段替换**） |
+| `live.v1.12.3.js` | `patch-v1.12.3.ps1` | 直播任务点助手 v1.12.3：计分源回到脚本心跳 + 心跳诊断 + 探针字段 |
+| `liveplayer.v1.12.3.js` | `patch-v1.12.3.ps1` | 直播播放页接管 v1.12.3：结构性抑制官方计分请求 + 还原 + 诊断 |
+| `exam.v1.13.0.js` | `patch-v1.13.0.ps1` | 考试端（`var examDom = {...}`）：按**实测**的超星新版考试页 DOM 收题、题型从题干解析、等 DOM 就绪、最小日志面板 |
 
 ### 历史快照（不参与构建，14 个）
 
@@ -87,7 +95,8 @@ src/baseline/chaoxing-helper.base.js
 > 核对方法（结论随时可复现）：
 > ```powershell
 > Select-String -Path src\patches\*.ps1 -Pattern 'src\\modules\\'
-> # 输出 8 处引用，与「活源码」表一一对应
+> # 输出 20 处引用：其中 14 处对应上表的活源码，
+> # 另外 6 处来自 v1.4~v1.7 的早期补丁链（那些模块的内容早已进基线，属历史快照）
 > ```
 
 ## 基线是什么
