@@ -372,7 +372,7 @@ function useDoc(doc) { sandbox._d = doc; }
 
 // =============================================================================
 section('1) 版本号与模块标记');
-t('@version 为 1.12.9-AI', src.includes('// @version      1.12.9-AI'), true);
+t('@version 为 1.13.0-AI', src.includes('// @version      1.13.0-AI'), true);
 t('v1.12.7 考试端模块在', modCode.length > 1000, true);
 t('v1.12.5 的旧标记已整段替换', src.includes('v1.12.5 考试端（多策略识别 + 只读 DOM 探针）开始'), false);
 t('模块里有答题页式策略', typeof examDom.answerPageStrategy === 'object', true);

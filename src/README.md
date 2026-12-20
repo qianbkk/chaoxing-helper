@@ -39,9 +39,12 @@ src/baseline/chaoxing-helper.base.js
    │                                                                                           └─ patch-v1.12.7 ─→ build/chaoxing-helper.v1.12.7.js
    │                                                                                             └─ patch-v1.12.8 ─→ build/chaoxing-helper.v1.12.8.js
    │                                                                                               └─ patch-v1.12.9 ─→ build/chaoxing-helper.v1.12.9.js
-   │                                                                                                             ─→ build/chaoxing-helper.user.js
-   │                                                                                                          ─→ dist/chaoxing-helper.user.js
-   │                                                                                                          ─→ build/chaoxing-helper.meta.js  ─→ dist/chaoxing-helper.meta.js
+   │                                                                                                             ├─ patch-v1.13.0 ─→ build/chaoxing-helper.v1.13.0.js
+   │                                                                                                             │                    └─ → build/chaoxing-helper.user.js
+   │                                                                                                             │                    └─ → dist/chaoxing-helper.user.js
+   │                                                                                                             │                    └─ → build/chaoxing-helper.meta.js  ─→ dist/chaoxing-helper.meta.js
+   │                                                                                                             └─ patch-v1.13.0 (debug) ─→ build/chaoxing-helper.debug.user.js
+   │                                                                                                                          build/chaoxing-helper.debug.meta.js
    └─ patch-v1.9.0.ps1  -Mode debug   ─→ …（同一条链，每步再跑一次）─→ build/chaoxing-helper.debug.user.js
                                                                         build/chaoxing-helper.debug.meta.js
 ```
@@ -59,10 +62,17 @@ src/baseline/chaoxing-helper.base.js
 
 ## 模块文件：活源码 vs 历史快照
 
-`src/modules/` 里放着 33 个模块文件，但**只有 18 个会进到发布件里**。
-判据只有一条：**补丁脚本有没有用 `Join-Path $root 'src\modules\…'` 把它读进去**。
+`src/modules/` 里放着 **36 个**模块文件（v1.13.0 核实），但**真正决定发布件内容的只有 16 个**。
+判据有两条，按顺序问：
 
-### 活源码（构建输入，18 个）
+1. **补丁脚本有没有用 `Join-Path $root 'src\modules\…'` 把它读进去？**
+   —— 没有 ⇒ **历史快照**，改它等于没改；
+2. 读进去了，它注入的那段内容**后来有没有被整段替换掉？**
+   —— 被替换 ⇒ **过渡版本**，同样改不进发布件。
+
+据此分成四类（数字都能用下面那段脚本复现）：
+
+### ① 活源码（16 个）—— 改了就会进发布件
 
 | 文件 | 被谁读入 | 内容 |
 |---|---|---|
@@ -74,30 +84,41 @@ src/baseline/chaoxing-helper.base.js
 | `autorun.v1.11.2.js` | `patch-v1.11.2.ps1` | 全程托管模式（只改日志文案） |
 | `reading.v1.11.2.js` | `patch-v1.11.2.ps1` | 阅读助手：默认 10 秒 + 懒加载续读 |
 | `ctbank.v1.11.3.js` | `patch-v1.11.3.ps1` | 多源免费题库：多源并发 + 打分匹配 + 缓存 + 节流 + 失败分类 |
-| `live.v1.12.0.js` | `patch-v1.12.0.ps1` | 直播任务点助手：参数解析 + 回放页 + 账本轮询 + 达标判定 + 心跳（**已被 v1.12.3 整段替换，保留作审计痕迹，别删**） |
-| `liveplayer.v1.12.1.js` | `patch-v1.12.1.ps1` | 直播播放页接管 v1.12.1（**已被 v1.12.2 整段替换，保留作审计痕迹，别删**） |
-| `liveplayer.v1.12.2.js` | `patch-v1.12.2.ps1` | 直播播放页接管 v1.12.2：重试 + 诊断字段 + 静音续播 + GM 键去重（**已被 v1.12.3 整段替换**） |
 | `live.v1.12.3.js` | `patch-v1.12.3.ps1` | 直播任务点助手 v1.12.3：计分源回到脚本心跳 + 心跳诊断 + 探针字段 |
 | `liveplayer.v1.12.3.js` | `patch-v1.12.3.ps1` | 直播播放页接管 v1.12.3：结构性抑制官方计分请求 + 还原 + 诊断 |
-| `exam.v1.12.5.js` | `patch-v1.12.5.ps1` | 考试端（`var examDom = {...}`）：**多策略识别**（S1 详情页式 → S2 新版学生端式 → S3 结构启发式，按题干去重）+ 置信度校验 + 点击后回读 + **只读 DOM 探针**（**已被 v1.12.7 整段替换，保留作审计痕迹，别删**） |
-| `exam.v1.12.7.js` | `patch-v1.12.7.ps1` | 考试端（`var examDom = {...}`）v1.12.7：按**实测的真实答题页**重做 —— 新增 answerPage 策略（题块 `.questionLi[data=qid]`、选项行 `.stem_answer .answerBg` + 字母 `span[data]` + 正文 `.answer_p`）、填空/简答走页面 UEditor、翻页只点「下一题」（「下一步」停手）、判「已选」只看字母 span 的 class（**页面的 `aria-checked` 是服务端旧值**）、点完回读 `#answer<qid>`（**已被 v1.12.8 整段替换，保留作审计痕迹，别删**） |
-| `exam.v1.12.8.js` | `patch-v1.12.8.ps1` | 考试端（`var examDom = {...}`）v1.12.8：**按实际情况处理** —— 面板「强制重答」开关（GM 键 `unrivalExExamForce`，默认关；重考时服务端会带回上次答案，默认会整卷跳过）、**交卷限制读页面实际值**（`#submitLimitTime` → `#groupMinLimitTime`，不再写死 10 分钟）、**整卷预览页（`/mooc2/exam/preview`）单独识别并停手**（不识别题、不探针、不作答）（**已被 v1.12.9 整段替换，保留作审计痕迹，别删**） |
-| `panel.v1.12.6.html` | `patch-v1.12.6.ps1` | **章节列表页的面板 HTML 整块**（不是 JS，是 HTML）：开关化 + 按钮分组 + 说明分层（`.unrival-switch` / `.unrival-actions` / `.unrival-lead` / `.unrival-subhead` / `.unrival-status` / `.btn.unrival-primary`） |
-| `exam.v1.12.9.js` | `patch-v1.12.9.ps1` | 考试端（`var examDom = {...}`）v1.12.9：**AI 不通时看得见 + 兜底可配** —— 失败原因（HTTP 状态码 + 服务端文案，如 MiniMax 的 429/2056）一路透传到日志；**兜底策略可配**（GM 键 `unrivalAiFallback`，默认 `keep` = 保留原答案、不作答；`first` = 旧行为「只选第一项」）。`aiErrorText()` 放在**模块级**（不在 `examDom` 里）：面板「测试连通性」在同一条链、同一个作用域里共用它 |
+| `exam.v1.12.5.js` | `patch-v1.12.5.ps1` | 考试端（`var examDom = {...}`）：**多策略识别**（S1 详情页式 → S2 新版学生端式 → S3 结构启发式，按题干去重）+ 置信度校验 + 点击后回读 + **只读 DOM 探针** |
+| `exam.v1.12.7.js` | `patch-v1.12.7.ps1` | 考试端 v1.12.7：按**实测的真实答题页**重做 —— answerPage 策略（题块 `.questionLi[data=qid]`、选项行 `.stem_answer .answerBg` + 字母 `span[data]` + 正文 `.answer_p`）、填空/简答走页面 UEditor、翻页只点「下一题」（「下一步」停手）、判「已选」只看字母 span 的 class（**页面的 `aria-checked` 是服务端旧值**）、点完回读 `#answer<qid>` |
+| `exam.v1.12.9.js` | `patch-v1.12.9.ps1` | 考试端 v1.12.9：**AI 不通时看得见 + 兜底可配** —— 失败原因（HTTP 状态码 + 服务端文案，如 MiniMax 的 429/2056）一路透传到日志；**兜底策略可配**（GM 键 `unrivalAiFallback`，默认 `keep` = 保留原答案、不作答）。`aiErrorText()` 放在**模块级**（不在 `examDom` 里），面板「测试连通性」与考试端共用 |
+| `cfg.v1.13.0.js` | `patch-v1.13.0.ps1` | **统一配置存储**：27 项设置的 schema + 取值门面 + 导出 / 导入 / 恢复默认 |
+| `settings.v1.13.0.js` | `patch-v1.13.0.ps1` | **设置中心**：独立全屏设置页（`#/settings`），8 个分组、即时保存 |
+| `panel.v1.13.0.html` | `patch-v1.13.0.ps1` | **面板 HTML 整块**（不是 JS，是 HTML）：运行视图瘦身 + 设置中心骨架；改面板要改它 |
 
-### 历史快照（不参与构建，16 个）
+### ② 过渡版本（6 个）—— 被读入，但输出已被整段替换
+
+| 文件 | 被谁读入 | 被谁替换掉 |
+|---|---|---|
+| `live.v1.12.0.js` | `patch-v1.12.0.ps1` | `patch-v1.12.3.ps1` |
+| `liveplayer.v1.12.1.js` | `patch-v1.12.1.ps1` | `patch-v1.12.2.ps1` |
+| `liveplayer.v1.12.2.js` | `patch-v1.12.2.ps1` | `patch-v1.12.3.ps1` |
+| `exam.v1.12.4.js` | `patch-v1.12.4.ps1` | `patch-v1.12.5.ps1` |
+| `exam.v1.12.8.js` | `patch-v1.12.8.ps1` | `patch-v1.12.9.ps1` |
+| `panel.v1.12.6.html` | `patch-v1.12.6.ps1` | `patch-v1.13.0.ps1` |
+
+> ⚠️ **别删** —— 它们是「改动过程可审计」的证据。
+> ⚠️ **改它们不会进发布件** —— 要改现在的行为，去改上面 ① 里的对应文件。
+
+### ③ 早期链模块（6 个）—— 内容早已在基线里
 
 `cxdecrypt.v1.4.js`、`workauto.v1.4.js`、`debuglog.v1.5.js`、`pause.v1.5.js`、
-`layout.v1.6.js`、`layout.v1.8.js`、`debugcmd.v1.7.js`、`debugcmd.v1.8.2.js`、
-`jumptype.v1.8.js`、`panelver.v1.8.js`、`loghist.v1.8.js`、`loghist.v1.8.1.js`、
-`workresult.v1.8.js`、`workresult.v1.8.1.js`、`exam.v1.12.4.js`、`exam.v1.12.8.js`
+`layout.v1.6.js`、`debugcmd.v1.7.js`
 
-> `exam.v1.12.4.js` 仍被 `patch-v1.12.4.ps1` 读入、`exam.v1.12.8.js` 仍被 `patch-v1.12.8.ps1` 读入（所以
-`Select-String -Path src\patches\*.ps1 -Pattern 'src\modules\'` 有 **18 处引用**），
-> 但它们的输出分别已被 `patch-v1.12.5.ps1` / `patch-v1.12.9.ps1` 整段替换 ⇒ **改它们不会进发布件**。
+它们仍被 v1.4~v1.7 的早期补丁读入，但那些模块的内容**早已在基线里**（基线 = 脱敏后的 v1.8.2 发布件）
+⇒ 改它们不会进发布件。
 
-这些文件的内容**早已在基线里**（基线 = 脱敏后的 v1.8.2 发布件），
-或者在补丁链里被后续版本**整段替换**掉了。
+### ④ 历史快照（8 个）—— 没有任何补丁读它们
+
+`debugcmd.v1.8.2.js`、`jumptype.v1.8.js`、`layout.v1.8.js`、`loghist.v1.8.1.js`、
+`loghist.v1.8.js`、`panelver.v1.8.js`、`workresult.v1.8.1.js`、`workresult.v1.8.js`
 
 > ⚠️ **改历史快照不会影响发布件** —— 改了等于没改。
 > 要改现在的行为：改上表的活源码，或改对应补丁脚本里那段替换文本。
@@ -105,12 +126,20 @@ src/baseline/chaoxing-helper.base.js
 > 留着的理由：改动过程可审计 —— 想知道某个模块是哪一版引入的、上一版长什么样，
 > 直接看这些快照 + `git log`，比翻聊天记录可靠。
 >
-> 核对方法（结论随时可复现）：
+> 核对方法（结论随时可复现，v1.13.0 用这段脚本重新数过一遍）：
 > ```powershell
-> Select-String -Path src\patches\*.ps1 -Pattern 'src\\modules\\'
-> # 输出 25 处引用：其中 18 处对应上表的活源码，
-> # 另外 6 处来自 v1.4~v1.7 的早期补丁链（那些模块的内容早已进基线，属历史快照）
+> $all = Get-ChildItem src\modules -File | ForEach-Object { $_.Name }
+> $refs = Select-String -Path src\patches\*.ps1 -Pattern "src\\modules\\([^']+)" -AllMatches |
+>         ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+> "目录里 " + $all.Count + " 个；被补丁读入 " + $refs.Count + " 个"
+> # ⇒ 36 = 活源码 16 + 过渡版本 6 + 早期链 6 + 历史快照 8
 > ```
+> ⚠️ 更正：本节此前写的是「33 个文件 / 18 个活源码 / 16 个历史快照」——
+> 那是 v1.12.9 的数（当时目录里 33 个文件），v1.13.0 加了
+> `cfg.v1.13.0.js` / `settings.v1.13.0.js` / `panel.v1.13.0.html` 三个文件，于是变成 36 个；
+> 「活源码」的口径也一并收紧成「真正决定发布件内容」= 16 个
+> （`live.v1.12.0` / `liveplayer.v1.12.1` / `liveplayer.v1.12.2` / `exam.v1.12.4` /
+> `exam.v1.12.8` / `panel.v1.12.6` 这 6 个读得进去，但输出被整段替换，归入 ② 过渡版本）。
 
 ## 基线是什么
 
@@ -135,16 +164,30 @@ src/baseline/chaoxing-helper.base.js
    在补丁里用区间替换把它整段注入脚本；模块里不要带版本号字样以外的状态。
    新建的文件就是**活源码**（补丁会读它）；**同一模块的旧版本文件不要删** ——
    留作历史快照，方便审计「这个模块是哪一版改的」。
-3. **更新构建脚本** `src/build.ps1`：把新补丁挂进链条。
-4. **更新测试**：`tests/` 里的断言跟着改（版本号、产物路径、新增行为）。
-5. **重建 + 全测**：
+3. **如果改的是面板**：改 `src/modules/panel.vX.Y.html`（HTML 不是 JS，但同样是构建输入），
+   并在补丁里整段替换；**面板 HTML 在产物里是模板串，不能出现反引号和 `${`**。
+   v1.13.0 起的面板还有一条：`panel.vX.Y.html` 里比 `<div>` 多一个 `</div>` 是对的
+   （外层 `<div class="row">` 在基线里）。
+4. **更新构建脚本** `src/build.ps1`：把新补丁挂进链条。
+5. **更新测试**：`tests/` 里的断言跟着改（版本号、产物路径、新增行为）。
+6. **重建 + 全测**：
    ```powershell
    pwsh -File src\build.ps1
-   node tests\release-meta.test.js
+   Get-ChildItem tests\*.test.js | ForEach-Object { node $_.FullName }
    ```
-6. **更新文档**：`CHANGELOG.md`（改了什么/为什么/怎么验证的）、`README.md`（版本历史表）、
+   （`tests/` 里 25 个文件、共 1755 项断言，全部指向 `dist/chaoxing-helper.user.js`。
+   v1.13.0 起实测：**改动前 24 个文件 / 1635 项**，改动后 **25 个文件 / 1755 项**。
+   ⚠️ 测基线时要把调试变体放进 `build/chaoxing-helper.debug.user.js` ——
+   `release-meta.test.js` 里有 5 条断言是条件执行的，缺文件会得到 1630 这个偏小的假数。）
+7. **界面改动要有实证**（v1.13.0 起的硬要求）：
+   ```powershell
+   node src\tools\make-panel-harness.cjs   # 从发布件抽出面板+设置中心 → 本地静态预览页
+   node src\tools\shoot-panel.cjs          # 真实浏览器截图 + 统计（落在 build/shots/）
+   ```
+   两个工具都**离线**，不碰超星；改完只看代码不算数，要看图 + 看实测数字。
+8. **更新文档**：`CHANGELOG.md`（改了什么/为什么/怎么验证的）、`README.md`（版本历史表）、
    必要时 `docs/`（结论与依据）。**未验证的必须写未验证。**
-7. **发版**（顺序不能反：先推 `main` → 再打并推 **tag** → 最后发 Release）：
+9. **发版**（顺序不能反：先推 `main` → 再打并推 **tag** → 最后发 Release）：
    ```powershell
    git push origin main
    git tag vX.Y.Z ; git push origin vX.Y.Z
@@ -180,3 +223,6 @@ src/baseline/chaoxing-helper.base.js
 | `tools/check-links.cjs` | 自检：扫描全部 `.md` 的相对链接，报告失效链接（退出码 1 = 有缺失） |
 | `tools/purge-cdn.cjs` | 清 jsDelivr 缓存（默认刷 `@latest`；实测只覆盖 Cloudflare + Fastly，刷不到大陆镜像；接口必须用 GET） |
 | `tools/probe-baidu.cjs` | 探针：实测「百度不挂科」题库接口 + XOR 解密 + 相似度（调研留档，发布件不依赖） |
+| `tools/make-panel-harness.cjs` | **界面实证（v1.13.0 起）**：从发布件里抽出「面板 + 设置中心 + 两个新模块」，拼成一个**本地静态预览页** `build/panel-harness.html`（配一套内存版 GM 存储，跑的是发布件里的真代码）。**离线，不碰超星** |
+| `tools/shoot-panel.cjs` | **界面实证（v1.13.0 起）**：用系统 Edge/Chrome 打开上面那个本地页，截图 5 张（运行面板 / 设置中心全屏 / 窄屏 / 运行面板窄屏 / 设置中心下半屏）并统计实测数字（可见面板数、设置项行数、开关数、导航项数、摘要标签数、页面高度、JS 报错数），结果写 `build/shots/report.json` |
+| `tools/shoot-baseline-panel.cjs` | **前后对照（v1.13.0 起）**：把**改动前的发布件**（默认 `build/chaoxing-helper.v1.12.9.js`，可用 `--dist` 换别的历史版本）用**与上面完全相同的量法**渲染并截图，产出 `build/shots/00-改动前-运行面板.png` 与 `report-baseline.json` —— 两组数字直接可比 |

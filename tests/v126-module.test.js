@@ -34,7 +34,7 @@ const inPanel = (s) => (panelHtml.match(new RegExp(s, 'g')) || []).length;
 
 // =============================================================================
 section('1) 版本与构建输入');
-t('@version 为 1.12.9-AI', src.includes('// @version      1.12.9-AI'), true);
+t('@version 为 1.13.0-AI', src.includes('// @version      1.13.0-AI'), true);
 t('旧的 1.12.5 版本号已不存在', src.includes('// @version      1.12.5-AI'), false);
 t('面板源码是独立的构建输入', fs.existsSync(path.join(root, 'src', 'modules', 'panel.v1.12.6.html')), true);
 t('补丁脚本存在', fs.existsSync(path.join(root, 'src', 'patches', 'patch-v1.12.6.ps1')), true);
@@ -69,11 +69,21 @@ t('有开关样式 .unrival-switch', src.includes('.unrival-switch {'), true);
 t('有开关滑块样式 .unrival-switch-box', src.includes('.unrival-switch-box {'), true);
 t('有开关说明样式 .unrival-switch-desc', src.includes('.unrival-switch-desc {'), true);
 t('有状态行样式 .unrival-status', src.includes('.unrival-status {'), true);
-t('引导句出现 7 次（任务配置 + 题库 + AI + 自动作答 + 附加功能 + 调试 + 顶部总说明）', inPanel('class="unrival-lead"'), 7);
-t('任务配置的引导句点明倍速要点保存（不能笼统说「不用点保存」）', panelHtml.includes('倍速要另外点「保存倍速」'), true);
+// v1.13.0：设置中心有 8 个分组，每组一句引导句（播放/题库/AI/章节测验/
+// 直播/阅读/考试端/高级与调试）
+t('引导句出现 8 次（设置中心 8 个分组各一句）', inPanel('class="unrival-lead"'), 8);
+// v1.13.0：改成「改动即时保存」，所以引导句要写明这一点 —— 不能笼统说「不用点保存」
+t('顶部引导句写明改动即时保存', panelHtml.includes('即时保存'), true);
+t('引导句不再说「倍速要另外点保存」（已经改成即时保存）', panelHtml.includes('倍速要另外点「保存倍速」'), false);
 t('开关说明出现多次', inPanel('unrival-switch-desc') >= 8, true);
 t('主按钮样式写成 .btn.unrival-primary（压得住 bootstrap）', src.includes('.btn.unrival-primary {'), true);
-t('主按钮共 5 个（题库/AI/自动作答/附加功能/调试）', inPanel('class="btn btn-default unrival-primary"'), 5);
+// v1.13.0：界面上只剩 1 个可见主按钮（设置中心的「返回运行面板」）；
+// 旧面板那 6 个保存按钮作为「即时保存的兼容层」留在 DOM 里，但不再显示。
+t('可见主按钮只有 1 个（返回运行面板）', inPanel('class="btn btn-default unrival-primary"'), 1);
+t('旧保存按钮 6 个仍在 DOM 里（作为即时保存的兼容层）',
+    ['updateRateButton', 'saveCtButton', 'saveAiButton', 'saveWorkAutoButton', 'saveExButton', 'saveDbgButton']
+        .every(id => panelHtml.includes("id='" + id + "'")), true);
+t('旧保存按钮所在的兼容层是隐藏的', panelHtml.includes('class="unrival-legacy-save" style="display:none;"'), true);
 // —— 「后台挂机」：产物里 backGround 恒为 0 ⇒ 那个按钮运行时永远不显示，
 //    所以它必须**默认隐藏**，文案也不能说成「装了那个脚本就会出现」。
 t('未接通的「后台挂机」入口默认隐藏', /id='fuckMeModeButton'[^>]*style="display:none;"/.test(panelHtml), true);
@@ -82,20 +92,23 @@ t('没有夸大成「装了脚本就会出现」', panelHtml.includes('没装那
 
 // =============================================================================
 section('4) 不变量：区块顺序、标题原文、右栏职责');
+// v1.13.0：运行视图（运行日志 + 任务列表）在前，设置中心 8 个分组在后
 const HEADS = [
-    '任务配置', '答题设置 · 题库', '答题设置 · AI 接口', '章节测验 / 作业自动作答',
-    '运行日志', '任务列表', '附加功能（实验性 · 未验证）', '调试模式'
+    '运行日志', '任务列表', '播放与刷课', '题库', 'AI 接口',
+    '章节测验与作业', '直播任务点', '阅读助手', '考试端', '高级与调试'
 ];
 const idx = HEADS.map(h => panelHtml.indexOf('<div class="panel-heading">' + h + '</div>'));
 HEADS.forEach((h, i) => t('存在区块：' + h, idx[i] > 0, true));
 for (let i = 1; i < idx.length; i++) {
     t('顺序正确：' + HEADS[i - 1] + ' 在 ' + HEADS[i] + ' 之前', idx[i - 1] < idx[i], true);
 }
-t('调试模式后面只剩两个默认隐藏面板', panelHtml.indexOf('<div class="panel-heading">学习进度</div>') > idx[7], true);
+t('高级与调试后面只剩两个默认隐藏面板', panelHtml.indexOf('<div class="panel-heading">学习进度</div>') > idx[9], true);
 t('章节测试面板保留在最后', panelHtml.indexOf('<div class="panel-heading">章节测试</div>') >
     panelHtml.indexOf('<div class="panel-heading">学习进度</div>'), true);
-t('任务配置里没有开始/继续按钮', panelHtml.slice(idx[0], idx[1]).includes('pauseStartButton'), false);
-t('任务配置里没有暂停按钮', panelHtml.slice(idx[0], idx[1]).includes('pauseToggleButton'), false);
+t('运行日志面板里没有开始/继续按钮', panelHtml.slice(idx[0], idx[1]).includes('pauseStartButton'), false);
+t('运行日志面板里没有暂停按钮', panelHtml.slice(idx[0], idx[1]).includes('pauseToggleButton'), false);
+t('运行控制面板排在任务列表之后（右栏在主栏右边）',
+    panelHtml.indexOf('<div class="panel panel-primary" id="runCtlPanel">') > idx[1], true);
 t('右栏仍是运行控制面板', src.includes('class="panel panel-primary" id="runCtlPanel"'), true);
 t('右栏仍只有开始/继续 + 暂停', (panelHtml.match(/id='pause(Start|Toggle)Button'/g) || []).length, 2);
 t('题库与 AI 仍然各存各的', src.includes("id='saveCtButton'") && src.includes("id='saveAiButton'"), true);

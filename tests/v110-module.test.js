@@ -34,31 +34,38 @@ function sliceModule(startMark, endMark) {
 }
 
 // =============================================================================
-section('1) 面板区块顺序（用户指定：任务配置 → 题库 → AI → 章节测验 → 运行日志 → 任务列表 → 附加功能 → 调试模式）');
+section('1) 面板区块顺序（v1.13.0 重排：运行视图在前 → 设置中心在后）');
 // 只取「章节列表页」这一块面板 HTML —— 脚本里还有另一个独立页面（挂机小助手页），
 // 它也有自己的任务列表/运行日志，整文件计数会误判。
 const pm = src.match(/_d\.getElementsByTagName\("html"\)\[0\]\.innerHTML = `([\s\S]*?)`;/);
 t('能定位到面板 HTML', !!pm, true);
 const panelHtml = pm ? pm[1] : '';
+// v1.13.0：配置全部搬进「设置中心」（一个独立的全屏页面），运行面板只留
+// 运行日志 + 任务列表 + 右栏的运行控制；设置中心里 8 个分组各占一个面板。
 const order = [
-    ['任务配置', '<div class="panel-heading">任务配置</div>'],
-    ['题库设置', '<div class="panel-heading">答题设置 · 题库</div>'],
-    ['AI 设置', '<div class="panel-heading">答题设置 · AI 接口</div>'],
-    ['章节测验自动作答', '<div class="panel-heading">章节测验 / 作业自动作答</div>'],
     ['运行日志', '<div class="panel-heading">运行日志</div>'],
     ['任务列表', '<div class="panel-heading">任务列表</div>'],
-    ['附加功能', '<div class="panel-heading">附加功能（实验性 · 未验证）</div>'],
-    ['调试模式', '<div class="panel-heading">调试模式</div>']
+    ['播放与刷课', '<div class="panel-heading">播放与刷课</div>'],
+    ['题库', '<div class="panel-heading">题库</div>'],
+    ['AI 接口', '<div class="panel-heading">AI 接口</div>'],
+    ['章节测验与作业', '<div class="panel-heading">章节测验与作业</div>'],
+    ['直播任务点', '<div class="panel-heading">直播任务点</div>'],
+    ['阅读助手', '<div class="panel-heading">阅读助手</div>'],
+    ['考试端', '<div class="panel-heading">考试端</div>'],
+    ['高级与调试', '<div class="panel-heading">高级与调试</div>']
 ];
 const idx = order.map(o => panelHtml.indexOf(o[1]));
 order.forEach((o, i) => t('存在区块：' + o[0], idx[i] > 0, true));
 for (let i = 1; i < idx.length; i++) {
     t('顺序正确：' + order[i - 1][0] + ' 在 ' + order[i][0] + ' 之前', idx[i - 1] < idx[i], true);
 }
-t('调试模式是最后一个可见面板（后面只剩两个默认隐藏的：学习进度 / 章节测试）', idx[7] < panelHtml.indexOf('<div class="panel-heading">学习进度</div>'), true);
-t('学习进度面板保留在调试模式之后', panelHtml.indexOf('<div class="panel-heading">学习进度</div>') > idx[7], true);
+t('高级与调试是最后一个可见面板（后面只剩两个默认隐藏的：学习进度 / 章节测试）', idx[9] < panelHtml.indexOf('<div class="panel-heading">学习进度</div>'), true);
+t('学习进度面板保留在高级与调试之后', panelHtml.indexOf('<div class="panel-heading">学习进度</div>') > idx[9], true);
 t('章节测试面板保留在最后', panelHtml.indexOf('<div class="panel-heading">章节测试</div>') > panelHtml.indexOf('<div class="panel-heading">学习进度</div>'), true);
-t('附加功能紧挨在调试模式上面', panelHtml.indexOf('id="extrasPanel"') < panelHtml.indexOf('id="debugPanel"'), true);
+t('考试端在高级与调试上面', panelHtml.indexOf('id="examPanel"') < panelHtml.indexOf('id="debugPanel"'), true);
+// v1.13.0：旧的「附加功能（实验性 · 未验证）」大杂烩面板已被拆成
+// 直播任务点 / 阅读助手 / 考试端 三个独立分组 —— 这一条钉住「拆干净了」。
+t('旧的附加功能大杂烩面板已拆散（extrasPanel 不再出现）', panelHtml.includes('id="extrasPanel"'), false);
 // 旧面板必须被整块替换掉，不能留在文件后面造成 id 重复
 const inPanel = (s) => (panelHtml.match(new RegExp(s, 'g')) || []).length;
 t('「运行日志」面板只有一个', inPanel('<div class="panel-heading">运行日志</div>'), 1);

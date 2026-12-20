@@ -1,0 +1,386 @@
+//==================== v1.13.0 统一配置存储开始 ====================
+/* v1.13.0：把「用户设置」从「散落在 30 多个 GM 键 + 7 个面板 + 5 个保存按钮里」
+ * 收敛成「一份 schema + 一个门面 + 一个设置中心」。
+ *
+ * 【为什么要做】
+ *   改动之前，「哪个键管哪个功能」只能靠翻代码：倍速在 unrivalrate、门槛在
+ *   unrivalaccuracy、托管在 unrivalAutoRun……而且面板上改一个数要记得点对的那一个
+ *   「保存」，忘了点就等于没改。这一版把这件事变成：
+ *     · SCHEMA —— 每个设置项写清：存哪个 GM 键、类型、默认值、归哪一组、
+ *       界面上叫什么、开了会发生什么（**唯一真相源**，界面由它生成）；
+ *     · cfgStore.get(key) —— 运行时取值门面，取不到回落到 schema 默认值；
+ *     · cfgStore.set(key, v) —— 写盘入口（写完立刻落盘到本机浏览器）。
+ *
+ * 【兼容性铁律：一个 GM 键都不改】
+ *   schema.gm 指的就是原来那批键，cfgStore.set() 写的还是那批键；
+ *   运行时各处（直播助手 / 阅读助手 / 考试端 / 题库 / 翻章…）照旧读那批键，
+ *   所以**功能行为与改动前逐字等价** —— 这一版只动界面与组织方式。
+ *   快照键 unrivalCfg.v2 只用于导出 / 导入 / 对照，不参与运行时取值。
+ *
+ * 【存储位置】
+ *   全部走脚本管理器（ScriptCat）的本地存储：只在这台电脑的这个浏览器里，
+ *   **不联网、不上传、不同步到别的设备**。
+ */
+var cfgStore = (function () {
+    'use strict';
+
+    /* 快照键：只用于导出 / 导入 / 对照，运行时不从这里取值 */
+    var SNAPSHOT_KEY = 'unrivalCfg.v2';
+    var SNAPSHOT_VERSION = 1;
+
+    /* ---------- 分组：设置中心的导航，一组 = 一个使用场景 ---------- */
+    var GROUPS = [
+        { id: 'play', title: '播放与刷课', desc: '刷课这一段的三个开关：倍速、复习模式、全程托管。' },
+        { id: 'bank', title: '题库', desc: '免费题库的并发与自动提交门槛。' },
+        { id: 'ai', title: 'AI 接口', desc: '题库查不到时的兜底作答；可以存多套供应商随时切换。' },
+        { id: 'quiz', title: '章节测验与作业', desc: '「要不要自动做」与「做完提不提交」分开管。' },
+        { id: 'live', title: '直播任务点', desc: '直播回放页的后台盯盘与达标判定。' },
+        { id: 'read', title: '阅读助手', desc: '阅读正文页自动逐段滚读（只滚动，不发任何请求）。' },
+        { id: 'exam', title: '考试端', desc: '考试/作业页自动作答 —— 只作答，交卷仍需人工。' },
+        { id: 'dev', title: '高级与调试', desc: '调试通道与实验项，平时不用动。' }
+    ];
+
+    /* ---------- 设置项清单（唯一真相源） ----------
+     * key     内部键（代码里用这个）
+     * gm      存储键（**沿用改动前那批键，一个都没改**）
+     * alt     兼容用的老键（与 gm 同步写）
+     * id      界面控件 id（沿用改动前那批 id，运行时接线靠它定位）
+     * type    bool / number / enum / text
+     * def     默认值（与改动前的运行时默认值一致）
+     * store   落盘形态：num = 写成数字（与旧保存逻辑一致），其余写成字符串
+     * group   所属分组
+     * saver   旧面板里负责落盘的那个按钮 id（'' = 控件自己的 onchange 负责写）
+     * label   界面标题
+     * desc    开了会发生什么（写在开关下面，不藏）
+     * unit    数值单位
+     */
+    var ITEMS = [
+        {
+            key: 'rate', gm: 'unrivalrate', id: 'unrivalRate', type: 'number', def: 1, store: 'num',
+            group: 'play', saver: 'updateRateButton', label: '视频倍速', unit: ' 倍',
+            desc: '对允许倍速的视频生效。超星不允许倍速的视频会自动降回 1 倍；倍速过高可能导致进度被清空。'
+        },
+        {
+            key: 'review', gm: 'unrivalreview', id: 'reviewModeButton', type: 'bool', def: false,
+            group: 'play', saver: '', label: '复习模式',
+            desc: '已完成的视频也重看一遍。关着的时候，已完成的视频直接跳过。'
+        },
+        {
+            key: 'autoRun', gm: 'unrivalAutoRun', id: 'unrivalAutoRun', type: 'bool', def: false,
+            group: 'play', saver: '', label: '全程托管',
+            desc: '遇到直播、阅读这类脚本做不了的任务时跳过并记账，继续推进到最后一节。跳过 ≠ 完成，那一节不会打勾。'
+        },
+
+        {
+            key: 'doWork', gm: 'unrivaldowork', id: 'autoDoWorkButton', type: 'bool', def: true,
+            group: 'quiz', saver: '', label: '自动答题',
+            desc: '遇到章节测验 / 作业任务时自动打开并进入。关了就只停在任务列表里。'
+        },
+        {
+            key: 'autoSubmit', gm: 'unrivalautosubmit', id: 'autoSubmitButton', type: 'bool', def: true,
+            group: 'quiz', saver: '', label: '自动提交',
+            desc: '正确率达到门槛才提交；门槛在「题库」分组里设。'
+        },
+        {
+            key: 'autoSave', gm: 'unrivalautosave', id: 'autoSaveButton', type: 'bool', def: false,
+            group: 'quiz', saver: '', label: '自动保存',
+            desc: '没达到门槛时只存答案不提交，由你手动交。'
+        },
+        {
+            key: 'workAuto', gm: 'unrivalWorkAuto', id: 'unrivalWorkAuto', type: 'bool', def: true,
+            group: 'quiz', saver: 'saveWorkAutoButton', label: '作业页自动作答',
+            desc: '进到作业页之后由题库 → AI 作答。上面三个开关决定要不要进、进去之后谁来答。'
+        },
+        {
+            key: 'workSubmit', gm: 'unrivalWorkSubmit', id: 'unrivalWorkSubmit', type: 'bool', def: true,
+            group: 'quiz', saver: 'saveWorkAutoButton', label: '有依据才自动提交',
+            desc: '只要有一道题没查到依据就不提交，留给你人工确认。'
+        },
+
+        {
+            key: 'ctToken', gm: 'tikutoken', id: 'unrivalCtToken', type: 'text', def: '',
+            group: 'bank', saver: 'saveCtButton', label: '题库 Token（选填）',
+            desc: '选填，只影响题库并发；实测不填也能答题。'
+        },
+        {
+            key: 'accuracy', gm: 'unrivalaccuracy', id: 'unrivalAccuracy', type: 'number', def: 80, store: 'num',
+            min: 0, max: 100, group: 'bank', saver: 'saveCtButton', label: '自动提交门槛', unit: ' %',
+            desc: '章节测验的正确率到这个百分比才自动提交（按答完题的比例算）。'
+        },
+        {
+            key: 'jumpType', gm: 'unrivalJumpTypeReal', alt: 'unrivaljumpType', id: 'unrivalJumpType',
+            type: 'enum', def: '1', group: 'bank', saver: 'saveCtButton', label: '翻章模式',
+            options: [{ v: '1', t: '遍历（做完一节自动翻到下一节）' }, { v: '2', t: '不跳转（只做当前这一节）' }],
+            desc: '「遍历」= 做完一节自动翻到下一节；「不跳转」= 只做当前这一节。'
+        },
+
+        {
+            key: 'aiProviderName', gm: null, id: 'unrivalAiProviderName', type: 'text', def: '',
+            group: 'ai', saver: 'saveAiButton', scope: 'provider', label: '供应商名称',
+            desc: '给这一套接口起个名字，方便在上面的下拉里认出它。'
+        },
+        {
+            key: 'aiBaseUrl', gm: 'unrivalAiBaseUrl', id: 'unrivalAiBaseUrl', type: 'text', def: '',
+            group: 'ai', saver: 'saveAiButton', scope: 'provider', label: 'Base URL',
+            desc: 'OpenAI 兼容接口的根地址，例如 https://api.deepseek.com/v1 —— 不要带 /chat/completions，脚本会自动拼上。'
+        },
+        {
+            key: 'aiModel', gm: 'unrivalAiModel', id: 'unrivalAiModel', type: 'text', def: '',
+            group: 'ai', saver: 'saveAiButton', scope: 'provider', label: '模型',
+            desc: '例如 deepseek-chat。推理型模型（MiniMax 等）会把思考 token 计入 max_tokens，脚本已把上限放宽到 8000。'
+        },
+        {
+            key: 'aiKey', gm: 'unrivalAiKey', id: 'unrivalAiKey', type: 'text', def: '',
+            group: 'ai', saver: 'saveAiButton', scope: 'provider', label: 'API Key',
+            desc: '只存在你浏览器的脚本管理器存储里，脚本文件本身不含任何密钥。'
+        },
+        {
+            key: 'aiFallback', gm: 'unrivalAiFallback', id: 'unrivalAiFallback', type: 'enum', def: 'keep',
+            group: 'ai', saver: 'saveExButton', label: 'AI 不可用时的兜底',
+            options: [{ v: 'keep', t: '保留原答案，不作答' }, { v: 'first', t: '只选第一项' }],
+            desc: '题库与 AI 都没给出依据时的退路。默认保留原答案 —— 错选多选会被直接判 0 分。'
+        },
+
+        {
+            key: 'liveAssist', gm: 'unrivalLiveAssist', id: 'unrivalLiveAssist', type: 'bool', def: false,
+            group: 'live', saver: 'saveExButton', label: '直播任务点助手',
+            desc: '后台标签页打开官方回放页并盯服务端账本，到达标线判完成。实测服务端只认心跳、不校验视频是否真在播。'
+        },
+        {
+            key: 'liveRatio', gm: 'unrivalLiveRatio', id: 'unrivalLiveRatio', type: 'number', def: 0.9,
+            min: 0.1, max: 1, step: 0.05, group: 'live', saver: 'saveExButton', label: '达标线',
+            desc: '服务端账本记到这个比例就算完成（0.9 = 90%）。'
+        },
+        {
+            key: 'liveMode', gm: 'unrivalLiveMode', id: 'unrivalLiveMode', type: 'enum', def: 'play',
+            group: 'live', saver: 'saveExButton', label: '直播模式',
+            options: [{ v: 'play', t: '真实播放（后台回放页真播，脚本按官方节奏补发心跳兜底）' },
+            { v: 'auto', t: '无人值守（不打开回放页、不播放视频，只发心跳计分）' }],
+            desc: '两种模式服务端都只认心跳、不校验视频是否真在播，请自行取舍。'
+        },
+
+        {
+            key: 'readAssist', gm: 'unrivalReadAssist', id: 'unrivalReadAssist', type: 'bool', def: false,
+            group: 'read', saver: 'saveExButton', label: '阅读助手',
+            desc: '打开阅读正文页后自动逐段滚着读完，<b>一直读到加载不出来为止</b>（往下滚才加载出来的后半篇也读）。全程只滚动，不发任何完成上报请求。'
+        },
+        {
+            key: 'readSpeed', gm: 'unrivalReadSpeed', id: 'unrivalReadSpeed', type: 'number', def: 10,
+            min: 0.3, max: 10, step: 0.1, group: 'read', saver: 'saveExButton', label: '每段停留', unit: ' 秒',
+            desc: '超星按真实浏览时长判定阅读任务完成，所以读多久就是多久，不能秒过。'
+        },
+
+        {
+            key: 'exExam', gm: 'unrivalExExam', id: 'unrivalExExam', type: 'bool', def: false,
+            group: 'exam', saver: 'saveExButton', label: '考试/作业端自动作答（只作答，不自动交卷）',
+            desc: '进考试页才生效；只作答、不自动交卷（考试页切屏或离开超阈值会强制收卷）。'
+        },
+        {
+            key: 'exExamProbe', gm: 'unrivalExExamProbe', id: 'unrivalExExamProbe', type: 'bool', def: false,
+            group: 'exam', saver: 'saveExButton', label: '考试页 DOM 探针（只读，不作答）',
+            desc: '只读取考试页结构并输出到页面面板，不点任何选项、不消耗考试机会。'
+        },
+        {
+            key: 'exExamForce', gm: 'unrivalExExamForce', id: 'unrivalExExamForce', type: 'bool', def: false,
+            group: 'exam', saver: 'saveExButton', label: '强制重答',
+            desc: '覆盖本场考试已有的答案。重考时服务端会带回上次答案，默认整卷跳过。'
+        },
+        {
+            key: 'exPaste', gm: 'unrivalExPaste', id: 'unrivalExPaste', type: 'bool', def: false,
+            group: 'exam', saver: 'saveExButton', label: '强制启用复制粘贴',
+            desc: '解除页面的复制/粘贴/右键限制，方便把题干复制出来搜题。'
+        },
+
+        {
+            key: 'dbgEnabled', gm: 'unrivalDbgEnabled', id: 'unrivalDbgEnabled', type: 'bool', def: false,
+            group: 'dev', saver: 'saveDbgButton', label: '调试模式',
+            desc: '仅开发时使用：需先在本机运行 log-sink。开启后面板日志实时落盘，并可用 POST /__cmd 远程操控脚本。'
+        },
+        {
+            key: 'dbgSink', gm: 'unrivalDbgSink', id: 'unrivalDbgSink', type: 'text',
+            def: 'http://127.0.0.1:8124', group: 'dev', saver: 'saveDbgButton', label: '接收端地址',
+            desc: 'log-sink 的监听地址（默认本机 8124 端口）。'
+        }
+    ];
+
+    /* ---------- 索引 ---------- */
+    var byKey = {}, byGroup = {}, byId = {};
+    (function () {
+        for (var i = 0; i < ITEMS.length; i++) {
+            var it = ITEMS[i];
+            byKey[it.key] = it;
+            byId[it.id] = it;
+            if (!byGroup[it.group]) byGroup[it.group] = [];
+            byGroup[it.group].push(it);
+        }
+    })();
+
+    /* ---------- 取值 ---------- */
+    function rawValue(it) {
+        var v;
+        if (!it.gm) return undefined;
+        try { v = GM_getValue(it.gm, undefined); } catch (e) { v = undefined; }
+        if (v === undefined || v === null) {
+            if (it.alt) {
+                try { v = GM_getValue(it.alt, undefined); } catch (e2) { v = undefined; }
+            }
+        }
+        return v;
+    }
+
+    /* 归一化：类型不符 / 越界 / 枚举不认识 → 回落默认值（跟旧逻辑的兜底一致） */
+    function normalize(it, v) {
+        if (v === undefined || v === null) v = it.def;
+        if (it.type === 'text') return String(v);
+        if (it.type === 'bool') return (v === true || v === 1 || v === '1' || v === 'true');
+        if (it.type === 'number') {
+            var n = parseFloat(v);
+            if (isNaN(n)) n = parseFloat(it.def);
+            if (isNaN(n)) n = 0;
+            if (it.min !== undefined && n < it.min) n = it.min;
+            if (it.max !== undefined && n > it.max) n = it.max;
+            return n;
+        }
+        if (it.type === 'enum') {
+            var s = String(v);
+            for (var i = 0; i < it.options.length; i++) {
+                if (it.options[i].v === s) return s;
+            }
+            return String(it.def);
+        }
+        return v;
+    }
+
+    function get(key) {
+        var it = byKey[key];
+        if (!it) return undefined;
+        return normalize(it, rawValue(it));
+    }
+
+    /* ---------- 写值 ---------- */
+    function storeValue(it, v) {
+        var out;
+        if (it.type === 'bool') out = v ? '1' : '0';
+        else if (it.type === 'number' && it.store === 'num') out = (Math.floor(v) === v) ? parseInt(v, 10) : v;
+        else out = String(v);
+        if (it.gm) {
+            try { GM_setValue(it.gm, out); } catch (e) { }
+        }
+        if (it.alt) {
+            try { GM_setValue(it.alt, out); } catch (e2) { }
+        }
+        return out;
+    }
+
+    function set(key, value) {
+        var it = byKey[key];
+        if (!it) return undefined;
+        var v = normalize(it, value);
+        storeValue(it, v);
+        writeSnapshot();
+        return v;
+    }
+
+    /* ---------- 快照（导出 / 导入 / 对照用） ---------- */
+    function all() {
+        var out = {};
+        for (var i = 0; i < ITEMS.length; i++) out[ITEMS[i].key] = get(ITEMS[i].key);
+        return out;
+    }
+
+    function writeSnapshot() {
+        try {
+            GM_setValue(SNAPSHOT_KEY, JSON.stringify({
+                v: SNAPSHOT_VERSION,
+                at: Date.now(),
+                values: all()
+            }));
+        } catch (e) { }
+    }
+
+    function exportText() {
+        return JSON.stringify({ v: SNAPSHOT_VERSION, at: Date.now(), values: all() }, null, 2);
+    }
+
+    function importText(text) {
+        var res = { ok: false, applied: [], skipped: [], error: '' };
+        var data;
+        try { data = JSON.parse(text); } catch (e) { res.error = '不是合法的 JSON'; return res; }
+        var values = (data && data.values) ? data.values : data;
+        if (!values || typeof values !== 'object') { res.error = '格式不对：应当是 {"values":{...}}'; return res; }
+        for (var k in values) {
+            if (!Object.prototype.hasOwnProperty.call(values, k)) continue;
+            if (!byKey[k]) { res.skipped.push(k); continue; }
+            set(k, values[k]);
+            res.applied.push(k);
+        }
+        writeSnapshot();
+        res.ok = true;
+        return res;
+    }
+
+    function reset(groupId) {
+        var list = groupId ? (byGroup[groupId] || []) : ITEMS;
+        var touched = [];
+        for (var i = 0; i < list.length; i++) {
+            set(list[i].key, list[i].def);
+            touched.push(list[i].key);
+        }
+        return touched;
+    }
+
+    /* ---------- 给界面用的读法 ---------- */
+    function groups() { return GROUPS; }
+    function itemsOf(groupId) { return byGroup[groupId] || []; }
+    function itemOf(key) { return byKey[key] || null; }
+    function itemById(id) { return byId[id] || null; }
+    function count() { return ITEMS.length; }
+
+    /* 某个设置项当前值的「人话」写法（运行面板的摘要条用） */
+    function display(key) {
+        var it = byKey[key];
+        if (!it) return '';
+        var v = get(key);
+        if (it.type === 'bool') return v ? '开' : '关';
+        if (it.type === 'number') {
+            var n = (Math.floor(v) === v) ? parseInt(v, 10) : v;
+            return String(n) + (it.unit || '');
+        }
+        if (it.type === 'enum') {
+            for (var i = 0; i < it.options.length; i++) {
+                if (it.options[i].v === String(v)) return it.options[i].t.split('（')[0];
+            }
+            return String(v);
+        }
+        return (v === '' ? '未填' : String(v));
+    }
+
+    /* 某个设置项的简短状态（摘要条上的小圆点用）：true = 开着 / false = 关着 / null = 中性 */
+    function state(key) {
+        var it = byKey[key];
+        if (!it) return null;
+        if (it.type === 'bool') return get(key);
+        return null;
+    }
+
+    return {
+        SNAPSHOT_KEY: SNAPSHOT_KEY,
+        GROUPS: GROUPS,
+        ITEMS: ITEMS,
+        get: get,
+        set: set,
+        all: all,
+        groups: groups,
+        itemsOf: itemsOf,
+        itemOf: itemOf,
+        itemById: itemById,
+        count: count,
+        display: display,
+        state: state,
+        exportText: exportText,
+        importText: importText,
+        reset: reset,
+        writeSnapshot: writeSnapshot
+    };
+})();
+//==================== v1.13.0 统一配置存储结束 ====================

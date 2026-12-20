@@ -34,12 +34,13 @@ chaoxing-helper/
 │   ├── chaoxing-helper.meta.js   ← 只有 ==UserScript== 元数据块
 │   └── README.md
 ├── build/                 ← 中间产物 + 调试变体（gitignore，可随时删）
-├── tests/                 ← 二十四套测试，改完必跑（共 1635 项断言）
+├── tests/                 ← 二十五套测试，改完必跑（共 1755 项断言）
 ├── logs/                  ← 本机调试日志（gitignore）
 └── docs/                  ← 结论与取证，入口是 docs/INDEX.md
     ├── INDEX.md                    ← 文档索引（按角色给出阅读顺序）
     ├── 安装与自动更新.md            ← 装脚本、配 AI 接口、自动更新与排错
     ├── 开发与构建.md                ← 构建链、发布件、测试、调试通道
+    ├── 设置中心与统一配置.md          ← v1.13.0 起：设置中心形态、27 项设置全表、兼容性契约、实测数据、未验证清单
     ├── 来源与安全说明.md            ← 来源溯源、许可与安全自查（NOTICE 的详细版）
     ├── AI答题改造方案.md            ← 答题链路的设计与取舍
     ├── v1.3附加模块说明.md           ← 实验性功能与未验证清单
@@ -65,16 +66,14 @@ chaoxing-helper/
 3. **改完必须跑全部测试 + 语法校验**：
    ```powershell
    pwsh -File src\build.ps1
-   node tests\ai-module.test.js ; node tests\ai-integration.test.js ; node tests\extras-module.test.js
-   node tests\workauto-module.test.js ; node tests\debuglog.test.js ; node tests\pause-module.test.js
-   node tests\v16-module.test.js ; node tests\debugcmd.test.js ; node tests\v18-module.test.js
-   node tests\serve-dist.test.js ; node tests\release-meta.test.js
-   node tests\v110-module.test.js ; node tests\v111-module.test.js ; node tests\v112-module.test.js
-   node tests\v113-module.test.js ; node tests\v120-module.test.js ; node tests\v121-module.test.js
-   node tests\v122-module.test.js ; node tests\v123-module.test.js ; node tests\v125-module.test.js
-   node tests\v126-module.test.js
+   Get-ChildItem tests\*.test.js | ForEach-Object { node $_.FullName }   # 二十五套，共 1755 项断言
    node --check dist\chaoxing-helper.user.js
    ```
+   > 改动前的基线是 **24 套 / 1635 项**（v1.13.0 用 `git worktree add temp/head-baseline HEAD`
+   > 把上一版签出来实测得到的，不是估的）。
+   > ⚠️ 测基线时**必须把调试变体放进 `build/chaoxing-helper.debug.user.js`**：
+   > `tests/release-meta.test.js` 里有一组 5 条断言是**条件执行**的（文件不存在就 SKIP），
+   > 少了它会得到 1630 这个**偏小的假数**。
 4. **API Key / 题库 Token 绝不写进源码**，也不进任何文档示例。由使用者自己在面板里填，
    存在 ScriptCat 存储（`unrivalAiKey` / `tikutoken`）。
 5. **公开仓库红线**（发布件部分由 `tests/release-meta.test.js` 自动复查，人也别破）：
@@ -107,23 +106,34 @@ chaoxing-helper/
     以后再加 provider，**不要**把 `reasoning_effort` 无条件发给不认这个字段的服务。
 13. **调试功能默认关闭**：`unrivalDbgEnabled` 默认 `'0'`。公开版保留调试代码，
     但装了脚本不会往任何地址发请求。改这个默认值前先想清楚是不是想给所有人开。
-14. **面板是左右两栏，区块顺序是约定，不要随手调**（v1.10.0 起，v1.11.2 改成两栏）：
-    - 左栏（`.unrival-maincol`）自上而下：
-      任务配置 → 答题设置·题库 │ 答题设置·AI 接口（左右并排）
-      → 章节测验/作业自动作答 → 运行日志 → 任务列表 → 附加功能 → 调试模式（最下面）；
-    - **右栏（`.unrival-sidecol`）= 运行控制**：独立面板（`#runCtlPanel`，蓝色标题栏），
-      只放「开始/继续」（绿色 **大号**主按钮 `btn-lg btn-block`）与「暂停」（红色 **小号** `btn-sm btn-block`）。
-      桌面端 sticky，窄屏 `order:-1` 顶到最上面；
+14. **版面：运行视图与设置中心分开（v1.13.0 重排，区块顺序是约定，不要随手调）**：
+    - **运行视图**（页面默认显示的那部分）只有四样：
+      左栏（`.unrival-maincol`）= 运行日志 → 任务列表；
+      右栏（`.unrival-sidecol`）= 运行控制（`#runCtlPanel`，蓝色标题栏）
+      → 当前配置摘要（`#cfgSummaryPanel`，10 个小标签，点一下跳到设置中心对应分组）；
+    - **设置中心**（`#unrivalSettingsView`，整屏浮层，`#/settings` 路由，默认隐藏）：
+      左侧 8 个分组导航 + 右侧分组内容，顺序固定为
+      播放与刷课 → 题库 │ AI 接口（左右并排）→ 章节测验与作业
+      → 直播任务点 → 阅读助手 → 考试端 → 高级与调试；
+    - **运行控制仍然只放「开始/继续」（绿色 **大号**主按钮 `btn-lg btn-block`）
+      与「暂停」（红色 **小号** `btn-sm btn-block`）**；
     - **v1.11.4 起：桌面端两栏不许换行**（`.unrival-mainrow { flex-wrap:nowrap; }`）。
       v1.11.2 用的是 `wrap`，两栏基准宽合计 902px，视口窄于约 1082px 时右栏会整块
       换行掉到页面最下面（用户反馈「开始按钮跑到最下面了」）——
       **改面板栅格时不要再引入换行**，否则右栏位置又跑掉；
-    - 调试相关的东西永远在最下面；运行日志和任务列表是主要部分，不塞到末尾；
+    - 调试相关的东西永远在设置中心的最下面；运行日志和任务列表是主要部分，不塞到末尾；
     - 题库与 AI 的设置必须**分成两块、各存各的**（`saveCtButton` / `saveAiButton`），
       别再合并成一个「保存AI设置」；
-    - 小块用 `.unrival-grid` 左右并排，主容器是 `col-md-10`；
+    - 小块用 `.unrival-grid` 左右并排（v1.13.0 起 `align-items:flex-start`，两块不等高时不拉伸），
+      主容器是 `col-md-10`；
     - 改面板 HTML 时，**整块替换**（起始标记 → 结束标记），
       旧的「任务列表 / 运行日志」面板必须一并被换掉，否则会留下重复 id。
+    - ⚠️ 面板 HTML 在产物里是**模板串**：新 HTML 里**不能出现反引号和 `${`**；
+      并且**这一行的缩进在历次补丁里变过**（12 → 0 → 4）——
+      **做整块替换时锚点只写标签本身，不要带前导空格**（`'<div class="col-md-10 col-md-offset-1">'`
+      而不是带 8 个空格的版本），否则某次补丁后会突然匹配不上。
+    - ⚠️ 面板 HTML 里**多一个 `</div>` 是对的**：外层 `<div class="row">` 是基线里的，
+      在面板文件范围之外打开、在末尾才关上。
 15. **运行日志按标签页会话保存**（v1.10.0 起）：日志存 `sessionStorage`，
     语义是「关掉标签页再打开 = 新日志；翻章 = 日志保留」。
     `sessionStorage` 不可用时才退回 GM 存储。改这块别把会话语义改回永久保存。
@@ -144,39 +154,46 @@ chaoxing-helper/
     - 开发自检类信息（页面就绪、面板整理、调试命令回显）只走调试通道，不进用户日志；
     - 同一句话在源码里只留一份；紧挨着重复的运行时消息由 `loghist` 合并成 `（×N）`；
     - `tests/v112-module.test.js` 会逐条扫描发布件，断言每条日志消息都带合法标签前缀。
-19. **`src/modules/` 里只有 18 个文件是构建输入，其余是历史快照**（v1.12.9 核实）：
-    - 活源码（改动会进发布件；补丁用 `Join-Path $root 'src\modules\…'` 读进去）：
+19. **`src/modules/` 里 36 个文件里只有 16 个真正决定发布件内容**（v1.13.0 用脚本核实）：
+    判据两条，按顺序问：① 补丁有没有用 `Join-Path $root 'src\modules\…'` 把它读进去？
+    ② 读进去的那段内容**后来有没有被整段替换掉**？据此分四类（完整清单见
+    [src/README.md](src/README.md) §「模块文件：活源码 vs 历史快照」）：
+    - **① 活源码 16 个**（改了会进发布件）：
       `loghist.v1.10.js`、`autorun.v1.11.js`、`reading.v1.11.1.js`、
       `logging.v1.11.2.js`、`loghist.v1.11.2.js`、`autorun.v1.11.2.js`、`reading.v1.11.2.js`、
-      `ctbank.v1.11.3.js`、`live.v1.12.0.js`（直播任务点助手，v1.12.3 整段替换它）、
+      `ctbank.v1.11.3.js`、
       `live.v1.12.3.js`（直播任务点助手，当前版本）、
-      `liveplayer.v1.12.1.js`、`liveplayer.v1.12.2.js`、`liveplayer.v1.12.3.js`（直播播放页接管；
-      每个都被下一个版本整段替换，**三个文件都还在补丁链里，别删**）、
-      `exam.v1.12.5.js`（考试端，v1.12.5 整段插入；考试端实现**整体搬进 `examDom`**，
-      `exam.v1.12.7.js`（考试端，v1.12.7 整段替换 v1.12.5 那一版；按**实测的真实答题页**
-      重做：新增 answerPage 策略、填空/简答走页面 UEditor、翻页只点「下一题」，
-      「下一步」停手；判「已选」只看字母 span 的 class，点完回读 `#answer<qid>`），
-      `exam.v1.12.8.js`（考试端，v1.12.8 整段替换 v1.12.7 那一版；面板可控：
-      **强制重答开关**（覆盖已作答的题，默认关）、**交卷限制读页面实际值**
-      （`submitLimitTime` / `groupMinLimitTime`，不再写死 10 分钟）、
-      **整卷预览页单独识别并停手**），
-      `exam.v1.12.9.js`（考试端，v1.12.9 整段替换 v1.12.8 那一版；
-      **AI 失败原因入日志**（HTTP 状态码 + 服务端文案）、**兜底策略可配**
-      （GM 键 `unrivalAiFallback`，默认 `keep` = 保留原答案、不作答）），
-      `extras` 里只留 `cfg`/`paste`/`keep`/`init`）、
-      `panel.v1.12.6.html`（**面板 HTML 整块**，v1.12.6 整段替换章节列表页那块面板；
+      `liveplayer.v1.12.3.js`（直播播放页接管，当前版本）、
+      `exam.v1.12.9.js`（考试端，当前版本：**AI 失败原因入日志**（HTTP 状态码 + 服务端文案）、
+      **兜底策略可配**（GM 键 `unrivalAiFallback`，默认 `keep` = 保留原答案、不作答））、
+      `cfg.v1.13.0.js`（**统一配置存储**：27 项设置的 schema + 取值门面 + 导出/导入）、
+      `settings.v1.13.0.js`（**设置中心**：独立全屏设置页，即时保存、8 个分组）、
+      `panel.v1.13.0.html`（**面板 HTML 整块**，v1.13.0 整段替换章节列表页那块面板；
       它是 HTML 不是 JS，但同样是构建输入，**改面板要改它**）；
-    - 历史快照（16 个）：内容早已在基线里，或在补丁链里被后续版本整段替换 ——
-      **改它们不会影响发布件**，改了等于没改；
-      其中 `exam.v1.12.4.js` 是被 v1.12.5 整段替换掉的那一版（**别删**，是审计痕迹），
-      `exam.v1.12.8.js`（被 v1.12.9 整段替换）、
-      `live.v1.12.0.js`/`liveplayer.v1.12.1.js`/`liveplayer.v1.12.2.js` 同理；
+    - **② 过渡版本 6 个**（被补丁读入，但输出已被后续版本整段替换 ⇒ 改它们不进发布件）：
+      `live.v1.12.0.js`、`liveplayer.v1.12.1.js`、`liveplayer.v1.12.2.js`、
+      `exam.v1.12.4.js`、`exam.v1.12.8.js`、`panel.v1.12.6.html` ——
+      **别删**（是审计痕迹），但**别以为改了它会生效**；
+    - **③ 早期链模块 6 个**（v1.4~v1.7 的补丁读入，内容早已在基线里）：
+      `cxdecrypt.v1.4.js`、`workauto.v1.4.js`、`debuglog.v1.5.js`、`pause.v1.5.js`、
+      `layout.v1.6.js`、`debugcmd.v1.7.js`；
+    - **④ 历史快照 8 个**（没有任何补丁读它们）：`debugcmd.v1.8.2.js`、`jumptype.v1.8.js`、
+      `layout.v1.8.js`、`loghist.v1.8.js`、`loghist.v1.8.1.js`、`panelver.v1.8.js`、
+      `workresult.v1.8.js`、`workresult.v1.8.1.js`；
+    - 改它们**不会影响发布件**，改了等于没改；要改现在的行为，去改 ① 里的文件
+      或对应补丁脚本里那段替换文本；
+    - 旧版本模块文件**都不要删**：它们是「改动过程可审计」的证据；
+    - ⚠️ 更正：本条此前写的是「21 个是构建输入 / 历史快照 16 个」——
+      那是把「被补丁读入」当成「构建输入」的宽口径（21 + 16 = 37 > 目录里的 36，
+      本身就对不上）。收紧成「真正决定发布件内容」后是 **36 = 16 + 6 + 6 + 8**。
     - 改动前先确认改哪个文件：跑
-      `Select-String -Path src\patches\*.ps1 -Pattern 'src\\modules\\'`，
-      其中 **patch-v1.10.0 及以后的补丁共 19 处引用**（含被整段替换掉的旧版本模块，
-      所以引用数比「活源码数」多）就是活源码清单
-      （全量 25 处里，前 6 处来自 v1.4~v1.7 的早期补丁链，内容早已进基线）；
-    - 旧版本模块文件**不要删**：它们是「改动过程可审计」的证据。
+      ```powershell
+      $all = Get-ChildItem src\modules -File | ForEach-Object { $_.Name }
+      $refs = Select-String -Path src\patches\*.ps1 -Pattern "src\\modules\\([^']+)" -AllMatches |
+              ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+      "目录里 " + $all.Count + " 个；被补丁读入 " + $refs.Count + " 个"
+      ```
+      （v1.13.0 实测：目录 36 个、被读入 28 个 = 16 活源码 + 6 过渡版本 + 6 早期链）。
 20. **题库一律走 `ctBank` 多源客户端，不要在别处再写一条查题链路**（v1.11.3 起）：
     - 三个免费源：icodef 主源、百度不挂科（零密钥）、icodef 备用源（**只在主源全败后才试**，
       它与主源共享 IP 额度，并行查会白白吃掉主源额度）；
@@ -331,6 +348,42 @@ chaoxing-helper/
       起因：2026-12-20 实测「AI 答不上」是 MiniMax HTTP 429 / 2056「Token Plan 用量上限」，
       而日志只有「未能作答」四个字，排查绕了一圈。
     - 密钥纪律不变：Key 只写进 ScriptCat 存储，**不进源码、不进文档**。
+26. **统一配置与设置中心的契约（v1.13.0 起，写设置相关代码前先看）**：
+    - **一个 GM 键都不许改、不许新增**：schema（`src/modules/cfg.v1.13.0.js`）里的
+      `gm` 字段指的就是改动前那批键，写盘的还是那批键；
+      运行时各处（直播助手 / 阅读助手 / 考试端 / 题库 / 翻章…）照旧读那批键
+      ⇒ **功能行为与 v1.12.9 逐字等价**。
+      `tests/v130-module.test.js` 把那 27 个键逐字列出来断言「不多不少」，
+      **改键名 = 改测试 = 破坏老用户配置**，别这么干。
+    - **schema 是设置项的唯一真相源**：一个设置项的「存哪、默认多少、怎么校验、
+      谁负责落盘、界面上叫什么、开了会发生什么」全写在 schema 一行里。
+      面板 HTML 只负责结构与控件（`data-cfg-key` + 控件 id），
+      **文案不要在 HTML 里再抄一份** —— 那正是 v1.12.9 之前「一份设置说三遍」的病根。
+    - **设置中心是唯一的写入口**：改一个开关 → 触发对应的旧保存处理器
+      （`updateRateButton` / `saveCtButton` / `saveAiButton` / `saveWorkAutoButton` /
+      `saveExButton` / `saveDbgButton`）→ 旧处理器负责写盘、更新运行时全局变量、写日志。
+      这 6 个按钮作为「兼容层」留在 DOM 里但**不显示**（`display:none`）——
+      **别删**：删了就得把运行时全局更新、日志文案、暂停态下的翻章模式处理重写一遍。
+    - **控件 id 一个都不许改**：htmlHook 的「面板已就绪」闸门硬编码了 13 个 id，
+      改 id ⇒ 整个面板初始化**静默不执行**（不报错，只是没反应）。
+    - **AI 供应商那 4 个字段（名称 / Base URL / 模型 / Key）值以运行时状态为准**
+      （schema 里标了 `scope: 'provider'`）：设置中心**不回填**它们，
+      免得用旧镜像键覆盖掉当前供应商的值；由 htmlHook 从 `aiState` 回填。
+    - 快照键 `unrivalCfg.v2` 只用于导出 / 导入 / 对照，**不参与运行时取值**。
+27. **考试相关的真机测试红线（用户 2026-12-20 明确要求）**：
+    - **只允许在这一场考试上做真机测试**：
+      `examId=11739453`（`mooc1-api.chaoxing.com/exam-ans/exam/test/examcode/examnotes?examId=11739453&courseId=254998557&classId=126827613&cpi=339890336`）；
+      **严禁碰其他任何考试**（别人的考试、别的课程、别的场次都不行）。
+    - 考试端默认关闭（`unrivalExExam`）**且只作答、不自动交卷**；
+      DOM 探针（`unrivalExExamProbe`）是只读的，不点任何选项、不消耗考试机会。
+    - 任何自动化验证（单测 / 静态预览 / 截图）都**不许访问超星考试页**：
+      单测用夹具，预览页是本地静态页（`src/tools/make-panel-harness.cjs` 生成），
+      两者都不发任何外部请求。
+28. **界面改动要有实证（v1.13.0 起）**：改完面板别只靠「读代码觉得对」——
+    跑 `node src/tools/make-panel-harness.cjs` 生成本地静态预览页，
+    再跑 `node src/tools/shoot-panel.cjs` 用真实浏览器截图 + 统计实测数字
+    （可见面板数 / 设置项行数 / 开关数 / 页面高度 / JS 报错数）。
+    两个工具都**离线**，不碰超星；截图落在 `build/shots/`（gitignore）。
 
 ## 4. 本机调试通道（维护者自用）
 
