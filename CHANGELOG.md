@@ -71,6 +71,22 @@ v1.12.8 装进 ScriptCat 后在自建测试卷上跑通了一轮：三个新特�
 > 该路径由单测覆盖（`examAiAsk` / `examAiTextAsk` 非 2xx → 回调带出原因），
 > 且与面板上实测过的 `aiErrorText()` 是**同一个函数**。
 
+**发布记录（2026-12-20）**：
+
+| 项 | 实测值 |
+|---|---|
+| tag | `v1.12.9`（已推 origin，指向 `ddc61ef`） |
+| Release | <https://github.com/qianbkk/chaoxing-helper/releases/tag/v1.12.9> |
+| Release 资产 `chaoxing-helper.user.js` | 732,203 B，`sha256 d4c243d23110e1e2…` ✅ 与本地 `dist/` 一致 |
+| Release 资产 `chaoxing-helper.meta.js` | 1,986 B，`sha256 6af68335b7deb832…` ✅ 与本地 `dist/` 一致 |
+| CDN `@v1.12.9`（不可变 tag 路径 = README 的安装地址） | 两个文件与本地 `dist/` **逐字节一致** ✅（`node src\tools\verify-cdn.cjs --ref v1.12.9`） |
+| CDN `@latest`（更新机制实际命中的地址） | ⚠️ **别名还指着上一个 tag**：实测两轮都是 `1.12.6-AI`（678,623 B）；`node src\tools\purge-cdn.cjs` 已刷过 CF + Fastly（返回 200），但**刷不到大陆镜像**（`jsd.onmicrosoft.cn` 独立缓存），边缘 `s-maxage=43200`（12 小时）到点后会前进 |
+
+⇒ **内容本身是对的**（不可变 tag 路径已逐字节验证），只是 `@latest` 别名在边缘上没跟上：
+老用户点「检查更新」在这段时间里**看不到 v1.12.9**（版本号与字节同源，不会装错版本）；
+**新装用户现在就该走钉了版本号的路径**（README 顶部与 `docs/安装与自动更新.md` 都已改成 `@v1.12.9`）：
+`https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@v1.12.9/dist/chaoxing-helper.user.js`
+
 ---
 
 ## v1.12.8-AI —— 2026-12-20 · 考试端「按实际情况处理」：面板可控 + 交卷限制读页面实际值（**未发布**）
@@ -110,8 +126,8 @@ v1.12.8 装进 ScriptCat 后在自建测试卷上跑通了一轮：三个新特�
   强制重答默认关 + 面板接线 + 行为（已作答的题默认跳过、开启后真的覆盖）、预览页停手、硬红线。
 - 全部 **23 套 1573 项断言通过**，`node --check` 两路产物均通过。
 
-> ⚠️ **未发布**：本条目的产物已在 `dist/` 构建并通过全部测试，但**尚未打 tag、尚未发 Release**，
-> README 的安装地址仍指向已发布的 `@v1.12.6`。
+> 📦 **发布方式**：v1.12.8 **没有单独打 tag** —— 它的代码**随 v1.12.9 一起发布**
+> （增量构建链：v1.12.9 的产物里就包含 v1.12.8 的全部改动），Release 与安装地址见 v1.12.9 条目。
 > ✅ **补充（2026-12-20 第 4 轮真机复测）**：v1.12.8 装进 ScriptCat 后，
 > 三个新特性在真机上**全部生效** —— 交卷限制读到本场 `submitLimitTime=1`、
 > 强制重答开关生效、整卷预览页两次直接停手；且全程**没有自动交卷**。
