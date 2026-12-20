@@ -56,10 +56,10 @@ src/baseline/chaoxing-helper.base.js
 
 ## 模块文件：活源码 vs 历史快照
 
-`src/modules/` 里放着 30 个模块文件，但**只有 15 个会进到发布件里**。
+`src/modules/` 里放着 31 个模块文件，但**只有 16 个会进到发布件里**。
 判据只有一条：**补丁脚本有没有用 `Join-Path $root 'src\modules\…'` 把它读进去**。
 
-### 活源码（构建输入，15 个）
+### 活源码（构建输入，16 个）
 
 | 文件 | 被谁读入 | 内容 |
 |---|---|---|
@@ -76,7 +76,8 @@ src/baseline/chaoxing-helper.base.js
 | `liveplayer.v1.12.2.js` | `patch-v1.12.2.ps1` | 直播播放页接管 v1.12.2：重试 + 诊断字段 + 静音续播 + GM 键去重（**已被 v1.12.3 整段替换**） |
 | `live.v1.12.3.js` | `patch-v1.12.3.ps1` | 直播任务点助手 v1.12.3：计分源回到脚本心跳 + 心跳诊断 + 探针字段 |
 | `liveplayer.v1.12.3.js` | `patch-v1.12.3.ps1` | 直播播放页接管 v1.12.3：结构性抑制官方计分请求 + 还原 + 诊断 |
-| `exam.v1.12.5.js` | `patch-v1.12.5.ps1` | 考试端（`var examDom = {...}`）：**多策略识别**（S1 详情页式 → S2 新版学生端式 → S3 结构启发式，按题干去重）+ 置信度校验 + 点击后回读 + **只读 DOM 探针** |
+| `exam.v1.12.5.js` | `patch-v1.12.5.ps1` | 考试端（`var examDom = {...}`）：**多策略识别**（S1 详情页式 → S2 新版学生端式 → S3 结构启发式，按题干去重）+ 置信度校验 + 点击后回读 + **只读 DOM 探针**（**已被 v1.12.7 整段替换，保留作审计痕迹，别删**） |
+| `exam.v1.12.7.js` | `patch-v1.12.7.ps1` | 考试端（`var examDom = {...}`）v1.12.7：按**实测的真实答题页**重做 —— 新增 answerPage 策略（题块 `.questionLi[data=qid]`、选项行 `.stem_answer .answerBg` + 字母 `span[data]` + 正文 `.answer_p`）、填空/简答走页面 UEditor、翻页只点「下一题」（「下一步」停手）、判「已选」只看字母 span 的 class（**页面的 `aria-checked` 是服务端旧值**）、点完回读 `#answer<qid>` |
 | `panel.v1.12.6.html` | `patch-v1.12.6.ps1` | **章节列表页的面板 HTML 整块**（不是 JS，是 HTML）：开关化 + 按钮分组 + 说明分层（`.unrival-switch` / `.unrival-actions` / `.unrival-lead` / `.unrival-subhead` / `.unrival-status` / `.btn.unrival-primary`） |
 
 ### 历史快照（不参与构建，15 个）
@@ -87,7 +88,7 @@ src/baseline/chaoxing-helper.base.js
 `workresult.v1.8.js`、`workresult.v1.8.1.js`、`exam.v1.12.4.js`
 
 > `exam.v1.12.4.js` 仍被 `patch-v1.12.4.ps1` 读入（所以
-> `Select-String -Path src\patches\*.ps1 -Pattern 'src\\modules\\'` 有 **16 处引用**），
+> `Select-String -Path src\patches\*.ps1 -Pattern 'src\\modules\\'` 有 **17 处引用**），
 > 但它的输出已被 `patch-v1.12.5.ps1` 整段替换 ⇒ **改它不会进发布件**。
 
 这些文件的内容**早已在基线里**（基线 = 脱敏后的 v1.8.2 发布件），

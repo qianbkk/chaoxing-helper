@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name          超星学习通小助手（AI 版）
 // @namespace    unrival
-// @version      1.12.6-AI
+// @version      1.12.7-AI
 // @description  超星学习通小助手（AI 版）：自动刷视频与文档、自动做章节测验/作业。章节测验先用免费题库作答（多源并发 + 打分匹配），查不到时才自动降级到 AI（OpenAI 兼容接口）；超星的加密字体自动解密，题干与选项都能正常识别。题库 Token、正确率门槛、翻章模式、AI 接口地址与密钥都可在面板配置。
 // @author       qianbkk
 // @run-at       document-end
@@ -2987,57 +2987,78 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
     //   ① 强制复制粘贴：解除 paste/contextmenu/selectstart/copy/cut 限制 + user-select:text。
     //   ② 考试/作业端自动作答：题库 → AI → 随机兜底；只作答+翻页，不自动交卷。
     //   ③ 阅读/图书任务保活 + 自定义任务页（直播等）保活。
-//==================== v1.12.5 考试端（多策略识别 + 只读 DOM 探针）开始 ====================
+//==================== v1.12.7 考试端（真实答题页适配 + 填空/简答）开始 ====================
 // 【这一版为什么做】
-//   v1.12.4 按「实测的**试卷详情页**」DOM 重写了考试端（.questionLi / span.qtContent /
-//   ul.mark_letter>li）。但 2026-12-06 进一步静态取证发现：**详情页和答题页用的
-//   根本不是同一套题面 DOM**（见本文件末尾「证据链」）：
+//   v1.12.5 之前，考试端的所有选择器都来自**试卷详情页**（.questionLi / span.qtContent /
+//   ul.mark_letter>li），而 2026-12-20 终于在用户自建的测试卷里**进了一次真实答题页**，
+//   实测证明：**详情页和答题页是两套题面 DOM**（根容器 class 相同，内部完全不同）。
 //
-//     · 详情页（我抓到的源码）：.questionLi ×50、span.qtContent ×50、ul.mark_letter ×50，
-//       而 .stem_con / .stemText / .num_option / .line_option / .marking_content **全部 0 命中**；
-//     · 考试系统样式包 newBuiltStudent.css（2026-11-03）里：选项是 **.num_option**
-//       （圆形=单选）/ **.num_option_dx**（方形=多选）/ .line_option 字母块，
-//       选项正文在 .line_option_answer / .judgment_option / .order_answer，
-//       题干在 .stemText / .stem_con，答题卡在 .marking_content + .mark_table；
-//     · 该样式包里**一个 input[type=radio] / input[type=checkbox] 的样式都没有**
-//       ⇒ 选项**不是原生 input**，是 div/span 字母块 + 点击事件。
+//   【2026-12-20 实测（测试卷「新建试卷20261220130643」，10 题 / 50 分）】
+//     · 题块容器仍是 `.questionLi`，但内部是：
+//         h2.type_tit            题型分组标题（一、 单选题 （共 2 题，10.0 分））
+//         h3.mark_name           题号 + span.colorShallow「(单选题, 5.0 分)」+ div>p 题干
+//         .stem_answer > div.answerBg   选项**行**（onclick=addChoice/addMultipleChoice）
+//           行内 span[data]  字母（A/B/C/D；判断题是 data="true"/"false"）
+//           行内 div.answer_p 选项正文
+//         input#typeName<qid>   题型中文名（单选题/多选题/填空题/判断题/简答题）
+//         input[name=type<qid>] 题型代码（0单选 1多选 2填空 3判断 4简答）
+//     · **没有任何 input[type=radio|checkbox]** —— 选项是 div + 内联 onclick。
+//     · 选中态：字母 span 加 class `check_answer`（单选/判断）/`check_answer_dx`（多选）。
+//     · 填空：每个空一个 UEditor（id = answerEditor<qid><空号>）；简答：UEditor（id = answer<qid>）。
+//     · 翻页是**整页刷新**（先 POST 暂存 → location.href 换页），不是 SPA。
+//     · 底部按钮文案：中间题「下一题」，**最后一题是「下一步」**（跳整卷预览，不是交卷）。
+//     · 答题卡在 .Marking_right_280 → ul.topicNumber_list → li[data-asq]，当前题 li.current。
+//     · 交卷限制 `submitLimitTime=10`：**开考 10 分钟内服务端拒绝交卷**（实测第 8~9 分钟被拒）。
 //
-//   ⇒ v1.12.4 的选择器在**答题页**上大概率一道题都认不到。
-//     而答题页进不去（考试入口是通知→说明页→点「进入考试」才进，进一次就是一次考试机会），
-//     所以**拿不到真实 DOM**。
+//   ⇒ v1.12.5 的三套策略在真实答题页上**一道题都认不到**（题块命中但题内选择器全空）。
 //
 // 【这一版改了什么】
-//   ① **多策略识别**：不再押注一套选择器，按优先级依次尝试，并把题目去重：
-//      S1 详情页式（实测）→ S2 新版学生端式（依样式包**推断**）→ S3 结构启发式（不依赖 class）。
-//   ② **选项正文不能只读到字母**：.num_option 只是字母块，正文在兄弟节点上；
-//      读不到正文的题**直接跳过**（宁可不做，也不能拿 "A/B/C" 去匹配题库）。
-//   ③ **点击后回读状态**：勾选后重新读一次 DOM 状态；页面不给选中信号时用内部标记
-//      防止重复点（多选尤其怕重复点）。
-//   ④ **只读 DOM 探针**（新增，默认关闭）：进考试页后**只读**页面结构 ——
-//      关键选择器命中数、页面 class 清单、题型标记元素及其祖先链、疑似题块的 outerHTML ——
-//      输出到考试页面板并存进 GM 存储（unrivalExamProbe）。**不点任何元素、不作答、
-//      不发任何网络请求。** 这是「零额外消耗取证」的唯一现实办法：
-//      取证发生在用户**本来就要考**的那场考试里。
-//   ⑤ 自动作答**识别不到题**时自动跑一次探针（零成本，只是多读一遍 DOM）。
+//   ① **新增 S0「答题页式」策略并排在最前**：按上面的真实 DOM 解析题块；
+//      题型优先读 input#typeName<qid>（有中文名），代码表兜底。
+//   ② **选项模型换成「行 + 字母 span + 正文」**：字母取 span[data]（保留 true/false 语义），
+//      正文取 .answer_p，点击目标取**行**（内联 onclick 在行上）。
+//   ③ **填空 / 简答从「直接跳过」变成「可作答」**：用页面自己的 UEditor 实例写入
+//      （UE.getEditor(id).setContent(...)），提交前页面会 sync 回表单。
+//   ④ **翻页改成认真实按钮**：.nextDiv 里的「下一题」才点；遇到「下一步」（最后一题）
+//      **停手**（那是整卷预览，不是交卷）；答题卡改用 li[data-asq] + li.current。
+//   ⑤ **重入保护**：整页刷新会重新注入脚本，所以每页都会再跑一次；用 sessionStorage
+//      记下已处理的 qid，避免重复作答；**已作答的题直接跳过**（服务端会回渲染选中态）。
+//   ⑥ 日志/面板补一条**交卷限制提示**（开考 10 分钟内不能交卷）。
+//
+//   【2026-12-20 真机复测（第 2 次进场，在真实答题页上跑本模块）发现并修掉的问题】
+//     A. **aria-checked 是服务端旧值，页面从不更新** —— 选项行是
+//        `<div class="clearfix answerBg singleoption" role="radio" aria-checked="true"
+//         onclick="addChoice(this);">`，而超星的 addChoice 只做两件事：
+//         ① 改字母 span 上的 check_answer class；② 写 #answer<qid>。
+//        **aria-checked 一直是服务端渲染时的值。**
+//        ⇒ 若拿它判「这题/这个选项是不是已选」，会两头判错：
+//          本来没选 → 被当成已选 → 脚本不点（答案落不下去）；
+//          本来选中 → 被当成没选 → 再点一次 → 页面把选择**取消**。
+//        ⇒ 修法：答题页选项**只看字母 span 自己的 class**
+//          （check_answer / check_answer_dx），不走祖先属性启发式。
+//     B. **点已选项 = 取消**（addChoice 是 toggle），单选尤其致命；
+//        所以「已选就不点」这条判断必须准，否则会把刚选上的答案点没了。
+//     C. **真正提交的是答案域 #answer<qid>**（class 只是显示层），
+//        所以点完必须**回读答案域**确认落上了，不能只看「有没有 click 过」。
+//        v1.12.7 已在 applyExamAnswer 里加了这个回读校验（答不上会如实报「未落上」）。
+//     D. **`opt._clicked` 锁存会把「被顶掉」的选项永久锁死** —— 单选里点别的选项会
+//        把原来的选择顶掉（选择发生转移），可锁存还在，于是「再选回原来那个选项」
+//        永远点不动（真机复现：选 C → 兜底改选 A → 想选回 C，点不动，答案域仍是 A）。
+//        ⇒ 点击判据改成「**当前确实没选**才点」，锁存不再当点击条件；
+//           多选取消分支同理，只取消**当前真的选中**的选项（否则会把没选的点成选中）。
 //
 // 【安全边界（有意保留，不动）】
-//   · 仍然**只作答、不自动交卷**：交卷是弹窗确认（#submitConfirmPop），
-//     而且考试页「离开次数 / 切屏时长 / 多终端」任一超阈值都会**强制收卷**（实测存在）。
+//   · 仍然**只作答、不自动交卷**：交卷是弹窗确认（#submitConfirmPop）。
 //   · 默认仍然关闭（unrivalExExam）；探针开关（unrivalExExamProbe）也默认关闭。
 //   · 只读页（交卷页 / 试卷详情页 / 考试说明页）一律不识别、不动作。
 //   · 探针模式**只读**：绝不 click、绝不请求。
+//   · 「下一步」按钮**不点** —— 宁可停在最后一题让人手动交卷，也不越界。
 //
-// 【未验证】
-//   答题页（reVersionTestStartNew）的真实 DOM **仍然从未看到** —— 不进考试就拿不到。
-//   S2 策略是**依样式包推断**的，不是实测；S3 策略是**结构启发式**，没在任何真实页跑过。
-//   坐实这两条的唯一办法 = 探针：用户自己考的那场考试里自动取证。
-//
-// 【证据链（2026-12-06）】
-//   · 样式包原文（10 个 CSS，合计 ~130 KB）未入库，取证摘要见
-//     src/tools/exam-probe/exam-css-evidence.md（附可复跑的原始 URL）。
-//   · 原始页面源码：src/tools/exam-probe/exam-paper-detail.html（详情页）、
-//     exam-look-page.html（交卷成功页）。
-//==================== v1.12.5 考试端（多策略识别 + 只读 DOM 探针）开始 ====================
+// 【证据链】
+//   · 2026-12-20 实测原始 DOM / 交互语义 / 交卷规则：工作区
+//     exam-research/{README.md, answer-page-dom.md, golden-answer-paper.json}（仓库外，不入库）。
+//   · 2026-12-06 静态取证（样式包）：src/tools/exam-probe/exam-css-evidence.md。
+//==================== v1.12.7 考试端（真实答题页适配 + 填空/简答）开始 ====================
 var examDom = {
     //===== 考试/作业页面识别（纯函数，可单测）=====
     //  实测（2026-12-06）超星新版考试系统的三个页面都是 /exam-ans/ 前缀：
@@ -3172,11 +3193,310 @@ var examDom = {
         }
         return parts.join(' > ');
     },
+    //===== 答题页式策略描述（S0，2026-12-20 实测）=====
+    //  真实答题页的题块内部（实测）：
+    //    .questionLi[data=qid]
+    //      h2.type_tit                      题型分组标题
+    //      h3.mark_name > span.colorShallow 「(单选题, 5.0 分)」
+    //      h3.mark_name > div > p           题干
+    //      .stem_answer > div.answerBg      选项**行**（onclick=addChoice / addMultipleChoice）
+    //        span[data]                     字母（A/B/C/D；判断题 data="true"/"false"）
+    //        div.answer_p                   选项正文
+    //      input#typeName<qid>              题型中文名
+    //      input[name=type<qid>]            题型代码（0单选 1多选 2填空 3判断 4简答）
+    //      textarea[name^=answerEditor<qid>] 填空用的 UEditor（id=answerEditor<qid><空号>）
+    //      textarea#answer<qid>             简答用的 UEditor
+    answerPageStrategy: {
+        id: 'answerPage',
+        root: '.questionLi',
+        stem: 'h3.mark_name > div',
+        typeName: 'input[id^=typeName]',
+        typeCode: 'input[name^=type]',
+        optRow: '.stem_answer .answerBg',
+        optLetter: 'span[data]',
+        optText: '.answer_p',
+        checkedClass: 'check_answer',
+        fillBox: '.stem_answer .Answer',
+        fillEditor: 'textarea[name^=answerEditor]',
+        essayEditor: 'textarea#answer'
+    },
+    //===== 答题页式收题（2026-12-20 实测的真实 DOM）=====
+    collectFromAnswerPage: function () {
+        var res = { list: [], skipped: 0, reasons: {}, hit: false };
+        var roots = [];
+        try { roots = _d.querySelectorAll('.questionLi'); } catch (e) { roots = []; }
+        if (!roots.length) return res;
+        for (var i = 0; i < roots.length; i++) {
+            var q = this.parseAnswerPageQuestion(roots[i]);
+            if (!q) { res.skipped++; continue; }
+            res.list.push(q);
+        }
+        if (res.list.length) res.hit = true;
+        return res;
+    },
+    //===== 解析一个答题页题块 =====
+    parseAnswerPageQuestion: function (root) {
+        if (!root) return null;
+        var qid = '';
+        try { qid = String(root.getAttribute('data') || ''); } catch (e0) { }
+        var type = this.readAnswerPageType(root, qid);
+        var stemEl = null;
+        try { stemEl = root.querySelector('h3.mark_name > div'); } catch (e1) { }
+        var stem = stemEl ? this.elText(stemEl) : '';
+        if (!stem) {
+            var h3 = null;
+            try { h3 = root.querySelector('h3.mark_name'); } catch (e2) { }
+            stem = h3 ? this.elText(h3) : '';
+        }
+        stem = this.stripExamTypeMark(stem).replace(/^\s*\d+\s*[.、．)）]\s*/, '').replace(/\s+/g, ' ').trim();
+        if (!stem || stem.length < 4) return null;
+        var q = {
+            'question': stem,
+            'type': type,
+            'options': this.readAnswerPageOptions(root),
+            'qid': qid,
+            'strategy': 'answerPage',
+            'root': root
+        };
+        //填空 / 简答：没有选项，改走 UEditor 文本作答
+        if (type === '填空题' || type === '简答题') {
+            q.textEditors = this.readTextEditors(root, qid, type);
+            if (!q.textEditors.length) return null;   //读不到编辑器 → 不动这道题
+            return q;
+        }
+        var v = this.validateExamQuestion(q);
+        if (!v.ok) return null;
+        return q;
+    },
+    //===== 题型：优先 input#typeName<qid>（中文名），再代码表，再题干标记 =====
+    readAnswerPageType: function (root, qid) {
+        var el = null;
+        try { el = _d.getElementById('typeName' + qid); } catch (e) { }
+        var name = el ? String(el.value || '').trim() : '';
+        if (name) return name;
+        var code = '';
+        try {
+            var c = root.querySelector('input[name="type' + qid + '"]');
+            code = c ? String(c.value || '').trim() : '';
+        } catch (e1) { }
+        var map = { '0': '单选题', '1': '多选题', '2': '填空题', '3': '判断题', '4': '简答题' };
+        if (map[code]) return map[code];
+        var mk = null;
+        try { mk = root.querySelector('span.colorShallow'); } catch (e2) { }
+        if (mk) return this.parseExamType(this.elText(mk));
+        return '';
+    },
+    //===== 选项：行 → 字母 span[data] → 正文 .answer_p =====
+    readAnswerPageOptions: function (root) {
+        var rows = [];
+        try { rows = root.querySelectorAll('.stem_answer .answerBg'); } catch (e) { rows = []; }
+        var out = [];
+        for (var i = 0; i < rows.length; i++) {
+            var row = rows[i];
+            var letterEl = null;
+            try { letterEl = row.querySelector('span[data]'); } catch (e1) { }
+            if (!letterEl) continue;
+            var data = String(letterEl.getAttribute('data') || '');        // A/B/C/D 或 true/false
+            var shown = String(letterEl.innerText || letterEl.textContent || '').trim();
+            var textEl = null;
+            try { textEl = row.querySelector('.answer_p'); } catch (e2) { }
+            var text = textEl ? this.elText(textEl).replace(/\s+/g, ' ').trim() : '';
+            if (!text) {
+                //兜底：整行文本去掉字母前缀
+                text = this.elText(row).replace(/\s+/g, ' ').trim();
+                text = text.replace(/^\s*[A-Ha-h]\s*[.、．)）:：]?\s*/, '').trim();
+            }
+            var letter = shown || (/^[A-Ha-h]$/.test(data) ? data : '');
+            out.push({
+                'el': letterEl, 'row': row, 'click': row, 'input': null,
+                //domClass：这个选项的「是否已选」**只看字母 span 自己的 class**
+                //（真实答题页的 aria-checked 是服务端旧值、页面从不更新，不能当依据）
+                'domClass': true,
+                'letter': letter, 'data': data, 'text': text, 'full': this.elText(row)
+            });
+        }
+        return out;
+    },
+    //===== 填空 / 简答的编辑器（页面的 UEditor 实例）=====
+    readTextEditors: function (root, qid, type) {
+        var out = [];
+        if (type === '填空题') {
+            var tas = [];
+            try { tas = root.querySelectorAll('textarea[name^="answerEditor' + qid + '"]'); } catch (e) { }
+            for (var i = 0; i < tas.length; i++) {
+                out.push({ 'id': tas[i].id, 'name': tas[i].name, 'kind': 'fill', 'el': tas[i] });
+            }
+            if (!out.length) {
+                //兜底：按 .Answer 容器顺序取
+                var boxes = [];
+                try { boxes = root.querySelectorAll('.stem_answer .Answer'); } catch (e1) { }
+                for (var b = 0; b < boxes.length; b++) {
+                    var t2 = null;
+                    try { t2 = boxes[b].querySelector('textarea'); } catch (e2) { }
+                    if (t2) out.push({ 'id': t2.id, 'name': t2.name, 'kind': 'fill', 'el': t2 });
+                }
+            }
+        } else if (type === '简答题') {
+            var ta = null;
+            try { ta = _d.getElementById('answer' + qid); } catch (e3) { }
+            if (!ta) {
+                try { ta = root.querySelector('.stem_answer .eidtDiv textarea'); } catch (e4) { }
+            }
+            if (!ta) {
+                try { ta = root.querySelector('.stem_answer > textarea'); } catch (e5) { }
+            }
+            if (ta) out.push({ 'id': ta.id, 'name': ta.name, 'kind': 'essay', 'el': ta });
+        }
+        return out;
+    },
+    //===== 把文本写进页面的 UEditor（页面提交前会 sync 回表单）=====
+    setEditorText: function (edId, text) {
+        try {
+            var UEref = (_w && _w.UE) ? _w.UE : (typeof UE !== 'undefined' ? UE : null);
+            if (!UEref || !UEref.getEditor) return false;
+            var ed = UEref.getEditor(edId);
+            if (!ed) return false;
+            ed.setContent(text);
+            try { if (ed.sync) ed.sync(); } catch (e) { }
+            return true;
+        } catch (e2) { return false; }
+    },
+    //===== 读 UEditor 里的现有内容（判断这题是不是已经作答过）=====
+    getEditorText: function (edId) {
+        try {
+            var UEref = (_w && _w.UE) ? _w.UE : (typeof UE !== 'undefined' ? UE : null);
+            if (UEref && UEref.getEditor) {
+                var ed = UEref.getEditor(edId);
+                if (ed && ed.getContent) {
+                    var c = String(ed.getContent() || '');
+                    if (c) return c.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
+                }
+            }
+        } catch (e) { }
+        try {
+            var ta = _d.getElementById(edId);
+            if (ta) return String(ta.value || '').replace(/<[^>]*>/g, '').trim();
+        } catch (e1) { }
+        return '';
+    },
+    //===== 这道题是不是已经作答过（服务端会回渲染选中态）=====
+    isQuestionAnswered: function (q) {
+        try {
+            if (q.qid) {
+                var hid = _d.getElementById('answer' + q.qid);
+                if (hid && String(hid.value || '').trim().length) return true;
+            }
+            if (q.options && q.options.length) {
+                for (var i = 0; i < q.options.length; i++) {
+                    if (this.isOptChecked(q.options[i])) return true;
+                }
+            }
+            if (q.textEditors && q.textEditors.length) {
+                for (var j = 0; j < q.textEditors.length; j++) {
+                    if (this.getEditorText(q.textEditors[j].id)) return true;
+                }
+            }
+        } catch (e) { }
+        return false;
+    },
+    //===== 填空 / 简答作答（题库 → AI → 写进 UEditor）=====
+    answerTextQuestion: function (q, cb) {
+        var self = this;
+        var editors = q.textEditors || [];
+        var isFill = (q.type === '填空题');
+        var write = function (texts, src) {
+            if (!texts || !texts.length) { cb(false, '没有可用答案'); return; }
+            var n = 0;
+            for (var i = 0; i < editors.length && i < texts.length; i++) {
+                var t = String(texts[i] || '').trim();
+                if (!t) continue;
+                if (self.setEditorText(editors[i].id, t)) n++;
+            }
+            cb(n > 0, src);
+        };
+        //填空题：单空时先查题库（答案短就直接用）
+        if (isFill && editors.length === 1) {
+            this.ctAsk(q.question, q.type, function (text) {
+                var t = text ? String(text).trim() : '';
+                if (t && t.length <= 30) { write([t], '题库'); return; }
+                self.examAiTextAsk(q, editors.length, write);
+            });
+            return;
+        }
+        this.examAiTextAsk(q, editors.length, write);
+    },
+    //===== AI 作答（填空 / 简答：返回文本答案数组）=====
+    examAiTextAsk: function (q, count, cb) {
+        if (!aiState.enable || !aiState.baseUrl || !aiState.model || !aiState.key) { cb(null, 'AI未配置'); return; }
+        var need = count || 1;
+        var sys = '你是一个严谨的考试答题助手。只输出一个JSON对象，不要解释，不要markdown代码块。格式：{"answers":["答案1","答案2"]}。' +
+            (q.type === '填空题'
+                ? '这是填空题，每个空给一个尽量简短的答案（词或短语），不要写解释。'
+                : '这是简答题，给出要点式作答（2~5 句），只写答案内容。');
+        var payload = {
+            'model': aiState.model,
+            'temperature': 0,
+            'max_tokens': 8000,
+            'messages': [{
+                'role': 'system',
+                'content': sys
+            }, {
+                'role': 'user',
+                'content': '题型：' + q.type + '\n题目：' + q.question
+            }]
+        };
+        if (/minimax/i.test(aiState.baseUrl)) payload['reasoning_effort'] = 'low';
+        try {
+            GM_xmlhttpRequest({
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + aiState.key },
+                url: aiState.baseUrl.replace(/\/+$/, '') + '/chat/completions',
+                timeout: aiState.timeout,
+                data: JSON.stringify(payload),
+                onload: function (res) {
+                    var body = (res && res.responseText) ? res.responseText : '';
+                    var text = '';
+                    try {
+                        var data = JSON.parse(body);
+                        text = data.choices[0].message.content || '';
+                    } catch (e) { }
+                    if (!text) { cb(null, 'AI返回为空'); return; }
+                    var answers = null;
+                    try {
+                        var m = text.match(/\{[\s\S]*\}/);
+                        if (m) {
+                            var obj = JSON.parse(m[0]);
+                            if (obj && obj.answers && obj.answers.length) {
+                                answers = [];
+                                for (var i = 0; i < obj.answers.length; i++) answers.push(String(obj.answers[i]));
+                            }
+                        }
+                    } catch (e1) { }
+                    if (!answers) {
+                        var plain = String(text).replace(/^```[a-z]*\s*/i, '').replace(/```$/, '').trim();
+                        answers = plain ? [plain] : [];
+                    }
+                    if (!answers.length) { cb(null, 'AI返回无法解析'); return; }
+                    while (answers.length < need) answers.push(answers[answers.length - 1]);
+                    cb(answers.slice(0, need), 'AI');
+                },
+                onerror: function () { cb(null, 'AI请求失败'); },
+                ontimeout: function () { cb(null, 'AI请求超时'); }
+            });
+        } catch (e2) { cb(null, 'AI请求异常'); }
+    },
     //===== 收集考试/作业页的题目 =====
     //  返回 { list, skipped, strategies, reasons }
     //  skipped = 题型不支持 / 读不出题干 / 选项数异常 / 只读到字母的题数
     collectExamQuestions: function (kind) {
         var out = [], skipped = 0, reasons = {}, used = [];
+        //v1.12.7：先试「答题页式」（2026-12-20 实测的真实 DOM）。
+        //  真实答题页题块**内部**和试卷详情页完全不是一套结构（旧策略会命中题块但读不出题），
+        //  所以单独解析；命中不了再退回旧的多策略。
+        var ap = this.collectFromAnswerPage();
+        if (ap.list.length) {
+            return { list: ap.list, skipped: ap.skipped, strategies: ['answerPage'], reasons: ap.reasons || {} };
+        }
         var strategies = this.examStrategies(kind);
         var globalTypes = [];
         try { globalTypes = _d.querySelectorAll('input[name^=type]'); } catch (e) { }
@@ -3513,6 +3833,20 @@ var examDom = {
         if (opt.input) {
             try { if (opt.input.checked) return true; } catch (e) { }
         }
+        //===== 答题页选项：只看字母 span 自己的 class =====
+        //  v1.12.7（2026-12-20 真机实测修正）：真实答题页的选项行带
+        //  `role="radio" aria-checked="true"`，但超星页面**从不更新 aria-checked**
+        //  （addChoice 只改字母 span 的 check_answer class + 写 #answer<qid>）。
+        //  ⇒ 拿祖先的 aria-checked 判「已选」会**两头判错**：
+        //      本来没选的被当成已选 → 脚本不点（答案落不下去）；
+        //      本来选中的被当成没选 → 再点一次 → 页面把选择**取消**。
+        //  ⇒ 答题页一律以「字母 span 上的 check_answer / check_answer_dx」为准。
+        if (opt.domClass) {
+            try {
+                var own = String((opt.el && opt.el.className) || '');
+                return /(^|\s)(check_answer|check_answer_dx|check_dx)(\s|$)/i.test(own);
+            } catch (e0) { return false; }
+        }
         var el = opt.el, i = 0;
         while (el && i < 4) {
             try {
@@ -3558,19 +3892,51 @@ var examDom = {
             var opt = q.options[i];
             try {
                 if (want) {
+                    //  页面语义是 toggle（点已选项 = 取消），所以**只在当前确实没选时才点**。
+                    //  v1.12.7 真机修正：原先还要求「本脚本没点过」（opt._clicked），
+                    //  但单选里点别的选项会把已选项顶掉 —— 此时旧锁存会让这里永远点不动。
                     var on = this.isOptChecked(opt);
-                    if (!on && !opt._clicked) {
+                    if (!on) {
                         if (this.clickOpt(opt)) { opt._clicked = true; done++; }
                     }
                 } else if (multi) {
-                    //多选：把没选中的（尤其是本脚本点上的）取消掉
-                    if (this.isOptChecked(opt) || opt._clicked) {
+                    //多选：把**当前选中**的（尤其是本脚本点上的）取消掉
+                    if (this.isOptChecked(opt)) {
                         if (this.clickOpt(opt, true)) opt._clicked = false;
                     }
                 }
             } catch (e) { }
         }
-        return { 'done': done };
+        //===== 答题页：点完**回读页面自己的答案域**（#answer<qid>）才算落上 =====
+        //  实测：真正提交的是答案域，class 只是显示层；回读能发现「点了但没选上」。
+        var verified = null;
+        try {
+            if (q.qid && q.options && q.options.length && q.options[0] && q.options[0].domClass) {
+                var hid = _d.getElementById('answer' + q.qid);
+                if (hid) {
+                    var val = String(hid.value || '').trim();
+                    var byData = '', byLetter = '';
+                    for (var k = 0; k < q.options.length; k++) {
+                        if (idxs.indexOf(k) < 0) continue;
+                        var o2 = q.options[k];
+                        byData += String((o2 && o2.data) || '');
+                        byLetter += String((o2 && o2.letter) || '');
+                    }
+                    var norm = function (s) {
+                        return String(s || '').split('').filter(function (ch) { return !/[\s,]/.test(ch); }).sort().join('');
+                    };
+                    verified = { 'value': val, 'expect': byData, 'ok': false, 'missing': [] };
+                    for (var m = 0; m < idxs.length; m++) {
+                        var o3 = q.options[idxs[m]];
+                        var dl = String((o3 && (o3.data || o3.letter)) || '');
+                        if (dl && val.indexOf(dl) < 0) verified.missing.push(dl);
+                    }
+                    //答案域要么等于「按 data 拼的」，要么等于「按字母拼的」（判断题写 true/false）
+                    verified.ok = (norm(val) === norm(byData)) || (!!byLetter && norm(val) === norm(byLetter));
+                }
+            }
+        } catch (e2) { }
+        return { 'done': done, 'verified': verified };
     },
     //===== 题库返回的是答案文字，按文字打分匹配选项（v1.11.3，可单测）=====
     matchAnswerText: function (text, opts, typeName) {
@@ -3640,12 +4006,22 @@ var examDom = {
     //===== 单题作答：题库 → AI → 兜底 =====
     answerExamQuestion: function (q, cb) {
         var self = this;
+        //点完要**回读答案域**确认真落上了（实测：点了但没选上的情况真实存在）
+        var apply = function (idxs, src, good) {
+            var ar = self.applyExamAnswer(q, idxs);
+            if (ar && ar.verified && !ar.verified.ok) {
+                self.log('[答题] 考试端：' + src + '作答没有落到页面的答案域（缺 ' +
+                    (ar.verified.missing || []).join(',') + '）', 'orange');
+                cb(false, src + '(未落上)');
+                return;
+            }
+            cb(good, src);
+        };
         this.ctAsk(q.question, q.type, function (text) {
             if (text) {
                 var hit = self.matchAnswerText(text, q.options, q.type);
                 if (hit.length) {
-                    self.applyExamAnswer(q, hit);
-                    cb(true, '题库');
+                    apply(hit, '题库', true);
                     return;
                 }
             }
@@ -3653,19 +4029,20 @@ var examDom = {
                 if (idxs && idxs.length) {
                     var zero = [];
                     for (var i = 0; i < idxs.length; i++) zero.push(idxs[i] - 1);
-                    self.applyExamAnswer(q, zero);
-                    cb(true, 'AI');
+                    apply(zero, 'AI', true);
                     return;
                 }
                 //兜底：只选第一项。
                 //  超星多选**错选直接 0 分**，全选必然错选；只选一项（少选是否给部分分**未验证**）。
                 var pick = [0];
-                self.applyExamAnswer(q, pick);
-                cb(false, '兜底');
+                apply(pick, '兜底', false);
             });
         });
     },
     //===== 整页作答 =====
+    //  v1.12.7：真实答题页**一屏一题**（实测），翻页是**整页刷新**——
+    //  刷新后脚本会被重新注入并再跑一次，所以这里只处理「当前这一题」，
+    //  已作答的题直接跳过（服务端会回渲染选中态），避免重复作答/重复翻页。
     answerExamPage: function (kind) {
         var self = this;
         this._examPages = (this._examPages || 0) + 1;
@@ -3679,14 +4056,32 @@ var examDom = {
         this.log('[答题] 考试端：识别到 ' + qs.length + ' 道题（策略：' +
             ((r.strategies && r.strategies.length) ? r.strategies.join('/') : '未知') +
             '；跳过 ' + (r.skipped || 0) + ' 题），开始作答', 'green');
-        var i = 0, ok = 0;
+        var i = 0, ok = 0, skip = 0;
         var step = function () {
             if (i >= qs.length) {
-                self.log('[答题] 考试端：本轮作答完成（' + ok + '/' + qs.length + ' 题有依据）；请自行核对后**手动交卷**', 'green');
+                self.log('[答题] 考试端：本轮作答完成（' + ok + '/' + qs.length + ' 题有依据' +
+                    (skip ? '，跳过 ' + skip + ' 题（已作答）' : '') + '）；**不会自动交卷**', 'green');
                 self.examNextPage(kind);
                 return;
             }
             var q = qs[i++];
+            //已经作答过的题 → 不重复作答（整页刷新会重新进来，靠这个防重复）
+            if (self.isQuestionAnswered(q)) {
+                skip++;
+                self.log('[答题] 考试端：这题已经作答过（' + String(q.question).substring(0, 20) + '），跳过', 'orange');
+                setTimeout(step, 500);
+                return;
+            }
+            //填空 / 简答：走 UEditor 文本作答
+            if (q.type === '填空题' || q.type === '简答题') {
+                self.answerTextQuestion(q, function (good, src) {
+                    if (good) ok++;
+                    self.log('[答题] 考试端：' + (good ? ('已作答(' + src + ') ') : '未能作答 ') +
+                        String(q.question).substring(0, 30), good ? 'green' : 'orange');
+                    setTimeout(step, 1200);
+                });
+                return;
+            }
             self.answerExamQuestion(q, function (good, src) {
                 if (good) ok++;
                 self.log('[答题] 考试端：' + (good ? ('已作答(' + src + ') ') : '兜底作答 ') + String(q.question).substring(0, 30), good ? 'green' : 'orange');
@@ -3696,58 +4091,81 @@ var examDom = {
         step();
     },
     //===== 翻到下一题（不自动交卷）=====
+    //  v1.12.7（2026-12-20 实测）：底部 .nextDiv 里的按钮文案有两种 ——
+    //    「下一题」= 进入下一题（onclick=getTheNextQuestion(1)）；
+    //    「下一步」= **最后一题**，跳「整卷预览」（onclick=topreview()），不是交卷。
+    //  ⇒ 只点「下一题」；遇到「下一步」**停手**（宁可停着，也让人手动交卷）。
+    //  翻页是整页刷新，刷新后脚本会被重新注入并自动继续，所以这里不再自己递归。
     examNextPage: function (kind) {
         var self = this;
-        //① 「下一题」按钮：必须唯一才点，避免误点
-        var cands = [];
+        var next = null, last = null;
         try {
-            var els = _d.querySelectorAll('a, button, .jb_btn, .btnBlue, li, span');
+            var els = _d.querySelectorAll('.nextDiv a, .nextDiv button, a.jb_btn, a.btnBlue');
             for (var i = 0; i < els.length; i++) {
                 var t = String(els[i].innerText || els[i].textContent || '').replace(/\s+/g, '');
                 if (!t) continue;
-                if (t.indexOf('下一题') === 0) cands.push(els[i]);
+                if (t.indexOf('下一题') === 0) { if (!next) next = els[i]; }
+                else if (t.indexOf('下一步') === 0) { if (!last) last = els[i]; }
             }
         } catch (e) { }
-        if (cands.length === 1) {
+        if (next) {
             try {
-                cands[0].click();
-                this.log('[答题] 考试端：已翻到下一题', 'green');
-                setTimeout(function () { self.answerExamPage(kind); }, 2500);
+                next.click();
+                this.log('[答题] 考试端：已翻到下一题（整页刷新后会自动继续作答）', 'green');
+                this.examNavFallback();
                 return;
             } catch (e1) { }
         }
-        //② 答题卡：点当前题号的下一题
+        if (last) {
+            this.log('[答题] 考试端：已是最后一题（「下一步」是整卷预览，不是交卷），停手；请自行核对并**手动交卷**', 'green');
+            this.log('[答题] 考试端：提醒：超星要求**开考 10 分钟内不允许交卷**（实测），请确认已过 10 分钟再交卷', 'orange');
+            return;
+        }
+        //答题卡：点当前题号的下一题
         if (this.examNextByCard()) {
             this.log('[答题] 考试端：已通过答题卡跳到下一题', 'green');
-            setTimeout(function () { self.answerExamPage(kind); }, 2500);
+            this.examNavFallback();
             return;
         }
         this.log('[答题] 考试端：找不到「下一题」按钮，也点不动答题卡，已停在当前页；剩余题目需要手动作答', 'orange');
     },
+    //===== 翻页兜底：点了没跳走（页面没刷新）时再试一次，最多 3 次 =====
+    examNavFallback: function () {
+        var self = this;
+        this._navRetry = (this._navRetry || 0) + 1;
+        if (this._navRetry > 3) return;
+        var qid = '';
+        try { var q = _d.querySelector('.questionLi'); qid = q ? (q.getAttribute('data') || '') : ''; } catch (e) { }
+        setTimeout(function () {
+            try {
+                var cur = _d.querySelector('.questionLi');
+                var curQid = cur ? (cur.getAttribute('data') || '') : '';
+                if (curQid && curQid === qid) {
+                    self.log('[答题] 考试端：点了「下一题」但页面没换（同一题还在），再试一次（第 ' + self._navRetry + ' 次）', 'orange');
+                    self.examNextPage();
+                }
+            } catch (e1) { }
+        }, 8000);
+    },
     //===== 答题卡跳题（尽力而为：认不出当前题就不点）=====
+    //  v1.12.7 实测结构：.Marking_right_280 → ul.topicNumber_list → li[data-asq]，
+    //  当前题带 class="current"。
     examNextByCard: function () {
         try {
-            var card = _d.querySelector('.AnswerCard, .answerCard, .answer_card, .mark_card');
-            //  ⚠️ 刻意**不**把 .marking_content / .marking_content 里的容器当答题卡：
-            //  那个容器里混着题干文字，数字文本可能是「2.0 分」这种，
-            //  点错元素的代价远大于不自动翻页 —— 认不出当前题就不点。
-            if (!card) return false;
-            var items = card.querySelectorAll('li, span, a, div');
+            var items = [];
+            var sels = ['.Marking_right_280 ul.topicNumber_list li[data-asq]', 'ul.topicNumber_list li[data-asq]'];
+            for (var s = 0; s < sels.length && !items.length; s++) {
+                try { items = _d.querySelectorAll(sels[s]); } catch (e0) { items = []; }
+            }
+            if (!items.length) return false;
             var cur = -1;
             for (var i = 0; i < items.length; i++) {
-                var t = String(items[i].innerText || items[i].textContent || '').replace(/\s+/g, '');
-                if (!/^\d+$/.test(t)) continue;
-                var on = false;
-                try {
-                    on = /selected|active|current|done/i.test(String(items[i].className || '')) ||
-                        (items[i].getAttribute && items[i].getAttribute('aria-current') === 'true');
-                } catch (e) { }
-                if (on) { cur = i; break; }
+                var cls = String(items[i].className || '');
+                if (/(^|\s)current(\s|$)/i.test(cls) ||
+                    (items[i].getAttribute && items[i].getAttribute('aria-current') === 'true')) { cur = i; break; }
             }
             if (cur < 0) return false;   //认不出当前题 → 不点（避免跳到任意题）
             for (var j = cur + 1; j < items.length; j++) {
-                var t2 = String(items[j].innerText || items[j].textContent || '').replace(/\s+/g, '');
-                if (!/^\d+$/.test(t2)) continue;
                 try { items[j].click(); return true; } catch (e1) { return false; }
             }
         } catch (e2) { }
@@ -3763,7 +4181,11 @@ var examDom = {
         '.num_option', '.num_option_dx', '.line_option', '.line_option_answer',
         '.judgment_option', '.order_answer', '.marking_content', '.mark_table',
         '.topicNumber_list', 'input[type=radio]', 'input[type=checkbox]', 'label',
-        '[role=radio]', '[aria-checked]', '[data-question]', '[data-index]', 'input[name^=type]'
+        '[role=radio]', '[aria-checked]', '[data-question]', '[data-index]', 'input[name^=type]',
+        //v1.12.7：实测答题页用得上的选择器（2026-12-20）
+        '.stem_answer', '.answerBg', '.answer_p', 'span.colorShallow', 'input[id^=typeName]',
+        'textarea[name^=answerEditor]', 'textarea[id^=answer]', '.Marking_right_280',
+        'li[data-asq]', '.nextDiv', '.check_answer', '.check_answer_dx'
     ],
     probeExamDom: function (kind) {
         var rep = {
@@ -4019,6 +4441,7 @@ var examDom = {
         var self = this;
         this.log('[答题] 考试端：已进入考试/作业页（' + kind + '），按题库→AI→兜底自动作答；**不会自动交卷**', 'green');
         this.log('[答题] 考试端：作答期间请勿切换窗口或标签页 —— 超星会统计离开次数与切屏时长，超阈值会**强制收卷**', 'orange');
+        this.log('[答题] 考试端：交卷提醒 —— 超星要求**开考 10 分钟内不允许交卷**（2026-12-20 实测），脚本只作答、交卷请手动', 'orange');
         var tries = 0;
         var wait = function () {
             tries++;
@@ -4031,7 +4454,7 @@ var examDom = {
         setTimeout(wait, 800);
     }
 };
-//==================== v1.12.5 考试端（多策略识别 + 只读 DOM 探针）结束 ====================
+//==================== v1.12.7 考试端（真实答题页适配 + 填空/简答）结束 ====================
 
     var extras = {
         cfg: {

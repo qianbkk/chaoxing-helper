@@ -34,7 +34,7 @@ chaoxing-helper/
 │   ├── chaoxing-helper.meta.js   ← 只有 ==UserScript== 元数据块
 │   └── README.md
 ├── build/                 ← 中间产物 + 调试变体（gitignore，可随时删）
-├── tests/                 ← 二十一套测试，改完必跑（共 1457 项断言）
+├── tests/                 ← 二十二套测试，改完必跑（共 1527 项断言）
 ├── logs/                  ← 本机调试日志（gitignore）
 └── docs/                  ← 结论与取证，入口是 docs/INDEX.md
     ├── INDEX.md                    ← 文档索引（按角色给出阅读顺序）
@@ -144,7 +144,7 @@ chaoxing-helper/
     - 开发自检类信息（页面就绪、面板整理、调试命令回显）只走调试通道，不进用户日志；
     - 同一句话在源码里只留一份；紧挨着重复的运行时消息由 `loghist` 合并成 `（×N）`；
     - `tests/v112-module.test.js` 会逐条扫描发布件，断言每条日志消息都带合法标签前缀。
-19. **`src/modules/` 里只有 15 个文件是构建输入，其余是历史快照**（v1.12.6 核实）：
+19. **`src/modules/` 里只有 16 个文件是构建输入，其余是历史快照**（v1.12.7 核实）：
     - 活源码（改动会进发布件；补丁用 `Join-Path $root 'src\modules\…'` 读进去）：
       `loghist.v1.10.js`、`autorun.v1.11.js`、`reading.v1.11.1.js`、
       `logging.v1.11.2.js`、`loghist.v1.11.2.js`、`autorun.v1.11.2.js`、`reading.v1.11.2.js`、
@@ -153,6 +153,9 @@ chaoxing-helper/
       `liveplayer.v1.12.1.js`、`liveplayer.v1.12.2.js`、`liveplayer.v1.12.3.js`（直播播放页接管；
       每个都被下一个版本整段替换，**三个文件都还在补丁链里，别删**）、
       `exam.v1.12.5.js`（考试端，v1.12.5 整段插入；考试端实现**整体搬进 `examDom`**，
+      `exam.v1.12.7.js`（考试端，v1.12.7 整段替换 v1.12.5 那一版；按**实测的真实答题页**
+      重做：新增 answerPage 策略、填空/简答走页面 UEditor、翻页只点「下一题」，
+      「下一步」停手；判「已选」只看字母 span 的 class，点完回读 `#answer<qid>`），
       `extras` 里只留 `cfg`/`paste`/`keep`/`init`）、
       `panel.v1.12.6.html`（**面板 HTML 整块**，v1.12.6 整段替换章节列表页那块面板；
       它是 HTML 不是 JS，但同样是构建输入，**改面板要改它**）；
@@ -162,9 +165,9 @@ chaoxing-helper/
       `live.v1.12.0.js`/`liveplayer.v1.12.1.js`/`liveplayer.v1.12.2.js` 同理；
     - 改动前先确认改哪个文件：跑
       `Select-String -Path src\patches\*.ps1 -Pattern 'src\\modules\\'`，
-      其中 **patch-v1.10.0 及以后的补丁共 16 处引用**（含被整段替换掉的旧版本模块，
+      其中 **patch-v1.10.0 及以后的补丁共 17 处引用**（含被整段替换掉的旧版本模块，
       所以引用数比「活源码数」多）就是活源码清单
-      （全量 22 处里，前 6 处来自 v1.4~v1.7 的早期补丁链，内容早已进基线）；
+      （全量 23 处里，前 6 处来自 v1.4~v1.7 的早期补丁链，内容早已进基线）；
     - 旧版本模块文件**不要删**：它们是「改动过程可审计」的证据。
 20. **题库一律走 `ctBank` 多源客户端，不要在别处再写一条查题链路**（v1.11.3 起）：
     - 三个免费源：icodef 主源、百度不挂科（零密钥）、icodef 备用源（**只在主源全败后才试**，

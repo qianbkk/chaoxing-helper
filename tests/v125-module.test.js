@@ -347,10 +347,10 @@ function fixtureOld() {
 
 // ---------------------------------------------------------------- 载入模块
 const ctState = { askResult: null, matchIdxs: [] };
-const START = '//==================== v1.12.5 考试端（多策略识别 + 只读 DOM 探针）开始 ====================';
-const END = '//==================== v1.12.5 考试端（多策略识别 + 只读 DOM 探针）结束 ====================';
+const START = '//==================== v1.12.7 考试端（真实答题页适配 + 填空/简答）开始 ====================';
+const END = '//==================== v1.12.7 考试端（真实答题页适配 + 填空/简答）结束 ====================';
 const s = src.indexOf(START), e = src.indexOf(END);
-if (s < 0 || e < 0) throw new Error('未找到 v1.12.5 考试端模块标记');
+if (s < 0 || e < 0) throw new Error('未找到 v1.12.7 考试端模块标记');
 const modCode = src.slice(s, e);
 // 去掉注释后再查「有没有交卷逻辑」——注释里会提到 submitConfirmPop（说明为什么不做），
 // 但代码里不能有
@@ -387,7 +387,7 @@ function useDoc(doc) { sandbox._d = doc; }
 
 // =============================================================================
 section('1) 版本号与模块标记');
-t('@version 为 1.12.6-AI', src.includes('// @version      1.12.6-AI'), true);
+t('@version 为 1.12.7-AI', src.includes('// @version      1.12.7-AI'), true);
 t('存在 v1.12.5 考试端模块起始标记', src.includes(START), true);
 t('存在 v1.12.5 考试端模块结束标记', src.includes(END), true);
 t('v1.12.4 的考试端模块已被整段替换',

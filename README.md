@@ -259,7 +259,8 @@ chaoxing-helper/
 │   │   ├── patch-v1.12.3.ps1        ← v1.12.3：计分源回到脚本心跳 + 结构性抑制官方计分请求
 │   │   ├── patch-v1.12.4.ps1        ← v1.12.4：考试端按实测详情页 DOM 重写
 │   │   ├── patch-v1.12.5.ps1        ← v1.12.5：考试端多策略识别 + 只读 DOM 探针
-│   │   └── patch-v1.12.6.ps1        ← v1.12.6：面板可用性改造（开关化 / 按钮分组 / 说明分层）
+│   │   ├── patch-v1.12.6.ps1        ← v1.12.6：面板可用性改造（开关化 / 按钮分组 / 说明分层）
+│   │   └── patch-v1.12.7.ps1        ← v1.12.7：考试端按实测答题页重做（answerPage 策略 / 填空简答 / 翻页停手）
 │   ├── modules/                     ← 整块注入脚本的独立模块源码（分「活源码」「历史快照」两组）
 │   │   ├── loghist.v1.10.js         ← 【活】运行日志按标签页会话化（patch-v1.10.0 读入）
 │   │   ├── autorun.v1.11.js         ← 【活】全程托管模式（patch-v1.11.0 读入）
@@ -275,7 +276,8 @@ chaoxing-helper/
 │   │   ├── liveplayer.v1.12.2.js     ← 【活】直播播放页接管 v1.12.2：重试 + 诊断 + 静音续播 + 去重（patch-v1.12.2 读入；v1.12.3 已整段替换它）
 │   │   ├── liveplayer.v1.12.3.js     ← 【活】直播播放页接管 v1.12.3：抑制官方计分请求 + 还原 + 诊断（patch-v1.12.3 读入）
 │   │   ├── exam.v1.12.4.js           ← 【史】考试端 v1.12.4：按试卷详情页 DOM 重写（v1.12.5 已整段替换）
-│   │   ├── exam.v1.12.5.js           ← 【活】考试端 v1.12.5：多策略识别 + 按题干去重 + 置信度校验 + 只读 DOM 探针（patch-v1.12.5 读入）
+│   │   ├── exam.v1.12.5.js           ← 【活】考试端 v1.12.5：多策略识别 + 按题干去重 + 置信度校验 + 只读 DOM 探针（patch-v1.12.5 读入；v1.12.7 已整段替换它）
+│   │   ├── exam.v1.12.7.js           ← 【活】考试端 v1.12.7：按实测真实答题页重做（answerPage 策略 / 填空简答走 UEditor / 只点「下一题」）
 │   │   ├── panel.v1.12.6.html        ← 【活】章节列表页的面板 HTML 整块：开关化 + 按钮分组 + 说明分层（patch-v1.12.6 读入）
 │   │   ├── cxdecrypt.v1.4.js        ← 【史】自包含字体解密
 │   │   ├── workauto.v1.4.js         ← 【史】章节测验 / 作业自动作答
@@ -301,7 +303,7 @@ chaoxing-helper/
 │   ├── chaoxing-helper.user.js      ← ★当前发布版
 │   └── chaoxing-helper.meta.js      ← ★它的元数据块（供人工查看；更新通道已不指向它）
 ├── build/                           ← 构建中间产物 + 调试变体，已 gitignore，可随时删
-├── tests/                           ← 二十一套测试，改完必跑（共 1457 项断言）
+├── tests/                           ← 二十二套测试，改完必跑（共 1527 项断言）
 │   ├── ai-module.test.js            ← AI 模块单元测试（fake DOM，43 断言）
 │   ├── ai-integration.test.js       ← 端到端集成测试（mock OpenAI 服务，14 断言）
 │   ├── debugcmd.test.js             ← 调试命令通道 + 接收端往返（71 断言）
@@ -345,12 +347,12 @@ chaoxing-helper/
 > `src/original/`、`src/patches/patch-v1.1.ps1 ~ patch-v1.8.2.ps1`、`src/tools/pack-font-table.cjs`、
 > `src/tools/verify-font-table.cjs`。
 
-> 📌 **`src/modules/` 里只有标【活】的 15 个文件是构建输入**（补丁用
+> 📌 **`src/modules/` 里只有标【活】的 16 个文件是构建输入**（补丁用
 > `Join-Path $root 'src\modules\…'` 把它们读进去整段注入）。
 > 标【史】的 15 个是**历史快照**：内容早已并入基线，或被后续版本整段替换 ——
 > **改它们不会影响发布件**。要改现在的行为，去改【活】文件或对应的补丁脚本。
-> 依据：`src/patches/*.ps1` 里对 `src\modules\` 的引用，**v1.10.0 及以后的补丁共 16 处**，
-> 与上表【活】一一对应（全量 22 处里，前 6 处来自 v1.4~v1.7 的早期补丁链，内容早已进基线）。
+> 依据：`src/patches/*.ps1` 里对 `src\modules\` 的引用，**v1.10.0 及以后的补丁共 17 处**，
+> 与上表【活】一一对应（全量 23 处里，前 6 处来自 v1.4~v1.7 的早期补丁链，内容早已进基线）。
 
 > 📌 **基线是什么**：`src/baseline/chaoxing-helper.base.js` 是脱敏后的 v1.8.2 发布件，
 > 本仓库补丁链的起点。本仓库从 v1.9.0 起独立演进，早期那条逐版打补丁的链在存档仓库里，
@@ -363,13 +365,13 @@ chaoxing-helper/
 ```powershell
 # 1. 改生成脚本，而不是直接改产出文件
 notepad src\patches\patch-vX.Y.Z.ps1   # 版本跃迁脚本
-notepad src\modules\*.js               # 整块模块源码（注意：只有 §4 里标【活】的 15 个是构建输入）
+notepad src\modules\*.js               # 整块模块源码（注意：只有 §4 里标【活】的 16 个是构建输入）
 notepad src\build.ps1
 
 # 2. 一键重建（完整性闸门 + 两个产物的语法校验）
 pwsh -File src\build.ps1
 
-# 3. 跑测试（改完必跑，二十一套都指向 dist/ 里的当前发布件，合计 1457 项断言）
+# 3. 跑测试（改完必跑，二十二套都指向 dist/ 里的当前发布件，合计 1527 项断言）
 Get-ChildItem tests\*.test.js | ForEach-Object { node $_.FullName }
 
 # 4. 单独语法校验
