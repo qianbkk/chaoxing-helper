@@ -154,7 +154,7 @@ chaoxing-helper/
     - 开发自检类信息（页面就绪、面板整理、调试命令回显）只走调试通道，不进用户日志；
     - 同一句话在源码里只留一份；紧挨着重复的运行时消息由 `loghist` 合并成 `（×N）`；
     - `tests/v112-module.test.js` 会逐条扫描发布件，断言每条日志消息都带合法标签前缀。
-19. **`src/modules/` 里 36 个文件里只有 16 个真正决定发布件内容**（v1.13.0 用脚本核实）：
+19. **`src/modules/` 里 39 个文件里只有 16 个真正决定发布件内容**（v1.13.0 用脚本核实，v1.13.1 复算）：
     判据两条，按顺序问：① 补丁有没有用 `Join-Path $root 'src\modules\…'` 把它读进去？
     ② 读进去的那段内容**后来有没有被整段替换掉**？据此分四类（完整清单见
     [src/README.md](src/README.md) §「模块文件：活源码 vs 历史快照」）：
@@ -166,13 +166,16 @@ chaoxing-helper/
       `liveplayer.v1.12.3.js`（直播播放页接管，当前版本）、
       `exam.v1.12.9.js`（考试端，当前版本：**AI 失败原因入日志**（HTTP 状态码 + 服务端文案）、
       **兜底策略可配**（GM 键 `unrivalAiFallback`，默认 `keep` = 保留原答案、不作答））、
-      `cfg.v1.13.0.js`（**统一配置存储**：27 项设置的 schema + 取值门面 + 导出/导入）、
-      `settings.v1.13.0.js`（**设置中心**：独立全屏设置页，即时保存、8 个分组）、
-      `panel.v1.13.0.html`（**面板 HTML 整块**，v1.13.0 整段替换章节列表页那块面板；
+      `cfg.v1.13.1.js`（**统一配置存储**：27 项设置的 schema + 取值门面 + 导出/导入
+      + `watchRemoteChanges()` 跨标签页同步）、
+      `settings.v1.13.1.js`（**设置中心**：即时保存、8 个分组、独立设置页
+      `initStandalone()` / `isStandalonePage()` / `openStandalone()`）、
+      `panel.v1.13.1.html`（**面板 HTML 整块**，v1.13.1 整段替换章节列表页那块面板；
       它是 HTML 不是 JS，但同样是构建输入，**改面板要改它**）；
-    - **② 过渡版本 6 个**（被补丁读入，但输出已被后续版本整段替换 ⇒ 改它们不进发布件）：
+    - **② 过渡版本 9 个**（被补丁读入，但输出已被后续版本整段替换 ⇒ 改它们不进发布件）：
       `live.v1.12.0.js`、`liveplayer.v1.12.1.js`、`liveplayer.v1.12.2.js`、
-      `exam.v1.12.4.js`、`exam.v1.12.8.js`、`panel.v1.12.6.html` ——
+      `exam.v1.12.4.js`、`exam.v1.12.8.js`、`panel.v1.12.6.html`、
+      `cfg.v1.13.0.js`、`settings.v1.13.0.js`、`panel.v1.13.0.html` ——
       **别删**（是审计痕迹），但**别以为改了它会生效**；
     - **③ 早期链模块 6 个**（v1.4~v1.7 的补丁读入，内容早已在基线里）：
       `cxdecrypt.v1.4.js`、`workauto.v1.4.js`、`debuglog.v1.5.js`、`pause.v1.5.js`、
@@ -185,7 +188,7 @@ chaoxing-helper/
     - 旧版本模块文件**都不要删**：它们是「改动过程可审计」的证据；
     - ⚠️ 更正：本条此前写的是「21 个是构建输入 / 历史快照 16 个」——
       那是把「被补丁读入」当成「构建输入」的宽口径（21 + 16 = 37 > 目录里的 36，
-      本身就对不上）。收紧成「真正决定发布件内容」后是 **36 = 16 + 6 + 6 + 8**。
+      本身就对不上）。收紧成「真正决定发布件内容」后是 **39 = 16 + 9 + 6 + 8**。
     - 改动前先确认改哪个文件：跑
       ```powershell
       $all = Get-ChildItem src\modules -File | ForEach-Object { $_.Name }
@@ -193,7 +196,7 @@ chaoxing-helper/
               ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
       "目录里 " + $all.Count + " 个；被补丁读入 " + $refs.Count + " 个"
       ```
-      （v1.13.0 实测：目录 36 个、被读入 28 个 = 16 活源码 + 6 过渡版本 + 6 早期链）。
+      （v1.13.1 实测：目录 39 个、被读入 31 个 = 16 活源码 + 9 过渡版本 + 6 早期链）。
 20. **题库一律走 `ctBank` 多源客户端，不要在别处再写一条查题链路**（v1.11.3 起）：
     - 三个免费源：icodef 主源、百度不挂科（零密钥）、icodef 备用源（**只在主源全败后才试**，
       它与主源共享 IP 额度，并行查会白白吃掉主源额度）；
@@ -233,6 +236,14 @@ chaoxing-helper/
       最多可能**滞后 12 小时**才知道有新版本。这只是「晚点知道」，**无害**
       （错配已从结构上消除）。检查更新改拉完整脚本（546 KB），
       总流量与原来「2 KB meta + 546 KB 下载」相同，且少一次请求。
+    - ⚠️ **2026-12-20 实测（推 v1.13.0 tag 后立刻测）**：镜像 `jsd.onmicrosoft.cn` 的
+      `@latest` **仍返回 1.12.6-AI**（响应头 `X-JSD-Version: 1.12.6`、`Age: 0`、
+      `EO-Cache-Status: HIT`、`Server: TencentEdgeOne`、`s-maxage=43200`），
+      而 `cdn.jsdelivr.net` 的 `@latest` **已经是 1.13.0-AI**（776,131 B，与本地 dist
+      sha256 逐字节一致）。`node src/tools/purge-cdn.cjs` 只刷 CF + FY，**刷不到这个镜像**。
+      ⇒ **推 tag 后想让本机/用户立刻拿到新版，装 `cdn.jsdelivr.net` 的 `@vX.Y.Z` 固定路径**
+      （`https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.0/dist/chaoxing-helper.user.js`），
+      别用镜像的 `@latest` 验「发上去没有」—— 那会得到「已同步」的假结论。
     - **别再用单次测速下结论**：单次采样方差能到 5 倍，要 10 轮交错测。
       也别把 `jsd.onmicrosoft.cn` 当成「国内节点」—— 响应头显示它的边缘节点和
       `cdn.jsdelivr.net` **完全一样**（FRA + NRT），只是接入层在国内，
@@ -349,9 +360,9 @@ chaoxing-helper/
       而日志只有「未能作答」四个字，排查绕了一圈。
     - 密钥纪律不变：Key 只写进 ScriptCat 存储，**不进源码、不进文档**。
 26. **统一配置与设置中心的契约（v1.13.0 起，写设置相关代码前先看）**：
-    - **一个 GM 键都不许改、不许新增**：schema（`src/modules/cfg.v1.13.0.js`）里的
+    - **一个 GM 键都不许改、不许新增**：schema（`src/modules/cfg.v1.13.1.js`）里的
       `gm` 字段指的就是改动前那批键，写盘的还是那批键；
-      运行时各处（直播助手 / 阅读助手 / 考试端 / 题库 / 翻章…）照旧读那批键
+      运行时各处（直播助手 / 阅读助手 / 考试 / 题库 / 翻章…）照旧读那批键
       ⇒ **功能行为与 v1.12.9 逐字等价**。
       `tests/v130-module.test.js` 把那 27 个键逐字列出来断言「不多不少」，
       **改键名 = 改测试 = 破坏老用户配置**，别这么干。
@@ -364,6 +375,13 @@ chaoxing-helper/
       `saveExButton` / `saveDbgButton`）→ 旧处理器负责写盘、更新运行时全局变量、写日志。
       这 6 个按钮作为「兼容层」留在 DOM 里但**不显示**（`display:none`）——
       **别删**：删了就得把运行时全局更新、日志文案、暂停态下的翻章模式处理重写一遍。
+    - **独立设置页上没有那 6 个旧处理器**（那里没有运行中的脚本）：
+      此时走「兜底写盘」—— 直接写**同一批 GM 键**。
+      `scope: 'provider'` 的四个 AI 字段例外：它们必须走
+      `aiSaveCurrent()`（供应商列表 + 三个兼容老键一起写），
+      只写老键会被 `aiProv.current()` 覆盖掉（运行时优先读供应商列表）。
+      ⚠️ `aiList()` 每次都是重新解析 JSON，**改供应商必须在同一个数组对象里改**，
+      改「另一个对象」再存回去等于没改（v1.13.1 真踩过）。
     - **控件 id 一个都不许改**：htmlHook 的「面板已就绪」闸门硬编码了 13 个 id，
       改 id ⇒ 整个面板初始化**静默不执行**（不报错，只是没反应）。
     - **AI 供应商那 4 个字段（名称 / Base URL / 模型 / Key）值以运行时状态为准**
@@ -384,6 +402,25 @@ chaoxing-helper/
     再跑 `node src/tools/shoot-panel.cjs` 用真实浏览器截图 + 统计实测数字
     （可见面板数 / 设置项行数 / 开关数 / 页面高度 / JS 报错数）。
     两个工具都**离线**，不碰超星；截图落在 `build/shots/`（gitignore）。
+29. **独立设置页（v1.13.1 起）**：
+    - 正式地址：`https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@vX.Y.Z/settings.html`
+      （`vX.Y.Z` 由脚本自己的版本号推导，`settingsCenter.standaloneUrl()`；
+      **不要写死版本号**，写了每次发版都要改，忘了改就会指向旧 tag）。
+    - 仓库根的 `settings.html` 只是**静态壳**（提示怎么装脚本），
+      真正的设置界面由脚本渲染 —— 壳里**不放任何设置项**，
+      否则会出现「壳里一份、脚本里一份」两份对不上。
+    - `@match` 必须有 `*://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper*`，
+      没有它脚本根本不会在那个网址上启动（页面只会显示静态壳）。
+    - 面板 HTML 在产物里是**一份**模板串，v1.13.1 起被抽成顶层变量
+      `UNRIVAL_PANEL_HTML`（运行面板与独立页共用，**不复制第二份**）。
+      改面板要改 `src/modules/panel.v1.13.1.html`（构建输入），别手改产物。
+    - 独立页分支插在 `var extras = {` 之前 —— 那里是 IIFE 顶层，
+      **早于**任何超星相关初始化（看门狗 / 考试端 / 附加功能…），
+      独立页上这些一律不该跑。分支末尾是 `return`（早退整个 IIFE）。
+    - 跨标签页同步用 `GM_addValueChangeListener`，**只看 `remote === true`**：
+      本页自己写的变更 `remote` 是 false，动了会自己触发自己（越改越乱）。
+    - ⚠️ `jsd.onmicrosoft.cn` 那个镜像的 `@latest` 会卡在旧版本（实测卡在 1.12.6），
+      **推完 tag 想立刻拿新版只能走 `cdn.jsdelivr.net` 的固定 tag 路径**。
 
 ## 4. 本机调试通道（维护者自用）
 

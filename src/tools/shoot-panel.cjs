@@ -103,7 +103,7 @@ const BROWSERS = [
     console.log('开始截图 → ' + outDir);
     await shoot('01-运行面板.png', 1440, 900, null, true);
     await shoot('02-设置中心-全屏.png', 1440, 900, async (page) => {
-        await page.click('#unrivalOpenSettings');
+        await page.click('#unrivalOpenSettingsLocal');
         // 设置中心是整屏浮层（内部滚动），要拍整页就得先把它改成「随内容长高」
         await page.evaluate(() => {
             const v = document.getElementById('unrivalSettingsView');
@@ -113,7 +113,7 @@ const BROWSERS = [
         });
     }, true);
     await shoot('03-设置中心-窄屏.png', 430, 900, async (page) => {
-        await page.click('#unrivalOpenSettings');
+        await page.click('#unrivalOpenSettingsLocal');
         await page.evaluate(() => {
             const v = document.getElementById('unrivalSettingsView');
             v.style.position = 'absolute';
@@ -123,16 +123,17 @@ const BROWSERS = [
     }, true);
     await shoot('04-运行面板-窄屏.png', 430, 900, null, true);
     await shoot('05-设置中心-下半屏.png', 1440, 900, async (page) => {
-        await page.click('#unrivalOpenSettings');
+        await page.click('#unrivalOpenSettingsLocal');
         await page.waitForTimeout(200);
-        // 滚到「考试端」那一组，拍下半屏（直播 / 阅读 / 考试端 / 高级与调试）
+        // 滚到「考试」那一组，拍下半屏（直播 / 阅读 / 考试 / 高级与调试）
         await page.evaluate(() => {
-            const v = document.getElementById('unrivalSettingsView');
             const box = document.querySelector('[data-cfg-group="exam"]');
-            if (v && box) {
-                let top = 0, n = box;
-                while (n && n !== v) { top += n.offsetTop; n = n.offsetParent; }
-                v.scrollTop = Math.max(0, top - 80);
+            if (box) {
+                let target = box;
+                while (target && (!target.className || target.className.indexOf('panel') < 0)) {
+                    target = target.parentNode;
+                }
+                try { (target || box).scrollIntoView({ block: 'start' }); } catch (e) { }
             }
         });
         await page.waitForTimeout(200);

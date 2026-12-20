@@ -37,7 +37,11 @@ function sliceModule(startMark, endMark) {
 section('1) 面板区块顺序（v1.13.0 重排：运行视图在前 → 设置中心在后）');
 // 只取「章节列表页」这一块面板 HTML —— 脚本里还有另一个独立页面（挂机小助手页），
 // 它也有自己的任务列表/运行日志，整文件计数会误判。
-const pm = src.match(/_d\.getElementsByTagName\("html"\)\[0\]\.innerHTML = `([\s\S]*?)`;/);
+// v1.13.1 起：面板模板被抽成顶层变量 UNRIVAL_PANEL_HTML（运行面板与独立设置页共用），
+// 两种形态都要能取到 —— 否则这里会误取到「挂机小助手页」那个模板。
+const pmVar = src.match(/var UNRIVAL_PANEL_HTML = `([\s\S]*?)`;/);
+const pmOld = src.match(/_d\.getElementsByTagName\("html"\)\[0\]\.innerHTML = `([\s\S]*?)`;/);
+const pm = pmVar || pmOld;
 t('能定位到面板 HTML', !!pm, true);
 const panelHtml = pm ? pm[1] : '';
 // v1.13.0：配置全部搬进「设置中心」（一个独立的全屏页面），运行面板只留
@@ -51,7 +55,8 @@ const order = [
     ['章节测验与作业', '<div class="panel-heading">章节测验与作业</div>'],
     ['直播任务点', '<div class="panel-heading">直播任务点</div>'],
     ['阅读助手', '<div class="panel-heading">阅读助手</div>'],
-    ['考试端', '<div class="panel-heading">考试端</div>'],
+    // v1.13.1：「考试端」改名「考试」（学习通自己有考试客户端，本脚本只管网页端）
+    ['考试', '<div class="panel-heading">考试</div>'],
     ['高级与调试', '<div class="panel-heading">高级与调试</div>']
 ];
 const idx = order.map(o => panelHtml.indexOf(o[1]));

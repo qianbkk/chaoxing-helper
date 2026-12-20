@@ -79,7 +79,7 @@ examDom.log = function () { };
 
 // ---------------------------------------------------------------- 1) 版本号与模块标记
 section('1) 版本号与模块标记');
-t('@version 为 1.13.0-AI', src.includes('// @version      1.13.0-AI'), true);
+t('@version 为 1.13.1-AI', src.includes('// @version      1.13.1-AI'), true);
 t('旧的 1.12.8-AI 版本号已不存在', src.includes('// @version      1.12.8-AI'), false);
 t('v1.12.9 考试端模块在', modCode.length > 1000, true);
 t('v1.12.8 的旧模块标记已被整段替换', src.includes('v1.12.8 考试端（面板可控 + 预览页停手）开始'), false);

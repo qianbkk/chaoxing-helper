@@ -62,7 +62,7 @@ src/baseline/chaoxing-helper.base.js
 
 ## 模块文件：活源码 vs 历史快照
 
-`src/modules/` 里放着 **36 个**模块文件（v1.13.0 核实），但**真正决定发布件内容的只有 16 个**。
+`src/modules/` 里放着 **39 个**模块文件（v1.13.1 核实），但**真正决定发布件内容的只有 16 个**。
 判据有两条，按顺序问：
 
 1. **补丁脚本有没有用 `Join-Path $root 'src\modules\…'` 把它读进去？**
@@ -89,11 +89,11 @@ src/baseline/chaoxing-helper.base.js
 | `exam.v1.12.5.js` | `patch-v1.12.5.ps1` | 考试端（`var examDom = {...}`）：**多策略识别**（S1 详情页式 → S2 新版学生端式 → S3 结构启发式，按题干去重）+ 置信度校验 + 点击后回读 + **只读 DOM 探针** |
 | `exam.v1.12.7.js` | `patch-v1.12.7.ps1` | 考试端 v1.12.7：按**实测的真实答题页**重做 —— answerPage 策略（题块 `.questionLi[data=qid]`、选项行 `.stem_answer .answerBg` + 字母 `span[data]` + 正文 `.answer_p`）、填空/简答走页面 UEditor、翻页只点「下一题」（「下一步」停手）、判「已选」只看字母 span 的 class（**页面的 `aria-checked` 是服务端旧值**）、点完回读 `#answer<qid>` |
 | `exam.v1.12.9.js` | `patch-v1.12.9.ps1` | 考试端 v1.12.9：**AI 不通时看得见 + 兜底可配** —— 失败原因（HTTP 状态码 + 服务端文案，如 MiniMax 的 429/2056）一路透传到日志；**兜底策略可配**（GM 键 `unrivalAiFallback`，默认 `keep` = 保留原答案、不作答）。`aiErrorText()` 放在**模块级**（不在 `examDom` 里），面板「测试连通性」与考试端共用 |
-| `cfg.v1.13.0.js` | `patch-v1.13.0.ps1` | **统一配置存储**：27 项设置的 schema + 取值门面 + 导出 / 导入 / 恢复默认 |
-| `settings.v1.13.0.js` | `patch-v1.13.0.ps1` | **设置中心**：独立全屏设置页（`#/settings`），8 个分组、即时保存 |
-| `panel.v1.13.0.html` | `patch-v1.13.0.ps1` | **面板 HTML 整块**（不是 JS，是 HTML）：运行视图瘦身 + 设置中心骨架；改面板要改它 |
+| `cfg.v1.13.1.js` | `patch-v1.13.1.ps1` | **统一配置存储**：27 项设置的 schema + 取值门面 + 导出 / 导入 / 恢复默认 + `watchRemoteChanges()` 跨标签页同步 |
+| `settings.v1.13.1.js` | `patch-v1.13.1.ps1` | **设置中心**：即时保存、8 个分组；**独立设置页**（`isStandalonePage()` / `initStandalone()` / `openStandalone()`）+ AI 供应商适配 |
+| `panel.v1.13.1.html` | `patch-v1.13.1.ps1` | **面板 HTML 整块**（不是 JS，是 HTML）：运行视图 + 设置中心骨架 + 顶栏两个入口（打开独立页 / 本页设置）；改面板要改它 |
 
-### ② 过渡版本（6 个）—— 被读入，但输出已被整段替换
+### ② 过渡版本（9 个）—— 被读入，但输出已被整段替换
 
 | 文件 | 被谁读入 | 被谁替换掉 |
 |---|---|---|
@@ -103,6 +103,9 @@ src/baseline/chaoxing-helper.base.js
 | `exam.v1.12.4.js` | `patch-v1.12.4.ps1` | `patch-v1.12.5.ps1` |
 | `exam.v1.12.8.js` | `patch-v1.12.8.ps1` | `patch-v1.12.9.ps1` |
 | `panel.v1.12.6.html` | `patch-v1.12.6.ps1` | `patch-v1.13.0.ps1` |
+| `cfg.v1.13.0.js` | `patch-v1.13.0.ps1` | `patch-v1.13.1.ps1` |
+| `settings.v1.13.0.js` | `patch-v1.13.0.ps1` | `patch-v1.13.1.ps1` |
+| `panel.v1.13.0.html` | `patch-v1.13.0.ps1` | `patch-v1.13.1.ps1` |
 
 > ⚠️ **别删** —— 它们是「改动过程可审计」的证据。
 > ⚠️ **改它们不会进发布件** —— 要改现在的行为，去改上面 ① 里的对应文件。
@@ -126,20 +129,22 @@ src/baseline/chaoxing-helper.base.js
 > 留着的理由：改动过程可审计 —— 想知道某个模块是哪一版引入的、上一版长什么样，
 > 直接看这些快照 + `git log`，比翻聊天记录可靠。
 >
-> 核对方法（结论随时可复现，v1.13.0 用这段脚本重新数过一遍）：
+> 核对方法（结论随时可复现，v1.13.1 用这段脚本重新数过一遍）：
 > ```powershell
 > $all = Get-ChildItem src\modules -File | ForEach-Object { $_.Name }
 > $refs = Select-String -Path src\patches\*.ps1 -Pattern "src\\modules\\([^']+)" -AllMatches |
 >         ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
 > "目录里 " + $all.Count + " 个；被补丁读入 " + $refs.Count + " 个"
-> # ⇒ 36 = 活源码 16 + 过渡版本 6 + 早期链 6 + 历史快照 8
+> # ⇒ 39 = 活源码 16 + 过渡版本 9 + 早期链 6 + 历史快照 8
 > ```
 > ⚠️ 更正：本节此前写的是「33 个文件 / 18 个活源码 / 16 个历史快照」——
 > 那是 v1.12.9 的数（当时目录里 33 个文件），v1.13.0 加了
-> `cfg.v1.13.0.js` / `settings.v1.13.0.js` / `panel.v1.13.0.html` 三个文件，于是变成 36 个；
+> `cfg.v1.13.0.js` / `settings.v1.13.0.js` / `panel.v1.13.0.html` 三个文件，于是变成 36 个，
+> v1.13.1 又加了 `cfg.v1.13.1.js` / `settings.v1.13.1.js` / `panel.v1.13.1.html` 三个 ⇒ 39 个；
 > 「活源码」的口径也一并收紧成「真正决定发布件内容」= 16 个
 > （`live.v1.12.0` / `liveplayer.v1.12.1` / `liveplayer.v1.12.2` / `exam.v1.12.4` /
-> `exam.v1.12.8` / `panel.v1.12.6` 这 6 个读得进去，但输出被整段替换，归入 ② 过渡版本）。
+> `exam.v1.12.8` / `panel.v1.12.6` / `cfg.v1.13.0` / `settings.v1.13.0` / `panel.v1.13.0`
+> 这 9 个读得进去，但输出被整段替换，归入 ② 过渡版本）。
 
 ## 基线是什么
 

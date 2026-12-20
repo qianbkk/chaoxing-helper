@@ -35,20 +35,26 @@ function sliceModule(startMark, endMark) {
     return src.slice(s, e);
 }
 
-const cfgCode = sliceModule(
-    '//==================== v1.13.0 统一配置存储开始 ====================',
-    '//==================== v1.13.0 统一配置存储结束 ====================');
-const setCode = sliceModule(
-    '//==================== v1.13.0 设置中心开始 ====================',
-    '//==================== v1.13.0 设置中心结束 ====================');
+// v1.13.1 起：模块换成了 v1.13.1 的版本（v1.13.0 的模块文件在仓库里保留作审计痕迹），
+// 这里按「当前版本」取，免得每发一版都要改一遍标记。
+function sliceModuleVer(prefix) {
+    const s = new RegExp('/\\/=+ v1\\.13\\.\\d+ ' + prefix + ' ?开始 =+').exec(src);
+    const e = new RegExp('/\\/=+ v1\\.13\\.\\d+ ' + prefix + ' ?结束 =+').exec(src);
+    if (!s || !e) { console.error('未找到模块标记: ' + prefix); process.exit(1); }
+    return src.slice(s.index, e.index + e[0].length);
+}
+const cfgCode = sliceModuleVer('统一配置存储');
+const setCode = sliceModuleVer('设置中心');
 
-const pm = src.match(/_d\.getElementsByTagName\("html"\)\[0\]\.innerHTML = `([\s\S]*?)`;/);
+const pmVar = src.match(/var UNRIVAL_PANEL_HTML = `([\s\S]*?)`;/);
+const pmOld = src.match(/_d\.getElementsByTagName\("html"\)\[0\]\.innerHTML = `([\s\S]*?)`;/);
+const pm = pmVar || pmOld;
 t('能定位到面板 HTML', !!pm, true);
 const panelHtml = pm ? pm[1] : '';
 
 // =============================================================================
 section('1) 版本与构建输入');
-t('@version 为 1.13.0-AI', src.includes('// @version      1.13.0-AI'), true);
+t('@version 为 1.13.1-AI', src.includes('// @version      1.13.1-AI'), true);
 t('旧的 1.12.9-AI 已不存在', src.includes('// @version      1.12.9-AI'), false);
 t('统一配置存储模块存在', cfgCode.length > 1000, true);
 t('设置中心模块存在', setCode.length > 1000, true);

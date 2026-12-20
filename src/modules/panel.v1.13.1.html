@@ -1,0 +1,501 @@
+<div class="col-md-10 col-md-offset-1">
+    <div class="header clearfix">
+        <h3 id="unrivalTitle" class="text-muted" style="margin-top: 20px;margin-bottom: 0;float: left;">超星学习通小助手 <span id="unrivalVer">v?</span>（AI 版）&ensp;<span style="font-size:12px;font-weight:normal;">qianbkk</span></h3><div id="onlineNum"></div>
+    </div>
+    <hr style="margin-top: 10px;margin-bottom: 16px;">
+
+    <!-- ==================== 运行视图（v1.13.0：只管跑） ==================== -->
+    <div class="unrival-topbar">
+        <span class="unrival-topbar-hint">设置已经搬进<b>设置中心</b>了，改完<b>即时保存</b>到本机浏览器；这个页面只负责跑。</span>
+        <div class="unrival-actions">
+            <!-- v1.13.1：主按钮新开一个独立标签页（设置中心可以是单独一个浏览器页面） -->
+            <a id="unrivalOpenSettings" class="btn btn-default">打开设置中心</a>
+            <!-- v1.13.1：浮层保留 —— 已经在本页了就别再开标签，点了在本页展开整屏设置 -->
+            <a id="unrivalOpenSettingsLocal" class="btn btn-default btn-xs" title="不新开标签，直接在本页展开设置中心">本页设置</a>
+        </div>
+    </div>
+    <div class="unrival-mainrow">
+        <div class="unrival-maincol">
+            <!-- ============ 运行日志 ============ -->
+            <div class="panel panel-info" id="logPanel">
+                <div class="panel-heading">运行日志</div>
+                <div class="panel-body">
+                    <div class="unrival-actions" style="justify-content:flex-end;margin-bottom:6px;">
+                        <a id='clearLogButton' class="btn btn-default btn-xs">清空运行日志</a>
+                    </div>
+                    <div id="result" style="overflow:auto;line-height: 30px;">
+                        <div id="log">
+                            <span style="color: red">[00:00:00] [系统] 如果这条提示还在，说明页面出错了，请联系作者</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============ 任务列表 ============ -->
+            <div class="panel panel-info" id="jobPanel">
+                <div class="panel-heading">任务列表</div>
+                <div class="panel-body" id='joblist'>
+                </div>
+            </div>
+        </div>
+
+        <!-- ============ 右栏：运行控制 ============ -->
+        <div class="unrival-sidecol">
+            <div class="panel panel-primary" id="runCtlPanel">
+                <div class="panel-heading">运行控制</div>
+                <div class="panel-body">
+                    <a id='pauseStartButton' class="btn btn-success btn-lg btn-block" aria-disabled="true">开始/继续</a>
+                    <a id='pauseToggleButton' class="btn btn-danger btn-sm btn-block" style="margin-top:8px;">暂停</a>
+                    <div style="margin-top:12px;text-align:center;font-size:13px;color:#666;">
+                        当前状态：<span id="pauseStatusText">运行中</span>
+                    </div>
+                    <p class="unrival-hint" style="text-align:center;">「开始/继续」恢复自动运行，「暂停」立即挂起。</p>
+                </div>
+            </div>
+
+            <!-- ============ 当前配置摘要 ============ -->
+            <div class="panel panel-info" id="cfgSummaryPanel">
+                <div class="panel-heading">当前配置</div>
+                <div class="panel-body">
+                    <div id="unrivalCfgSummary" class="unrival-chips"></div>
+                    <p class="unrival-hint" style="margin-top:8px;">点任意一项，直接跳到设置中心里对应的那一组。</p>
+                    <div class="unrival-actions" style="margin-top:10px;">
+                        <a id='videoTimeButton' class="btn btn-default btn-xs">查看学习进度</a>
+                        <a id='backGround' class="btn btn-default btn-xs">激活挂机</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 设置中心（v1.13.0：单独的设置页面） ==================== -->
+    <div class="unrival-settings" id="unrivalSettingsView">
+        <div class="unrival-settings-head">
+            <div class="unrival-settings-title" id="unrivalSettingsTitle">设置中心<small>改动即时保存到本机浏览器（不联网、不上传）</small></div>
+            <div class="unrival-actions">
+                <span id="unrivalCfgSavedAt" class="unrival-saved">尚未改动</span>
+                <a id="unrivalCfgExport" class="btn btn-default btn-xs">导出配置</a>
+                <a id="unrivalCfgImport" class="btn btn-default btn-xs">导入配置</a>
+                <a id="unrivalCfgReset" class="btn btn-default btn-xs">恢复默认</a>
+                <a id="unrivalCloseSettings" class="btn btn-default unrival-primary">返回运行面板</a>
+            </div>
+        </div>
+
+        <div class="unrival-settings-io" id="unrivalCfgIo" style="display:none;">
+            <p class="unrival-hint">下面就是一份完整的配置备份：复制走它就是一份存档，在别的设备上把它粘回来再点「按上面这份导入」即可。</p>
+            <textarea id="unrivalCfgText" rows="8" spellcheck="false"></textarea>
+            <div class="unrival-actions" style="margin-top:8px;">
+                <a id="unrivalCfgCopy" class="btn btn-default btn-xs">复制到剪贴板</a>
+                <a id="unrivalCfgDoImport" class="btn btn-default btn-xs">按上面这份导入</a>
+                <a id="unrivalCfgIoClose" class="btn btn-default btn-xs">收起</a>
+            </div>
+        </div>
+
+        <div class="unrival-settings-body">
+            <nav class="unrival-settings-nav" id="unrivalSettingsNav"></nav>
+            <div class="unrival-settings-main">
+
+                <!-- ============ 播放与刷课 ============ -->
+                <div class="panel panel-info" id="normalQuery">
+                    <div class="panel-heading">播放与刷课</div>
+                    <div class="panel-body">
+                        <p class="unrival-lead">刷课这一段的三个开关：倍速多快、已完成的要不要重看、遇到做不了的任务要不要跳过继续推进。</p>
+                        <div class="unrival-cfg-rows" data-cfg-group="play">
+                            <div class="unrival-cfg-row" data-cfg-key="rate">
+                                <div class="unrival-cfg-head">
+                                    <span class="unrival-cfg-title"></span>
+                                    <div class="unrival-cfg-ctl">
+                                        <input type="number" id="unrivalRate">
+                                        <span class="unrival-cfg-unit"></span>
+                                    </div>
+                                </div>
+                                <p class="unrival-cfg-desc"></p>
+                            </div>
+                            <div class="unrival-cfg-row" data-cfg-key="review">
+                                <label class="unrival-switch">
+                                    <input type="checkbox" id="reviewModeButton">
+                                    <span class="unrival-switch-box"></span>
+                                    <span>
+                                        <span class="unrival-switch-label"></span>
+                                        <span class="unrival-switch-desc"></span>
+                                    </span>
+                                </label>
+                            </div>
+                            <div class="unrival-cfg-row" data-cfg-key="autoRun">
+                                <label class="unrival-switch">
+                                    <input type="checkbox" id="unrivalAutoRun">
+                                    <span class="unrival-switch-box"></span>
+                                    <span>
+                                        <span class="unrival-switch-label"></span>
+                                        <span class="unrival-switch-desc"></span>
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============ 题库 / AI 接口（左右并排） ============ -->
+                <div class="unrival-grid">
+                    <div class="panel panel-info" id="ctPanel">
+                        <div class="panel-heading">题库</div>
+                        <div class="panel-body">
+                            <p class="unrival-lead">三个免费源同时查，按选项文字相似度匹配；查不到才转 AI。</p>
+                            <div class="unrival-cfg-rows" data-cfg-group="bank">
+                                <div class="unrival-cfg-row" data-cfg-key="ctToken">
+                                    <div class="unrival-cfg-head">
+                                        <span class="unrival-cfg-title"></span>
+                                        <div class="unrival-cfg-ctl">
+                                            <input type="password" id="unrivalCtToken">
+                                        </div>
+                                    </div>
+                                    <p class="unrival-cfg-desc"></p>
+                                </div>
+                                <div class="unrival-cfg-row" data-cfg-key="accuracy">
+                                    <div class="unrival-cfg-head">
+                                        <span class="unrival-cfg-title"></span>
+                                        <div class="unrival-cfg-ctl">
+                                            <input type="number" id="unrivalAccuracy" min="0" max="100">
+                                            <span class="unrival-cfg-unit"></span>
+                                        </div>
+                                    </div>
+                                    <p class="unrival-cfg-desc"></p>
+                                </div>
+                                <div class="unrival-cfg-row" data-cfg-key="jumpType">
+                                    <div class="unrival-cfg-head">
+                                        <span class="unrival-cfg-title"></span>
+                                        <div class="unrival-cfg-ctl">
+                                            <select id="unrivalJumpType">
+                                                <option value="1">遍历（做完一节自动翻到下一节）</option>
+                                                <option value="2">不跳转（只做当前这一节）</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <p class="unrival-cfg-desc"></p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="panel panel-info" id="aiPanel">
+                        <div class="panel-heading">AI 接口</div>
+                        <div class="panel-body">
+                            <p class="unrival-lead">题库查不到时的兜底作答。可以存多套供应商，用下拉切换当前生效的那一套。</p>
+                            <div class="unrival-field">
+                                <span>当前供应商</span>
+                                <select id="unrivalAiProviderSel" style="max-width:340px;"></select>
+                            </div>
+                            <div class="unrival-actions" style="margin-bottom:10px;">
+                                <a id="addAiProviderButton" class="btn btn-default btn-xs">新增供应商</a>
+                                <a id="delAiProviderButton" class="btn btn-default btn-xs">删除当前供应商</a>
+                                <a id="testAiButton" class="btn btn-default btn-xs">测试连通性</a>
+                                <span id="aiStatusText" class="unrival-status warn">未配置</span>
+                            </div>
+                            <div class="unrival-cfg-rows" data-cfg-group="ai">
+                                <div class="unrival-cfg-row" data-cfg-key="aiProviderName">
+                                    <div class="unrival-cfg-head">
+                                        <span class="unrival-cfg-title"></span>
+                                        <div class="unrival-cfg-ctl">
+                                            <input type="text" id="unrivalAiProviderName">
+                                        </div>
+                                    </div>
+                                    <p class="unrival-cfg-desc"></p>
+                                </div>
+                                <div class="unrival-cfg-row" data-cfg-key="aiBaseUrl">
+                                    <div class="unrival-cfg-head">
+                                        <span class="unrival-cfg-title"></span>
+                                        <div class="unrival-cfg-ctl">
+                                            <input type="text" id="unrivalAiBaseUrl">
+                                        </div>
+                                    </div>
+                                    <p class="unrival-cfg-desc"></p>
+                                </div>
+                                <div class="unrival-cfg-row" data-cfg-key="aiModel">
+                                    <div class="unrival-cfg-head">
+                                        <span class="unrival-cfg-title"></span>
+                                        <div class="unrival-cfg-ctl">
+                                            <input type="text" id="unrivalAiModel">
+                                        </div>
+                                    </div>
+                                    <p class="unrival-cfg-desc"></p>
+                                </div>
+                                <div class="unrival-cfg-row" data-cfg-key="aiKey">
+                                    <div class="unrival-cfg-head">
+                                        <span class="unrival-cfg-title"></span>
+                                        <div class="unrival-cfg-ctl">
+                                            <input type="password" id="unrivalAiKey">
+                                        </div>
+                                    </div>
+                                    <p class="unrival-cfg-desc"></p>
+                                </div>
+                                <div class="unrival-cfg-row" data-cfg-key="aiFallback">
+                                    <div class="unrival-cfg-head">
+                                        <span class="unrival-cfg-title"></span>
+                                        <div class="unrival-cfg-ctl">
+                                            <select id="unrivalAiFallback">
+                                                <option value="keep">保留原答案，不作答</option>
+                                                <option value="first">只选第一项</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <p class="unrival-cfg-desc"></p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============ 章节测验与作业 ============ -->
+                <div class="panel panel-info" id="workAutoPanel">
+                    <div class="panel-heading">章节测验与作业</div>
+                    <div class="panel-body">
+                        <p class="unrival-lead">前三个开关决定<b>要不要进</b>、进去之后<b>提不提交</b>；后两个决定进到作业页之后<b>谁来答</b>。</p>
+                        <div class="unrival-cfg-rows" data-cfg-group="quiz">
+                            <div class="unrival-cfg-row" data-cfg-key="doWork">
+                                <label class="unrival-switch">
+                                    <input type="checkbox" id="autoDoWorkButton">
+                                    <span class="unrival-switch-box"></span>
+                                    <span>
+                                        <span class="unrival-switch-label"></span>
+                                        <span class="unrival-switch-desc"></span>
+                                    </span>
+                                </label>
+                            </div>
+                            <div class="unrival-cfg-row" data-cfg-key="autoSubmit">
+                                <label class="unrival-switch">
+                                    <input type="checkbox" id="autoSubmitButton">
+                                    <span class="unrival-switch-box"></span>
+                                    <span>
+                                        <span class="unrival-switch-label"></span>
+                                        <span class="unrival-switch-desc"></span>
+                                    </span>
+                                </label>
+                            </div>
+                            <div class="unrival-cfg-row" data-cfg-key="autoSave">
+                                <label class="unrival-switch">
+                                    <input type="checkbox" id="autoSaveButton">
+                                    <span class="unrival-switch-box"></span>
+                                    <span>
+                                        <span class="unrival-switch-label"></span>
+                                        <span class="unrival-switch-desc"></span>
+                                    </span>
+                                </label>
+                            </div>
+                            <div class="unrival-cfg-row" data-cfg-key="workAuto">
+                                <label class="unrival-switch">
+                                    <input type="checkbox" id="unrivalWorkAuto">
+                                    <span class="unrival-switch-box"></span>
+                                    <span>
+                                        <span class="unrival-switch-label"></span>
+                                        <span class="unrival-switch-desc"></span>
+                                    </span>
+                                </label>
+                            </div>
+                            <div class="unrival-cfg-row" data-cfg-key="workSubmit">
+                                <label class="unrival-switch">
+                                    <input type="checkbox" id="unrivalWorkSubmit">
+                                    <span class="unrival-switch-box"></span>
+                                    <span>
+                                        <span class="unrival-switch-label"></span>
+                                        <span class="unrival-switch-desc"></span>
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============ 直播任务点 ============ -->
+                <div class="panel panel-info" id="livePanel">
+                    <div class="panel-heading">直播任务点</div>
+                    <div class="panel-body">
+                        <p class="unrival-lead">在后台标签页打开官方回放页并盯服务端账本，到达标线判完成。<b>实测服务端只认心跳、不校验视频是否真在播</b>，开不开由你决定。</p>
+                        <div class="unrival-cfg-rows" data-cfg-group="live">
+                            <div class="unrival-cfg-row" data-cfg-key="liveAssist">
+                                <label class="unrival-switch">
+                                    <input type="checkbox" id="unrivalLiveAssist">
+                                    <span class="unrival-switch-box"></span>
+                                    <span>
+                                        <span class="unrival-switch-label"></span>
+                                        <span class="unrival-switch-desc"></span>
+                                    </span>
+                                </label>
+                            </div>
+                            <div class="unrival-cfg-row" data-cfg-key="liveRatio">
+                                <div class="unrival-cfg-head">
+                                    <span class="unrival-cfg-title"></span>
+                                    <div class="unrival-cfg-ctl">
+                                        <input type="number" id="unrivalLiveRatio" min="0.1" max="1" step="0.05">
+                                    </div>
+                                </div>
+                                <p class="unrival-cfg-desc"></p>
+                            </div>
+                            <div class="unrival-cfg-row" data-cfg-key="liveMode">
+                                <div class="unrival-cfg-head">
+                                    <span class="unrival-cfg-title"></span>
+                                    <div class="unrival-cfg-ctl">
+                                        <select id="unrivalLiveMode">
+                                            <option value="play">真实播放（后台回放页真播，脚本按官方节奏补发心跳兜底）</option>
+                                            <option value="auto">无人值守（不打开回放页、不播放视频，只发心跳计分）</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <p class="unrival-cfg-desc"></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============ 阅读助手 ============ -->
+                <div class="panel panel-info" id="readPanel">
+                    <div class="panel-heading">阅读助手</div>
+                    <div class="panel-body">
+                        <p class="unrival-lead">打开阅读正文页后自动逐段滚着读完，往下滚才加载出来的后半篇也读。<b>全程只滚动，不发任何完成上报请求</b>。</p>
+                        <div class="unrival-cfg-rows" data-cfg-group="read">
+                            <div class="unrival-cfg-row" data-cfg-key="readAssist">
+                                <label class="unrival-switch">
+                                    <input type="checkbox" id="unrivalReadAssist">
+                                    <span class="unrival-switch-box"></span>
+                                    <span>
+                                        <span class="unrival-switch-label"></span>
+                                        <span class="unrival-switch-desc"></span>
+                                    </span>
+                                </label>
+                            </div>
+                            <div class="unrival-cfg-row" data-cfg-key="readSpeed">
+                                <div class="unrival-cfg-head">
+                                    <span class="unrival-cfg-title"></span>
+                                    <div class="unrival-cfg-ctl">
+                                        <input type="number" id="unrivalReadSpeed" min="0.3" max="10" step="0.1">
+                                        <span class="unrival-cfg-unit"></span>
+                                    </div>
+                                </div>
+                                <p class="unrival-cfg-desc"></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============ 考试（v1.13.1：只管网页端） ============ -->
+                <div class="panel panel-info" id="examPanel">
+                    <div class="panel-heading">考试</div>
+                    <div class="panel-body">
+                        <p class="unrival-lead">这一组只管<b>网页端</b>的考试与作业（<b>学习通 App 客户端的考试不在范围内</b>）；进考试页才生效，<b>只作答、不自动交卷</b>（考试页切屏或离开超阈值会强制收卷，交卷仍需人工）。</p>
+                        <div class="unrival-cfg-rows" data-cfg-group="exam">
+                            <div class="unrival-cfg-row" data-cfg-key="exExam">
+                                <label class="unrival-switch">
+                                    <input type="checkbox" id="unrivalExExam">
+                                    <span class="unrival-switch-box"></span>
+                                    <span>
+                                        <span class="unrival-switch-label"></span>
+                                        <span class="unrival-switch-desc"></span>
+                                    </span>
+                                </label>
+                            </div>
+                            <div class="unrival-cfg-row" data-cfg-key="exExamProbe">
+                                <label class="unrival-switch">
+                                    <input type="checkbox" id="unrivalExExamProbe">
+                                    <span class="unrival-switch-box"></span>
+                                    <span>
+                                        <span class="unrival-switch-label"></span>
+                                        <span class="unrival-switch-desc"></span>
+                                    </span>
+                                </label>
+                            </div>
+                            <div class="unrival-cfg-row" data-cfg-key="exExamForce">
+                                <label class="unrival-switch">
+                                    <input type="checkbox" id="unrivalExExamForce">
+                                    <span class="unrival-switch-box"></span>
+                                    <span>
+                                        <span class="unrival-switch-label"></span>
+                                        <span class="unrival-switch-desc"></span>
+                                    </span>
+                                </label>
+                            </div>
+                            <div class="unrival-cfg-row" data-cfg-key="exPaste">
+                                <label class="unrival-switch">
+                                    <input type="checkbox" id="unrivalExPaste">
+                                    <span class="unrival-switch-box"></span>
+                                    <span>
+                                        <span class="unrival-switch-label"></span>
+                                        <span class="unrival-switch-desc"></span>
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============ 高级与调试 ============ -->
+                <div class="panel panel-warning" id="debugPanel">
+                    <div class="panel-heading">高级与调试</div>
+                    <div class="panel-body">
+                        <p class="unrival-lead">仅开发时使用：需先在本机运行 log-sink（端口 8124）。开启后面板日志实时落盘，并可用 POST /__cmd 远程操控脚本。</p>
+                        <div class="unrival-cfg-rows" data-cfg-group="dev">
+                            <div class="unrival-cfg-row" data-cfg-key="dbgEnabled">
+                                <label class="unrival-switch">
+                                    <input type="checkbox" id="unrivalDbgEnabled">
+                                    <span class="unrival-switch-box"></span>
+                                    <span>
+                                        <span class="unrival-switch-label"></span>
+                                        <span class="unrival-switch-desc"></span>
+                                    </span>
+                                </label>
+                            </div>
+                            <div class="unrival-cfg-row" data-cfg-key="dbgSink">
+                                <div class="unrival-cfg-head">
+                                    <span class="unrival-cfg-title"></span>
+                                    <div class="unrival-cfg-ctl">
+                                        <input type="text" id="unrivalDbgSink">
+                                    </div>
+                                </div>
+                                <p class="unrival-cfg-desc"></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============ 旧面板的保存处理器（兼容层，页面上不显示） ============
+         v1.13.0 起设置中心是「即时保存」的，但**真正写盘的还是这几个处理器**
+         （它们负责更新运行时全局变量、写日志、处理暂停态下的翻章模式…）。
+         设置中心只是触发它们，所以运行时行为与改动前逐字一致。
+         保留在 DOM 里而不是删掉，是为了不改动那套已经跑了很多版的落盘逻辑。
+         v1.13.1：独立设置页上没有这些处理器（那里没有运行中的脚本），
+         设置中心会走「兜底写盘」—— 写的还是同一批 GM 键。 -->
+    <div class="unrival-legacy-save" style="display:none;">
+        <a id='updateRateButton' class="btn btn-default">保存倍速</a>
+        <a id='saveCtButton' class="btn btn-default">保存题库设置</a>
+        <a id='saveAiButton' class="btn btn-default">保存AI设置</a>
+        <a id='saveWorkAutoButton' class="btn btn-default">保存自动作答设置</a>
+        <a id='saveExButton' class="btn btn-default">保存附加功能设置</a>
+        <a id='saveDbgButton' class="btn btn-default">保存调试设置</a>
+        <span id="ctStatusText" class="unrival-status ok">已保存</span>
+        <span id="workAutoStatusText" class="unrival-status ok">已开启</span>
+        <span id="exStatusText" class="unrival-status">全部关闭</span>
+        <span id="dbgStatusText" class="unrival-status">已关闭</span>
+        <a id='fuckMeModeButton' class="btn btn-default" target="view_window" title="当前版本没有接通" style="display:none;">后台挂机</a>
+    </div>
+
+    <!-- ============ 学习进度（默认隐藏）============ -->
+    <div class="panel panel-info" id='videoTime' style="display: none;height: 300px;">
+        <div class="panel-heading">学习进度</div>
+        <div class="panel-body" style="height: 100%;">
+            <iframe id="videoTimeContent" src="" frameborder="0" scrolling="auto"
+                style="width: 100%;height: 85%;"></iframe>
+        </div>
+    </div>
+
+    <!-- ============ 章节测试（默认隐藏）============ -->
+    <div class="panel panel-info" id='workPanel' style="display: none;height: 520px;">
+        <div class="panel-heading">章节测试</div>
+        <div class="panel-body" id='workWindow' style="height: 100%;">
+            <iframe id="frame_content" name="frame_content" src="" frameborder="0" scrolling="auto"
+                style="width: 100%;height: 95%;"></iframe>
+        </div>
+    </div>
+</div>
+    </div>
+    </body>
+</html>

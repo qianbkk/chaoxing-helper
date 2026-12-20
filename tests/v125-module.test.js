@@ -387,7 +387,7 @@ function useDoc(doc) { sandbox._d = doc; }
 
 // =============================================================================
 section('1) 版本号与模块标记');
-t('@version 为 1.13.0-AI', src.includes('// @version      1.13.0-AI'), true);
+t('@version 为 1.13.1-AI', src.includes('// @version      1.13.1-AI'), true);
 t('存在 v1.12.5 考试端模块起始标记', src.includes(START), true);
 t('存在 v1.12.5 考试端模块结束标记', src.includes(END), true);
 t('v1.12.4 的考试端模块已被整段替换',
@@ -662,7 +662,7 @@ t('探针只读：不修改 DOM', /\.remove\(\)/.test(modCodeNoComment.slice(mod
 t('考试端默认仍然关闭', src.includes("GM_getValue('unrivalExExam', '0') == '1'"), true);
 t('兜底只选第一项（不是多选全选）', modCodeNoComment.indexOf('var pick = [0];') >= 0, true);
 t('代码里没有「把全部选项塞进 pick」的旧写法', modCodeNoComment.indexOf('pick.push(j)') >= 0, false);
-t('面板项仍写明「不自动交卷」', src.includes('考试/作业端自动作答（只作答，不自动交卷）'), true);
+t('面板项仍写明「不自动交卷」', src.includes('网页考试/作业自动作答（只作答，不自动交卷）'), true);
 t('extras.init 里调的是 examDom.matchExamPage', src.includes('var kind = examDom.matchExamPage(_l.pathname, _l.href);'), true);
 t('extras.init 里调的是 examDom.start', src.includes('examDom.start(kind, examMode);'), true);
 t('旧的 extras.matchExamPage 调用已消失', src.includes('this.matchExamPage(_l.pathname, _l.href)'), false);

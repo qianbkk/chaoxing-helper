@@ -44,8 +44,9 @@ const styleM = src.match(/<style id="unrivalPanelStyle">([\s\S]*?)<\/style>/);
 if (!styleM) { console.error('抽不出样式块（这个文件可能不是发布件）'); process.exit(1); }
 const style = styleM[1];
 
-/* ② 面板 HTML（在产物里是一段模板串） */
-const panelM = src.match(/_d\.getElementsByTagName\("html"\)\[0\]\.innerHTML = `([\s\S]*?)`;/);
+/* ② 面板 HTML（v1.13.1 起是顶层变量 UNRIVAL_PANEL_HTML；更早的版本是内联模板串） */
+const panelM = src.match(/var UNRIVAL_PANEL_HTML = `([\s\S]*?)`;/)
+    || src.match(/_d\.getElementsByTagName\("html"\)\[0\]\.innerHTML = `([\s\S]*?)`;/);
 if (!panelM) { console.error('抽不出面板 HTML'); process.exit(1); }
 let panel = panelM[1].replace(/\s*<\/body>\s*<\/html>\s*$/, '');
 

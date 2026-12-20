@@ -29,31 +29,33 @@ if (!fs.existsSync(distFile)) {
 }
 const src = fs.readFileSync(distFile, 'utf8');
 
+/* 版本号：从发布件的 @version 里取（免得每发一版都要手改这里） */
+const verM = /@version\s+(\S+)/.exec(src);
+if (!verM) { console.error('发布件里读不到 @version'); process.exit(1); }
+const ver = verM[1];
+
 // ① 样式
 const styleM = src.match(/<style id="unrivalPanelStyle">([\s\S]*?)<\/style>/);
 if (!styleM) { console.error('抽不出样式块'); process.exit(1); }
 const style = styleM[1];
 
-// ② 面板 HTML（模板串）
-const panelM = src.match(/_d\.getElementsByTagName\("html"\)\[0\]\.innerHTML = `([\s\S]*?)`;/);
+// ② 面板 HTML（v1.13.1 起是顶层变量 UNRIVAL_PANEL_HTML；更早的版本是内联模板串）
+const panelM = src.match(/var UNRIVAL_PANEL_HTML = `([\s\S]*?)`;/)
+    || src.match(/_d\.getElementsByTagName\("html"\)\[0\]\.innerHTML = `([\s\S]*?)`;/);
 if (!panelM) { console.error('抽不出面板 HTML'); process.exit(1); }
 let panel = panelM[1];
 // 面板片段末尾带着 </body></html>（它本来就是整页），这里去掉，外壳由本文件给
 panel = panel.replace(/\s*<\/body>\s*<\/html>\s*$/, '');
 
-// ③ 两个模块的源码
-function sliceModule(startMark, endMark) {
-    const s = src.indexOf(startMark);
-    const e = src.indexOf(endMark);
-    if (s < 0 || e < 0) { console.error('抽不出模块: ' + startMark); process.exit(1); }
-    return src.slice(s, e);
+// ③ 两个模块的源码（模块版本号会随版本走，按标记正则取，免得每发一版都要改这里）
+function sliceModule(prefix) {
+    const s = new RegExp('/\\/=+ v1\\.13\\.\\d+ ' + prefix + ' ?开始 =+').exec(src);
+    const e = new RegExp('/\\/=+ v1\\.13\\.\\d+ ' + prefix + ' ?结束 =+').exec(src);
+    if (!s || !e) { console.error('抽不出模块: ' + prefix); process.exit(1); }
+    return src.slice(s.index, e.index + e[0].length);
 }
-const cfgCode = sliceModule(
-    '//==================== v1.13.0 统一配置存储开始 ====================',
-    '//==================== v1.13.0 统一配置存储结束 ====================');
-const setCode = sliceModule(
-    '//==================== v1.13.0 设置中心开始 ====================',
-    '//==================== v1.13.0 设置中心结束 ====================');
+const cfgCode = sliceModule('统一配置存储');
+const setCode = sliceModule('设置中心');
 
 const outFile = path.resolve(root, arg('out', 'build/panel-harness.html'));
 fs.mkdirSync(path.dirname(outFile), { recursive: true });
@@ -98,7 +100,7 @@ const html = `<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0" name="viewport">
-<title>超星学习通小助手 v1.13.0 —— 面板 / 设置中心（本地静态预览）</title>
+<title>超星学习通小助手 v${ver} —— 面板 / 设置中心（本地静态预览）</title>
 <style id="unrivalPanelStyle">${style}</style>
 <link href="https://z.chaoxing.com/yanshi/css/bootstrap.min.css" rel="stylesheet">
 <style>
@@ -132,7 +134,7 @@ settingsCenter.init();
 /* ===== 模拟脚本里 htmlHook 的回填（AI 供应商那几个字段由运行时状态回填，不走 schema） ===== */
 (function () {
     var ver = document.getElementById('unrivalVer');
-    if (ver) ver.innerHTML = 'v1.13.0-AI';
+    if (ver) ver.innerHTML = 'v${ver}';
     var provs = [];
     try { provs = JSON.parse(GM_getValue('unrivalAiProviders', '[]')) || []; } catch (e) { }
     var sel = document.getElementById('unrivalAiProviderSel');

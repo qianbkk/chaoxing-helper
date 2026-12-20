@@ -27,14 +27,17 @@ if (!fs.existsSync(file)) {
 const src = fs.readFileSync(file, 'utf8');
 
 // 章节列表页的面板 HTML（产物里是模板串，第二个反引号分号处结束）
-const pm = src.match(/_d\.getElementsByTagName\("html"\)\[0\]\.innerHTML = `([\s\S]*?)`;/);
+// v1.13.1 起模板被抽成顶层变量 UNRIVAL_PANEL_HTML —— 两种形态都要能取到
+const pmVar = src.match(/var UNRIVAL_PANEL_HTML = `([\s\S]*?)`;/);
+const pmOld = src.match(/_d\.getElementsByTagName\("html"\)\[0\]\.innerHTML = `([\s\S]*?)`;/);
+const pm = pmVar || pmOld;
 t('能定位到章节列表页的面板 HTML', !!pm, true);
 const panelHtml = pm ? pm[1] : '';
 const inPanel = (s) => (panelHtml.match(new RegExp(s, 'g')) || []).length;
 
 // =============================================================================
 section('1) 版本与构建输入');
-t('@version 为 1.13.0-AI', src.includes('// @version      1.13.0-AI'), true);
+t('@version 为 1.13.1-AI', src.includes('// @version      1.13.1-AI'), true);
 t('旧的 1.12.5 版本号已不存在', src.includes('// @version      1.12.5-AI'), false);
 t('面板源码是独立的构建输入', fs.existsSync(path.join(root, 'src', 'modules', 'panel.v1.12.6.html')), true);
 t('补丁脚本存在', fs.existsSync(path.join(root, 'src', 'patches', 'patch-v1.12.6.ps1')), true);
@@ -95,7 +98,8 @@ section('4) 不变量：区块顺序、标题原文、右栏职责');
 // v1.13.0：运行视图（运行日志 + 任务列表）在前，设置中心 8 个分组在后
 const HEADS = [
     '运行日志', '任务列表', '播放与刷课', '题库', 'AI 接口',
-    '章节测验与作业', '直播任务点', '阅读助手', '考试端', '高级与调试'
+    // v1.13.1：「考试端」改名「考试」（本脚本只管网页端，App 客户端的考试不在范围内）
+    '章节测验与作业', '直播任务点', '阅读助手', '考试', '高级与调试'
 ];
 const idx = HEADS.map(h => panelHtml.indexOf('<div class="panel-heading">' + h + '</div>'));
 HEADS.forEach((h, i) => t('存在区块：' + h, idx[i] > 0, true));

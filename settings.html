@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>超星学习通小助手 · 设置中心</title>
+<!--
+  这是「独立设置页」的**静态壳**。
+
+  正常情况下，脚本（超星学习通小助手 v1.13.1+）会在这个网址上启动，
+  把整页换成真正的设置中心 —— 那些开关读写的还是同一份 ScriptCat 本地存储，
+  与学习通页面里的运行面板完全一致。
+
+  如果你看到的是这个页面（没有设置界面），说明**脚本还没装 / 没在这个网址上生效**：
+    ① 用脚本管理器（ScriptCat / 油猴）安装下面这个地址的脚本：
+         https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.1/dist/chaoxing-helper.user.js
+    ② 安装后**刷新本页**（脚本的 @match 覆盖了 cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper*）。
+    ③ 第一次在 jsDelivr 上运行时，脚本管理器可能会问「是否允许在该网站运行」，同意即可。
+
+  这一页只放静态壳、不放任何设置项：设置界面由脚本渲染，
+  这样**不会出现「壳里一份、脚本里一份」两份设置项对不上的问题**。
+-->
+<style>
+    body {
+        margin: 0; padding: 48px 20px;
+        font-family: "Microsoft YaHei", "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+        color: #333; background: #f4f6f9; line-height: 1.8;
+    }
+    .box { max-width: 720px; margin: 0 auto; background: #fff; border: 1px solid #e3e8ef; border-radius: 10px; padding: 28px 32px; }
+    h1 { font-size: 20px; margin: 0 0 6px; color: #12456f; }
+    .sub { font-size: 13px; color: #8a93a0; margin: 0 0 20px; }
+    ol { padding-left: 22px; }
+    li { margin: 6px 0; }
+    code { background: #eef2f6; border-radius: 4px; padding: 2px 6px; font-size: 13px; word-break: break-all; }
+    .tip { margin-top: 22px; font-size: 13px; color: #8a93a0; border-top: 1px solid #eef1f5; padding-top: 14px; }
+</style>
+</head>
+<body>
+<div class="box">
+    <h1>超星学习通小助手 · 设置中心</h1>
+    <p class="sub">这一页应该显示完整的设置界面。现在显示的是静态提示页 —— 说明脚本还没有在这个网址上生效。</p>
+    <ol>
+        <li>用脚本管理器（<b>ScriptCat</b> 或 油猴）安装脚本：<br>
+            <code>https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.1/dist/chaoxing-helper.user.js</code>
+        </li>
+        <li>安装完成后<b>刷新本页</b>。</li>
+        <li>若脚本管理器弹出「是否允许在该网站运行」，选择允许。</li>
+    </ol>
+    <p class="tip">
+        这一页与学习通页面里的运行面板<b>读写的是同一份本地存储</b>（脚本管理器里的 GM 值，只存在你这台电脑的这个浏览器里，不联网、不上传）。<br>
+        在这里改的设置会立刻生效；学习通页面那边也会同步更新。
+    </p>
+</div>
+</body>
+</html>
