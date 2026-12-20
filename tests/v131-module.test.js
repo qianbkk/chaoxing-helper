@@ -1,19 +1,20 @@
 // =============================================================================
 // v131-module.test.js —— v1.13.1「独立设置页 + 考试端改名考试」断言
-//   ① 版本与构建输入：v1.13.1 的三个模块文件 + 补丁脚本；v1.13.0 的文件仍在（审计痕迹）
+//   ① 版本与构建输入：v1.13.1 的模块文件仍在（审计痕迹）
 //   ② 「考试端」→「考试」：分组名 / 摘要标签 / 说明文案；
 //      **运行时日志文案一个字不许改**（考试模块的日志还是「考试端」）
-//   ③ 独立设置页：
-//      · @match 覆盖 jsDelivr；面板模板抽成顶层变量；独立页分支早退
-//      · 判定逻辑（沙箱）：什么网址算独立设置页
-//      · 独立页地址（沙箱）：tag 由脚本版本号推导
-//      · 独立页初始化（沙箱）：只渲染设置中心、写的是同一份 GM 存储
-//      · 跨标签页同步（沙箱）：只处理 remote=true 的变更
+//   ③ 面板模板抽成顶层变量 + 跨标签页同步（只处理 remote=true 的变更）
 //   ④ 发布件红线：@updateURL/@downloadURL 不得指向 127.0.0.1
+//
+//   ⚠️ **v1.13.2 起，独立设置页已下线**（用户决定：「删掉吧，保持在本页设置这里」）。
+//      与「独立设置页下线」有关的断言挪到了 tests/v132-module.test.js ——
+//      那边断言的是「这些东西**不在了**」。
+//      本文件保留的是 v1.13.1 引入、且**至今仍然成立**的那部分。
 // 运行：node tests/v131-module.test.js
 // =============================================================================
 const fs = require('fs');
 const path = require('path');
+const { versionOf, cmpVersion, panelHtmlOf, blockIndex, blockCount, blockHtml, hasId } = require('./helpers/panel');
 
 const root = path.join(__dirname, '..');
 const file = path.join(root, 'dist', 'chaoxing-helper.user.js');
@@ -48,19 +49,13 @@ const panelHtml = pmVar ? pmVar[1] : (pmOld ? pmOld[1] : '');
 
 // =============================================================================
 section('1) 版本与构建输入');
-t('@version 为 1.13.1-AI', src.includes('// @version      1.13.1-AI'), true);
-t('旧的 1.13.0-AI 已不存在', src.includes('// @version      1.13.0-AI'), false);
+t('当前发布版不低于 1.13.1-AI', /1\.13\.[1-9]/.test(src), true);
 ['cfg.v1.13.1.js', 'settings.v1.13.1.js', 'panel.v1.13.1.html'].forEach(f =>
-    t('构建输入存在：src/modules/' + f, fs.existsSync(path.join(root, 'src', 'modules', f)), true));
-t('补丁脚本存在', fs.existsSync(path.join(root, 'src', 'patches', 'patch-v1.13.1.ps1')), true);
+    t('v1.13.1 的构建输入仍在（审计痕迹）：src/modules/' + f, fs.existsSync(path.join(root, 'src', 'modules', f)), true));
+t('v1.13.1 的补丁脚本仍在', fs.existsSync(path.join(root, 'src', 'patches', 'patch-v1.13.1.ps1')), true);
 // v1.13.0 的源文件**不许删**（审计痕迹：每一版的模块都留着）
 ['cfg.v1.13.0.js', 'settings.v1.13.0.js', 'panel.v1.13.0.html'].forEach(f =>
     t('上一版的源文件仍在：src/modules/' + f, fs.existsSync(path.join(root, 'src', 'modules', f)), true));
-t('仓库根有独立设置页的静态壳 settings.html', fs.existsSync(path.join(root, 'settings.html')), true);
-const shell = fs.existsSync(path.join(root, 'settings.html')) ? fs.readFileSync(path.join(root, 'settings.html'), 'utf8') : '';
-t('静态壳里没有设置项（设置界面由脚本渲染，不会出现两份）',
-    countOf(shell, 'data-cfg-key'), 0);
-t('静态壳写明了怎么安装脚本', shell.includes('dist/chaoxing-helper.user.js'), true);
 
 // =============================================================================
 section('2) 「考试端」→「考试」（只动界面文案）');
@@ -70,9 +65,9 @@ t('schema 里没有叫「考试端」的分组', /\{ id: 'exam', title: '考试�
 t('分组说明写明「只管网页端」', /desc: '[^']*只管网页端/.test(cfgCode), true);
 t('分组说明写明「App 客户端的考试不在范围内」', cfgCode.includes('学习通 App 客户端的考试不在范围内'), true);
 // 2.2 面板标题
-t('面板里没有「考试端」这个分组标题', panelHtml.includes('<div class="panel-heading">考试端</div>'), false);
-t('面板里的分组标题是「考试」', panelHtml.includes('<div class="panel-heading">考试</div>'), true);
-t('面板引导句写明只管网页端', panelHtml.includes('只管<b>网页端</b>的考试与作业'), true);
+t('面板里没有「考试端」这个分组标题', blockIndex(panelHtml, '考试端') < 0, true);
+t('面板里的分组标题是「考试」', blockIndex(panelHtml, '考试') >= 0, true);
+t('面板写明只管网页端', panelHtml.includes('只管网页端'), true);
 // 2.3 摘要标签
 t('摘要标签是「考试」', /\{ key: 'exExam', label: '考试' \}/.test(setCode), true);
 t('摘要标签里没有「考试端」', /\{ key: 'exExam', label: '考试端' \}/.test(setCode), false);
@@ -86,31 +81,14 @@ t('产物里的「[答题] 考试端：」日志条数 == 考试模块源码里�
 t('产物里仍有「[答题] 考试端：」这类日志（不是把日志也改名了）', countOf(src, '[答题] 考试端：') > 10, true);
 
 // =============================================================================
-section('3) 独立设置页：接线');
-// 3.1 @match
-t('@match 覆盖 jsDelivr 上的仓库路径', src.includes('// @match        *://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper*'), true);
-// 3.2 面板模板抽成顶层变量（一份 HTML，两个地方用）
+section('3) 面板模板：整页 HTML 只有一份');
+// 3.1 面板模板抽成顶层变量（一份 HTML，一个地方用）
 t('面板模板被抽成顶层变量 UNRIVAL_PANEL_HTML', src.includes('var UNRIVAL_PANEL_HTML ='), true);
 t('UNRIVAL_PANEL_HTML 只声明了一次', countOf(src, 'var UNRIVAL_PANEL_HTML ='), 1);
 t('章节列表页改用变量赋值', src.includes('_d.getElementsByTagName("html")[0].innerHTML = UNRIVAL_PANEL_HTML;'), true);
-t('赋值语句出现两次（独立页 + 章节列表页）',
-    countOf(src, '_d.getElementsByTagName("html")[0].innerHTML = UNRIVAL_PANEL_HTML;'), 2);
 t('面板模板里没有第二份 HTML（没有把整个面板复制一遍）',
-    countOf(src, '<div class="panel panel-info" id="examPanel">'), 1);
-// 3.3 独立页分支
-t('有独立页分支', src.includes('if (settingsCenter.isStandalonePage()) {'), true);
-const brIdx = src.indexOf('if (settingsCenter.isStandalonePage()) {');
-const exIdx = src.indexOf('var extras = {');
-const modEndIdx = src.indexOf('//==================== v1.13.1 设置中心结束 ====================');
-t('独立页分支在设置中心模块之后', modEndIdx > 0 && brIdx > modEndIdx, true);
-t('独立页分支早于任何超星相关初始化（var extras 之前）', exIdx > brIdx, true);
-t('独立页分支里有早退（return）', /if \(settingsCenter\.isStandalonePage\(\)\) \{[\s\S]{0,400}?return;[\s\S]{0,40}?\}/.test(src), true);
-// 3.4 面板上的两个入口
-t('面板有「打开设置中心」按钮', panelHtml.includes('id="unrivalOpenSettings"'), true);
-t('面板有「本页设置」小链接', panelHtml.includes('id="unrivalOpenSettingsLocal"'), true);
-t('主按钮用 GM_openInTab 开新标签', setCode.includes('GM_openInTab(url, { active: true, insert: true, setParent: true })'), true);
-t('小链接走本页浮层 toggle()', setCode.includes("getElementById(LOCAL_ID)"), true);
-// 3.5 跨标签页同步
+    countOf(src, 'id="examPanel"'), 1);
+// 3.2 跨标签页同步
 t('cfg 模块提供 watchRemoteChanges', cfgCode.includes('function watchRemoteChanges(onChange)'), true);
 t('只处理 remote=true 的变更（不自激）', cfgCode.includes('if (!remote) return;'), true);
 t('设置中心调用了 watchRemoteChanges', setCode.includes('cfgStore.watchRemoteChanges('), true);
@@ -345,69 +323,31 @@ function buildSandbox(opts) {
 }
 
 // =============================================================================
-section('5) 沙箱：什么网址算「独立设置页」');
-{
-    const cases = [
-        ['cdn.jsdelivr.net', '/gh/qianbkk/chaoxing-helper@v1.13.1/settings.html', true],
-        ['cdn.jsdelivr.net', '/gh/qianbkk/chaoxing-helper@v1.13.1/settings.html', true],
-        ['fastly.jsdelivr.net', '/gh/qianbkk/chaoxing-helper@v1.13.1/settings.html', true],
-        ['cdn.jsdelivr.net', '/gh/qianbkk/chaoxing-helper@v1.13.1/index.html', false],
-        ['cdn.jsdelivr.net', '/gh/qianbkk/chaoxing-helper@v1.13.1/dist/chaoxing-helper.user.js', false],
-        ['mooc1-2.chaoxing.com', '/mooc-ans/knowledge/cards', false],
-        ['example.com', '/settings.html', false],
-        ['127.0.0.1', '/settings.html', true],
-        ['localhost', '/settings.html', true]
-    ];
-    cases.forEach(c => {
-        const h = buildSandbox({ location: { hostname: c[0], pathname: c[1] } });
-        t('独立页判定：' + c[0] + c[1] + ' → ' + c[2], h.mod.settingsCenter.isStandalonePage(), c[2]);
-    });
-}
+section('5) 独立设置页那套 API 已下线（v1.13.2）');
+//   （下线本身在 tests/v132-module.test.js 里也有断言；这里留一条提醒，避免后人误用）
+['isStandalonePage', 'initStandalone', 'openStandalone', 'standaloneUrl'].forEach(fn =>
+    t('设置中心不再暴露 ' + fn + '()', typeof buildSandbox({}).mod.settingsCenter[fn], 'undefined'));
+t('设置中心只剩本页浮层那套 API',
+    Object.keys(buildSandbox({}).mod.settingsCenter).sort(),
+    ['close', 'init', 'open', 'refreshAll', 'renderSummary', 'toggle']);
 
 // =============================================================================
-section('6) 沙箱：独立页地址（tag 由脚本自己的版本号推导）');
-{
-    const h1 = buildSandbox({});
-    t('1.13.1-AI → @v1.13.1',
-        h1.mod.settingsCenter.standaloneUrl(),
-        'https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.1/settings.html');
-    const h2 = buildSandbox({ gmInfo: { script: { version: '1.13.0-AI' } } });
-    t('1.13.0-AI → @v1.13.0',
-        h2.mod.settingsCenter.standaloneUrl(),
-        'https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.0/settings.html');
-    const h3 = buildSandbox({ gmInfo: null });
-    t('拿不到版本号 → @latest',
-        h3.mod.settingsCenter.standaloneUrl(),
-        'https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@latest/settings.html');
-}
-
-// =============================================================================
-section('7) 沙箱：主按钮新开标签、小链接走本页浮层');
+section('6) 沙箱：主按钮在本页展开设置浮层');
 {
     const h = buildSandbox({});
     h.mod.settingsCenter.init();
     h.els.unrivalOpenSettings.onclick({ preventDefault: () => { } });
-    t('主按钮调了 GM_openInTab', h.openedTabs.length, 1);
-    t('开的就是独立设置页地址', h.openedTabs[0].url,
-        'https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.1/settings.html');
-    t('开的是新标签（active=true）', h.openedTabs[0].opts.active, true);
-    h.els.unrivalOpenSettingsLocal.onclick({ preventDefault: () => { } });
-    t('小链接在本页展开浮层（不新开标签）', h.openedTabs.length, 1);
+    t('主按钮没有新开标签', h.openedTabs.length, 0);
     t('浮层已打开', h.view.className.indexOf('open') >= 0, true);
+    h.els.unrivalOpenSettings.onclick({ preventDefault: () => { } });
+    t('再点一次收起浮层', h.view.className.indexOf('open') >= 0, false);
 }
 
 // =============================================================================
-section('8) 沙箱：独立页初始化（只渲染设置中心）');
+section('7) 沙箱：设置中心初始化');
 {
-    const h = buildSandbox({
-        withLegacy: false,
-        location: { hostname: 'cdn.jsdelivr.net', pathname: '/gh/qianbkk/chaoxing-helper@v1.13.1/settings.html' }
-    });
-    h.mod.settingsCenter.initStandalone();
-    t('设置视图已打开', h.view.className.indexOf('open') >= 0, true);
-    t('「返回运行面板」改成了「关闭本页」', h.els.unrivalCloseSettings.innerHTML, '关闭本页');
-    t('body 打了 unrival-standalone 标记', h.doc.body.className.indexOf('unrival-standalone') >= 0, true);
-    t('页面标题改成设置中心', h.doc.title, '超星学习通小助手 · 设置中心');
+    const h = buildSandbox({});
+    h.mod.settingsCenter.init();
     t('导航生成了 8 个分组', h.nav.children.length, 8);
     t('导航里有一项叫「考试」', h.nav.children.some(a => a.innerHTML === '考试'), true);
     t('导航里没有「考试端」', h.nav.children.some(a => a.innerHTML === '考试端'), false);
@@ -415,14 +355,11 @@ section('8) 沙箱：独立页初始化（只渲染设置中心）');
 }
 
 // =============================================================================
-section('9) 沙箱：独立页上的「兜底写盘」写的是同一批 GM 键');
+section('8) 沙箱：改一个设置就落盘（写的是同一批 GM 键）');
 {
-    const h = buildSandbox({
-        withLegacy: false,
-        location: { hostname: 'cdn.jsdelivr.net', pathname: '/gh/qianbkk/chaoxing-helper@v1.13.1/settings.html' }
-    });
-    h.mod.settingsCenter.initStandalone();
-    // 改倍速 → 独立页没有旧处理器 ⇒ 走兜底写盘 ⇒ 写的是同一个键
+    const h = buildSandbox({});
+    h.mod.settingsCenter.init();
+    // 改倍速 → 触发旧处理器 updateRateButton
     h.els.unrivalRate.value = '1.5';
     h.els.unrivalRate.dispatch('change');
     t('倍速写进了 unrivalrate', h.st.unrivalrate, 1.5);
@@ -438,11 +375,9 @@ section('9) 沙箱：独立页上的「兜底写盘」写的是同一批 GM 键'
 }
 
 // =============================================================================
-section('10) 沙箱：独立页上的 AI 供应商（多供应商那套状态机照样能用）');
+section('9) 沙箱：AI 供应商（多供应商那套状态机照样能用）');
 {
     const h = buildSandbox({
-        withLegacy: false,
-        location: { hostname: 'cdn.jsdelivr.net', pathname: '/gh/qianbkk/chaoxing-helper@v1.13.1/settings.html' },
         store: {
             unrivalAiProviders: JSON.stringify([
                 { id: 'p1', name: '旧的一套', baseUrl: 'https://old.example/v1', model: 'old-model', key: 'old-key' }
@@ -450,7 +385,7 @@ section('10) 沙箱：独立页上的 AI 供应商（多供应商那套状态机
             unrivalAiProviderActive: 'p1'
         }
     });
-    h.mod.settingsCenter.initStandalone();
+    h.mod.settingsCenter.init();
     t('下拉里列出了已有供应商', h.els.unrivalAiProviderSel.children.length, 1);
     t('下拉里是那一套', h.els.unrivalAiProviderSel.children[0].textContent, '旧的一套');
     t('Base URL 回填成当前供应商的值', h.els.unrivalAiBaseUrl.value, 'https://old.example/v1');
@@ -474,7 +409,7 @@ section('10) 沙箱：独立页上的 AI 供应商（多供应商那套状态机
 }
 
 // =============================================================================
-section('11) 沙箱：跨标签页同步（只处理 remote=true）');
+section('10) 沙箱：跨标签页同步（只处理 remote=true）');
 {
     const h = buildSandbox({});
     h.mod.settingsCenter.init();

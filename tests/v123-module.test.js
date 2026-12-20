@@ -22,6 +22,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { versionOf, cmpVersion, panelHtmlOf, blockIndex, blockCount, blockHtml, hasId } = require('./helpers/panel');
 
 let pass = 0, fail = 0;
 const failures = [];
@@ -70,7 +71,7 @@ const lpCode = stripComments(lpMod);
 
 // =============================================================================
 section('1) 版本号与模块标记');
-t('@version 为 1.13.1-AI', src.includes('// @version      1.13.1-AI'), true);
+t('@version 不低于 1.13.1-AI（发版时不用再改这个断言）', cmpVersion(versionOf(src), [1, 13, 1]) >= 0, true);
 t('存在 v1.12.3 直播助手模块起始标记',
     src.includes('//==================== v1.12.3 直播任务点助手开始 ===================='), true);
 t('存在 v1.12.3 直播助手模块结束标记',

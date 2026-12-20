@@ -45,8 +45,9 @@
 #                                  build/chaoxing-helper.debug.meta.js
 #
 # 【两种变体只差两行元数据】
-#   正式版：@updateURL 与 @downloadURL **是同一个地址** —— jsDelivr 大陆镜像
-#           jsd.onmicrosoft.cn 的 @latest 指向的完整脚本。
+#   正式版：@updateURL 与 @downloadURL **是同一个地址** —— jsDelivr 的
+#           gcore.jsdelivr.net 的 @latest 指向的完整脚本（v1.13.2 起；
+#           原为 jsd.onmicrosoft.cn，实测其 @latest 存在缓存毒化、版本号会倒退）。
 #           @latest 解析到不可变 tag → 内容确定；跟随最高 semver tag → 版本号会前进；
 #           单地址 → ScriptCat 更新时直接复用「检查更新时已下载的那份字节」，
 #           结构上不可能出现「版本号说是新版、下到的却是旧版」（v1.11.6 踩过的坑）；
@@ -65,19 +66,36 @@ $distDir = Join-Path $root 'dist'
 
 New-Item -ItemType Directory -Force -Path $buildDir, $distDir | Out-Null
 
+# ---- 0) 闸门 A：补丁脚本必须是 LF（锚点匹配逐字比对行尾，CRLF 会让构建挂掉）----
+# 补丁脚本里的替换锚点是多行字符串，产物里的行尾是 LF。
+# 脚本一旦被检出成 CRLF（.gitattributes 写错 / 编辑器存成 CRLF），
+# 锚点就匹配不上 → 报「锚点命中 0 次（应为 1 次）」，而且报错位置离原因很远。
+# 这里主动拦一次，把原因说清楚。
+$crlfPatches = @()
+Get-ChildItem (Join-Path $PSScriptRoot 'patches') -Filter *.ps1 -File | ForEach-Object {
+    $bytes = [System.IO.File]::ReadAllBytes($_.FullName)
+    for ($i = 0; $i -lt $bytes.Length - 1; $i++) {
+        if ($bytes[$i] -eq 13 -and $bytes[$i + 1] -eq 10) { $crlfPatches += $_.Name; break }
+    }
+}
+if ($crlfPatches.Count -gt 0) {
+    throw ("补丁脚本含 CRLF 行尾，锚点会匹配不上：" + ($crlfPatches -join ', ') +
+        "`n请把行尾改回 LF（.gitattributes 里 *.ps1 是 text eol=lf，.editorconfig 同口径）。")
+}
+
 # ---- 0) 完整性闸门：基线里内联的字体映射表必须与 src/assets/ 源表逐条一致 ----
 # 两者一旦失配，脚本里的查表会静默失配（表现为「字体解密不命中」，题干全是乱码）。
 Write-Output '==> 校验基线内联的字体映射表'
 & node (Join-Path $PSScriptRoot 'tools\verify-baseline-font-table.cjs')
 if ($LASTEXITCODE -ne 0) { throw '字体映射表完整性校验失败（基线内联表与源表不一致）' }
 
-# ---- 1) 正式版（更新通道 = jsDelivr 大陆镜像 @latest 的完整脚本，单地址）----
+# ---- 1) 正式版（更新通道 = jsDelivr gcore 节点 @latest 的完整脚本，单地址）----
 # 补丁链是逐版递进的：基线 → v1.9.0 → v1.10.0 → …
 # 每一步都作用在上一步的产物上，中间产物落在 build/（gitignore）。
 Write-Output '==> 构建 v1.9.0 中间产物'
 & (Join-Path $PSScriptRoot 'patches\patch-v1.9.0.ps1') -Mode official -OutPath (Join-Path $buildDir 'chaoxing-helper.v1.9.0.js')
 
-Write-Output '==> 构建正式版（更新通道 = jsDelivr 大陆镜像 @latest 的完整脚本，单地址）'
+Write-Output '==> 构建正式版（更新通道 = jsDelivr gcore 节点 @latest 的完整脚本，单地址）'
 & (Join-Path $PSScriptRoot 'patches\patch-v1.10.0.ps1') -Mode official -InPath (Join-Path $buildDir 'chaoxing-helper.v1.9.0.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.v1.10.0.js')
 & (Join-Path $PSScriptRoot 'patches\patch-v1.11.0.ps1') -Mode official -InPath (Join-Path $buildDir 'chaoxing-helper.v1.10.0.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.v1.11.0.js')
 & (Join-Path $PSScriptRoot 'patches\patch-v1.11.1.ps1') -Mode official -InPath (Join-Path $buildDir 'chaoxing-helper.v1.11.0.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.v1.11.1.js')
@@ -100,7 +118,8 @@ Write-Output '==> 构建正式版（更新通道 = jsDelivr 大陆镜像 @latest
 & (Join-Path $PSScriptRoot 'patches\patch-v1.12.9.ps1') -Mode official -InPath (Join-Path $buildDir 'chaoxing-helper.v1.12.8.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.v1.12.9.js')
 & (Join-Path $PSScriptRoot 'patches\patch-v1.13.0.ps1') -Mode official -InPath (Join-Path $buildDir 'chaoxing-helper.v1.12.9.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.v1.13.0.js')
 & (Join-Path $PSScriptRoot 'patches\patch-v1.13.1.ps1') -Mode official -InPath (Join-Path $buildDir 'chaoxing-helper.v1.13.0.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.v1.13.1.js')
-Copy-Item -LiteralPath (Join-Path $buildDir 'chaoxing-helper.v1.13.1.js') -Destination (Join-Path $buildDir 'chaoxing-helper.user.js') -Force
+& (Join-Path $PSScriptRoot 'patches\patch-v1.13.2.ps1') -Mode official -InPath (Join-Path $buildDir 'chaoxing-helper.v1.13.1.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.v1.13.2.js')
+Copy-Item -LiteralPath (Join-Path $buildDir 'chaoxing-helper.v1.13.2.js') -Destination (Join-Path $buildDir 'chaoxing-helper.user.js') -Force
 $official = Join-Path $buildDir 'chaoxing-helper.user.js'
 if (-not (Test-Path -LiteralPath $official)) { throw "构建产物缺失: $official" }
 Copy-Item -LiteralPath $official -Destination (Join-Path $distDir 'chaoxing-helper.user.js') -Force
@@ -134,7 +153,8 @@ Write-Output '==> 构建调试变体（更新地址 = 本机接收端 127.0.0.1:
 & (Join-Path $PSScriptRoot 'patches\patch-v1.12.9.ps1') -Mode debug -InPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.12.8.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.12.9.js')
 & (Join-Path $PSScriptRoot 'patches\patch-v1.13.0.ps1') -Mode debug -InPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.12.9.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.0.js')
 & (Join-Path $PSScriptRoot 'patches\patch-v1.13.1.ps1') -Mode debug -InPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.0.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.1.js')
-Copy-Item -LiteralPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.1.js') -Destination (Join-Path $buildDir 'chaoxing-helper.debug.user.js') -Force
+& (Join-Path $PSScriptRoot 'patches\patch-v1.13.2.ps1') -Mode debug -InPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.1.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.2.js')
+Copy-Item -LiteralPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.2.js') -Destination (Join-Path $buildDir 'chaoxing-helper.debug.user.js') -Force
 $debug = Join-Path $buildDir 'chaoxing-helper.debug.user.js'
 if (-not (Test-Path -LiteralPath $debug)) { throw "调试变体缺失: $debug" }
 & node (Join-Path $PSScriptRoot 'tools\make-meta.cjs') $debug (Join-Path $buildDir 'chaoxing-helper.debug.meta.js')

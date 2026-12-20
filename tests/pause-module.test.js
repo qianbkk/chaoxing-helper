@@ -27,11 +27,11 @@ const src = fs.readFileSync(file, 'utf8');
 console.log('\n=== 1) 结构断言 ===');
 t('存在暂停模块起始标记', src.includes('//==================== v1.5 暂停控制模块开始 ===================='), true);
 t('存在暂停模块结束标记', src.includes('//==================== v1.5 暂停控制模块结束 ===================='), true);
-t('面板含暂停按钮 pauseToggleButton', src.includes("id='pauseToggleButton'"), true);
+t('面板含暂停按钮 pauseToggleButton', /id\s*=\s*["']pauseToggleButton["']/.test(src), true);
 t('面板含状态文本 pauseStatusText', src.includes('id="pauseStatusText"'), true);
 //v1.10.0：运行控制不再单独成块，按钮并进「任务配置」
 t('运行控制不再单独成块（pausePanel 已移除）', src.includes('id="pausePanel"'), false);
-t('任务配置里有「开始/继续」按钮 pauseStartButton', src.includes("id='pauseStartButton'"), true);
+t('任务配置里有「开始/继续」按钮 pauseStartButton', /id\s*=\s*["']pauseStartButton["']/.test(src), true);
 t('两个按钮的绑定都存在', src.includes("_d.getElementById('pauseStartButton').onclick = function () {") && src.includes("_d.getElementById('pauseToggleButton').onclick = function () {"), true);
 t('暂停按钮写持久化状态', src.includes('pauseCtl.set(true);'), true);
 t('继续按钮写持久化状态', src.includes('pauseCtl.set(false);'), true);

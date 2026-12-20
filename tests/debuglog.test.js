@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const { spawn, spawnSync } = require('child_process');
+const { versionOf, cmpVersion, panelHtmlOf, blockIndex, blockCount, blockHtml, hasId } = require('./helpers/panel');
 
 const root = path.join(__dirname, '..');
 const file = path.join(root, 'dist', 'chaoxing-helper.user.js');
@@ -30,13 +31,13 @@ const src = fs.readFileSync(file, 'utf8');
 
 // =============================================================================
 console.log('\n=== 1) 产出脚本的结构断言 ===');
-t('@version 为 1.13.1-AI', src.includes('// @version      1.13.1-AI'), true);
+t('@version 不低于 1.13.1-AI（发版时不用再改这个断言）', cmpVersion(versionOf(src), [1, 13, 1]) >= 0, true);
 t('存在调试模块起始标记', src.includes('//==================== v1.5 调试日志模块开始 ===================='), true);
 t('存在调试模块结束标记', src.includes('//==================== v1.5 调试日志模块结束 ===================='), true);
 t('元数据含 @connect *（本机接收端无需额外授权）', src.includes('// @connect      *'), true);
 t('面板含调试开关 unrivalDbgEnabled', src.includes("id=\"unrivalDbgEnabled\""), true);
 t('面板含接收端地址输入框 unrivalDbgSink', src.includes("id=\"unrivalDbgSink\""), true);
-t('面板含保存按钮 saveDbgButton', src.includes("id='saveDbgButton'"), true);
+t('面板含保存按钮 saveDbgButton', /id\s*=\s*["']saveDbgButton["']/.test(src), true);
 t('面板含状态文本 dbgStatusText', src.includes("id=\"dbgStatusText\""), true);
 t('保存按钮写 unrivalDbgEnabled', src.includes("GM_setValue('unrivalDbgEnabled'"), true);
 t('保存按钮写 unrivalDbgSink', src.includes("GM_setValue('unrivalDbgSink'"), true);

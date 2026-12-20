@@ -1,0 +1,26 @@
+{
+  "name": "chaoxing-helper",
+  "version": "1.13.1",
+  "private": true,
+  "description": "超星学习通小助手（AI 版）—— ScriptCat 用户脚本的开发与发布工程（补丁链构建 + 断言式测试）",
+  "license": "GPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/qianbkk/chaoxing-helper.git"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "pwsh -File src/build.ps1",
+    "test": "node scripts/run-tests.cjs",
+    "test:json": "node scripts/run-tests.cjs --json",
+    "test:meta": "node tests/release-meta.test.js",
+    "links": "node src/tools/check-links.cjs",
+    "panel:harness": "node src/tools/make-panel-harness.cjs",
+    "panel:shoot": "node src/tools/shoot-panel.cjs",
+    "panel:baseline": "node src/tools/shoot-baseline-panel.cjs",
+    "cdn:verify": "node src/tools/verify-cdn.cjs",
+    "verify": "npm run build && npm test && npm run links"
+  }
+}

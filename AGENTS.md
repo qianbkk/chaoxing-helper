@@ -21,6 +21,10 @@ chaoxing-helper/
 ├── CHANGELOG.md           ← 版本演进记录（改了什么/为什么/怎么验证的）
 ├── NOTICE.md              ← 来源、许可与致谢
 ├── LICENSE                ← GPL-3.0
+├── package.json           ← npm scripts（build / test / links / panel:harness / panel:shoot / cdn:verify / verify）
+├── .editorconfig          ← 行尾与缩进口径（与 .gitattributes 同口径：js/md/json = LF，ps1 = CRLF）
+├── scripts/
+│   └── run-tests.cjs      ← 统一测试 runner（`--json` 出机器可读统计）
 ├── src/
 │   ├── README.md          ← 构建链说明 + 如何新增一个版本
 │   ├── build.ps1          ← 一键重建
@@ -34,17 +38,20 @@ chaoxing-helper/
 │   ├── chaoxing-helper.meta.js   ← 只有 ==UserScript== 元数据块
 │   └── README.md
 ├── build/                 ← 中间产物 + 调试变体（gitignore，可随时删）
-├── tests/                 ← 二十五套测试，改完必跑（共 1755 项断言）
+├── archive/               ← 历史 temp / tmp / logs 的归档（gitignore；log-sink 仍按原路径写 logs/）
+├── tests/                 ← 二十七套测试，改完必跑（共 1993 项断言）
 ├── logs/                  ← 本机调试日志（gitignore）
 └── docs/                  ← 结论与取证，入口是 docs/INDEX.md
     ├── INDEX.md                    ← 文档索引（按角色给出阅读顺序）
     ├── 安装与自动更新.md            ← 装脚本、配 AI 接口、自动更新与排错
     ├── 开发与构建.md                ← 构建链、发布件、测试、调试通道
     ├── 设置中心与统一配置.md          ← v1.13.0 起：设置中心形态、27 项设置全表、兼容性契约、实测数据、未验证清单
+    ├── 设置界面能力清单.md            ← v1.13.2：界面能力清单（控件 / 存储键 / 硬约束）—— 改界面前先对这份清单
     ├── 来源与安全说明.md            ← 来源溯源、许可与安全自查（NOTICE 的详细版）
     ├── AI答题改造方案.md            ← 答题链路的设计与取舍
     ├── v1.3附加模块说明.md           ← 实验性功能与未验证清单
-    └── v1.4章节测验与字体解密说明.md  ← 字体解密、章节测验与提交判定
+    ├── v1.4章节测验与字体解密说明.md  ← 字体解密、章节测验与提交判定
+    └── 直播任务点支持说明.md          ← 直播任务点：机制、实测数据、合规边界
 ```
 
 目录约定要点：
@@ -66,14 +73,15 @@ chaoxing-helper/
 3. **改完必须跑全部测试 + 语法校验**：
    ```powershell
    pwsh -File src\build.ps1
-   Get-ChildItem tests\*.test.js | ForEach-Object { node $_.FullName }   # 二十五套，共 1755 项断言
+   npm test                                                          # 二十七套，共 1993 项断言
+   npm run test:json                                                 # 机器可读统计：文档里的数字引用它
    node --check dist\chaoxing-helper.user.js
    ```
-   > 改动前的基线是 **24 套 / 1635 项**（v1.13.0 用 `git worktree add temp/head-baseline HEAD`
-   > 把上一版签出来实测得到的，不是估的）。
+   > 改动前的基线是 **26 套 / 1846 项**（v1.13.1），
+   > v1.13.2 改动后是 **27 套 / 1993 项**（新增 `tests/v132-module.test.js` 171 项）。
    > ⚠️ 测基线时**必须把调试变体放进 `build/chaoxing-helper.debug.user.js`**：
    > `tests/release-meta.test.js` 里有一组 5 条断言是**条件执行**的（文件不存在就 SKIP），
-   > 少了它会得到 1630 这个**偏小的假数**。
+   > 少了它会得到一个**偏小的假数**。
 4. **API Key / 题库 Token 绝不写进源码**，也不进任何文档示例。由使用者自己在面板里填，
    存在 ScriptCat 存储（`unrivalAiKey` / `tikutoken`）。
 5. **公开仓库红线**（发布件部分由 `tests/release-meta.test.js` 自动复查，人也别破）：
@@ -90,6 +98,12 @@ chaoxing-helper/
 7. **新增目录 / 文档前先问**：动既有目录结构（新增子目录、改索引）之前先确认。
 8. **Git 约定**：默认分支 `main`，提交信息用中文写清「改了什么 + 为什么」；
    提交前先跑测试。`build/`、`logs/`、`tmp/`、`temp/` 已在 `.gitignore` 里排除。
+   - **提交（`git add` + `git commit` + `git push origin main`）不需要额外授权** ——
+     任务做完就该提交，**别拿「要不要提交」去问用户**。
+     ⚠️ 只有 **打 tag** 与 **发 GitHub Release** 才属于「发版」，需要用户明确说要发；
+     这条边界**只管发版，不管提交**（v1.13.2 那次把两者混在一起问，是本规则的反例）。
+   - 提交粒度：一个版本一件事；`feat` / `fix` / `docs` 分开提交。
+   - 提交前把 `git status` 看一遍，确认没有误加 `build/`、`logs/`、临时脚本。
 9. **不要打断用户正在运行的东西**：本机有两个常驻服务
    （8123 发布件服务、8124 调试接收端），动它们之前先确认；
    端口映射、客户端开关之类属于破坏性操作，必须先拿到明确授权。
@@ -154,7 +168,7 @@ chaoxing-helper/
     - 开发自检类信息（页面就绪、面板整理、调试命令回显）只走调试通道，不进用户日志；
     - 同一句话在源码里只留一份；紧挨着重复的运行时消息由 `loghist` 合并成 `（×N）`；
     - `tests/v112-module.test.js` 会逐条扫描发布件，断言每条日志消息都带合法标签前缀。
-19. **`src/modules/` 里 39 个文件里只有 16 个真正决定发布件内容**（v1.13.0 用脚本核实，v1.13.1 复算）：
+19. **`src/modules/` 里 41 个文件里只有 16 个真正决定发布件内容**（v1.13.0 用脚本核实，v1.13.2 复算）：
     判据两条，按顺序问：① 补丁有没有用 `Join-Path $root 'src\modules\…'` 把它读进去？
     ② 读进去的那段内容**后来有没有被整段替换掉**？据此分四类（完整清单见
     [src/README.md](src/README.md) §「模块文件：活源码 vs 历史快照」）：
@@ -168,14 +182,15 @@ chaoxing-helper/
       **兜底策略可配**（GM 键 `unrivalAiFallback`，默认 `keep` = 保留原答案、不作答））、
       `cfg.v1.13.1.js`（**统一配置存储**：27 项设置的 schema + 取值门面 + 导出/导入
       + `watchRemoteChanges()` 跨标签页同步）、
-      `settings.v1.13.1.js`（**设置中心**：即时保存、8 个分组、独立设置页
-      `initStandalone()` / `isStandalonePage()` / `openStandalone()`）、
-      `panel.v1.13.1.html`（**面板 HTML 整块**，v1.13.1 整段替换章节列表页那块面板；
+      `settings.v1.13.2.js`（**设置中心**：即时保存、8 个分组、**只有本页浮层**
+      —— v1.13.1 那套独立设置页 API 已删）、
+      `panel.v1.13.2.html`（**面板 HTML 整块**，v1.13.2 整段替换 v1.13.1 那块面板；
       它是 HTML 不是 JS，但同样是构建输入，**改面板要改它**）；
-    - **② 过渡版本 9 个**（被补丁读入，但输出已被后续版本整段替换 ⇒ 改它们不进发布件）：
+    - **② 过渡版本 11 个**（被补丁读入，但输出已被后续版本整段替换 ⇒ 改它们不进发布件）：
       `live.v1.12.0.js`、`liveplayer.v1.12.1.js`、`liveplayer.v1.12.2.js`、
       `exam.v1.12.4.js`、`exam.v1.12.8.js`、`panel.v1.12.6.html`、
-      `cfg.v1.13.0.js`、`settings.v1.13.0.js`、`panel.v1.13.0.html` ——
+      `cfg.v1.13.0.js`、`settings.v1.13.0.js`、`panel.v1.13.0.html`、
+      `settings.v1.13.1.js`、`panel.v1.13.1.html` ——
       **别删**（是审计痕迹），但**别以为改了它会生效**；
     - **③ 早期链模块 6 个**（v1.4~v1.7 的补丁读入，内容早已在基线里）：
       `cxdecrypt.v1.4.js`、`workauto.v1.4.js`、`debuglog.v1.5.js`、`pause.v1.5.js`、
@@ -188,7 +203,9 @@ chaoxing-helper/
     - 旧版本模块文件**都不要删**：它们是「改动过程可审计」的证据；
     - ⚠️ 更正：本条此前写的是「21 个是构建输入 / 历史快照 16 个」——
       那是把「被补丁读入」当成「构建输入」的宽口径（21 + 16 = 37 > 目录里的 36，
-      本身就对不上）。收紧成「真正决定发布件内容」后是 **39 = 16 + 9 + 6 + 8**。
+      本身就对不上）。收紧成「真正决定发布件内容」后是 **39 = 16 + 9 + 6 + 8**（v1.13.1 口径）；
+      v1.13.2 加了 `settings.v1.13.2.js` / `panel.v1.13.2.html`、同时把
+      `settings.v1.13.1.js` / `panel.v1.13.1.html` 整段替换掉 ⇒ **41 = 16 + 11 + 6 + 8**。
     - 改动前先确认改哪个文件：跑
       ```powershell
       $all = Get-ChildItem src\modules -File | ForEach-Object { $_.Name }
@@ -196,7 +213,7 @@ chaoxing-helper/
               ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
       "目录里 " + $all.Count + " 个；被补丁读入 " + $refs.Count + " 个"
       ```
-      （v1.13.1 实测：目录 39 个、被读入 31 个 = 16 活源码 + 9 过渡版本 + 6 早期链）。
+      （v1.13.2 实测：目录 41 个、被读入 33 个 = 16 活源码 + 11 过渡版本 + 6 早期链）。
 20. **题库一律走 `ctBank` 多源客户端，不要在别处再写一条查题链路**（v1.11.3 起）：
     - 三个免费源：icodef 主源、百度不挂科（零密钥）、icodef 备用源（**只在主源全败后才试**，
       它与主源共享 IP 额度，并行查会白白吃掉主源额度）；
@@ -206,9 +223,9 @@ chaoxing-helper/
     - **失败要分类**：未收录（`-1`）**不算失败**、不熔断；流控（`-2`）退避重试；
       只有网络错误 / 超时才计入熔断；
     - 题库 Token 保持**选填**（实测匿名可用），任何 Key / Token 都不进源码与文档示例。
-21. **正式版的更新通道：两个地址合并成同一个**（v1.11.8 起）：
+21. **正式版的更新通道：两个地址合并成同一个**（v1.11.8 起，v1.13.2 换节点）：
     - `@updateURL` 与 `@downloadURL` **都** →
-      `https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@latest/dist/chaoxing-helper.user.js`
+      `https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@latest/dist/chaoxing-helper.user.js`
       （同一个地址：既是版本号源，也是下载源）；
     - 调试变体仍然指向本机 `127.0.0.1:8124`（本机自用必须走本机）；
     - **🚨 铁律一：两个地址必须是同一个地址**。
@@ -226,6 +243,25 @@ chaoxing-helper/
       `@main` 是可变引用，实测四个节点新鲜度差两代（`ms-cn` 的 `user.js` 还停在 1.11.5）。
     - **🚨 铁律三：更新通道以 CDN 为唯一出口**，不把「必须能连 GitHub」当前提
       （国内直连是一等约束）；GitHub Releases 降级为**备用安装地址**。
+    - **🚨 铁律四（v1.13.2 新增）：更新通道的节点必须「会前进」且「国内直连」**。
+      起因是实测发现 `jsd.onmicrosoft.cn` 的 `@latest` 存在**缓存毒化**：
+      同一小时内先后返回过 **1.11.7** 与 **1.12.6**（**版本号会倒退**），
+      响应头 `Age=0` 恒定、`EO-Cache-Status: HIT`、`Server: TencentEdgeOne`。
+      逐节点实测（2026-12-21）：
+
+      | 节点 | `@latest` 实测版本 | 国内直连 |
+      |---|---|---|
+      | `jsd.onmicrosoft.cn`（原通道） | **1.11.7**（同一小时内还返回过 1.12.6，**会倒退**） | ✅ 200 ms |
+      | `cdn.jsdelivr.net` | 1.13.0 | ❌ SSL 握手失败 |
+      | **`gcore.jsdelivr.net`** | **1.13.1 ✅（`Age=12s`，会前进）** | ✅ 1.3 s |
+      | `testingcf.jsdelivr.net` | 1.13.1 ✅ | ✅ 1.1 s |
+      | `fastly.jsdelivr.net` | — | ❌ 超时 |
+
+      ⇒ **`gcore` 是唯一同时满足两条的节点**，`gcore` 不在 purge 覆盖范围内，
+      所以「推 tag 后 12 小时内 `gcore` 仍停在上一版」是**预期行为**，不是故障。
+    - ⚠️ **安装地址不走更新通道**：仍用 `jsd.onmicrosoft.cn` 的**不可变 tag 路径**
+      （`@v1.13.1`，实测 795,688 B 与本地发布件**逐字节一致**、直连 200 ms 最快）——
+      不可变路径不受别名缓存毒化影响。**别把安装地址也改成 `@latest`**。
     - **为什么 `@latest` 成立**：它解析到仓库的**不可变 tag** → 内容确定；
       同时跟随最高 semver tag → 版本号会前进（发新 tag 就自动前进，地址一个字都不用改）。
       实测五个节点 `@latest` 的 `user.js` 与本地发布件**逐字节一致**
@@ -256,7 +292,10 @@ chaoxing-helper/
       也别把 `jsd.onmicrosoft.cn` 当成「国内节点」—— 响应头显示它的边缘节点和
       `cdn.jsdelivr.net` **完全一样**（FRA + NRT），只是接入层在国内，
       **快在命中、不在线路**，而且刷新更顽固（边缘 Age 1610s vs 146s）、purge 刷不到。
-    - **安装地址要钉版本号路径**（`@v1.11.8`），别用 `@main`（否则新用户装到上一版）。
+      ⚠️ **v1.13.2 补充**：正因为它刷新顽固、且实测 `@latest` 会被缓存毒化，
+      它现在**只做安装地址（不可变 tag 路径）**，**不再做更新通道**。
+    - **安装地址要钉版本号路径**（`@v1.13.1`），别用 `@main`（否则新用户装到上一版），
+      也别用 `@latest`（实测会拿到被毒化的旧版本）。
     - **发版必须校验字节，不能只看版本号**：`node src/tools/verify-cdn.cjs`
       （只看 `meta.js` 的 `@version` 会得到「已同步」的假结论）；
     - **推送顺序**：先推 `main`（含 `dist/`）→ 再打并推 **tag** → 最后发 Release。
@@ -327,16 +366,19 @@ chaoxing-helper/
       `tests/v125-module.test.js` 有断言守着「代码里没有交卷逻辑」。
     - 措辞纪律：S2 是**依样式包推断**、S3 是**结构启发式**，
       文档里必须写「推断」，不能写成实测。
-24. **面板的写法（v1.12.6 起，写面板前先看）**：
-    - **面板源码是独立文件**：`src/modules/panel.v1.12.6.html`（整块面板 HTML），
-      由 `src/patches/patch-v1.12.6.ps1` 整段替换进产物。
+24. **面板的写法（v1.12.6 起，v1.13.2 重做后仍适用，写面板前先看）**：
+    - **面板源码是独立文件**：现在是 `src/modules/panel.v1.13.2.html`（整块面板 HTML），
+      由 `src/patches/patch-v1.13.2.ps1` 整段替换进产物。
       **改面板 = 改这个文件**，不是改 `dist/`。
     - **两个页面各有一块面板**：章节列表页（`col-md-10 col-md-offset-1`）与
       挂机小助手页（`col-md-6 col-md-offset-3`）。产物里面板 HTML 是**模板串**，
-      替换锚点必须落在**第一块**面板上（`patch-v1.12.6.ps1` 的起止标记），
+      替换锚点必须落在**第一块**面板上（`patch-v1.13.2.ps1` 的起止标记），
       **别跨到第二页去**（第二页在文件更靠后，模板串更晚才闭合）。
     - **模板串里不能出现反引号和 `${`**（会破坏产物语法）；
+      **注释里也不能有** —— `patch-v1.13.2.ps1` 的守卫会抛错。
       `<div>` 与 `</div>` 必须配平（`tests/v110-module.test.js` 在断言）。
+      ⚠️ **两处配平口径不同，别混**：**文件内**闭标签 = 开标签 + 1（外层 row 的开标签在基线里）、
+      **模板体内**闭标签 = 开标签。
     - **控件一律用统一的类**，别再各写各的：
       - 布尔项 → `.unrival-switch`（`<label>` 包 `<input type="checkbox">` +
         `.unrival-switch-box`），说明写 `.unrival-switch-desc`；
@@ -346,6 +388,11 @@ chaoxing-helper/
       - **带输入框的开关，输入框要放在 `<label>` 外面**，否则点输入框会连带勾选开关。
     - **内联 `<style>` 在 bootstrap 的 `<link>` 之前**：同优先级时 bootstrap 赢 ⇒
       自定义样式要**多写一个类**（`.btn.unrival-primary`）才压得住 `.btn-default`。
+    - ⚠️ **v1.13.2 起这套「统一类名」换成了新设计系统**：新面板的样式**内嵌在面板文件里**
+      （`<style id="unrivalPanelStyle">`，作用域限定在 `.unrival-ui`），
+      开关轨道是 `.unrival-switch-track` / `.unrival-switch-knob`（不再是 `.unrival-switch-box`），
+      按钮组是 `.unrival-runbtns` / `.unrival-acts`，分组是 `.unrival-group` + `.unrival-group-hd`。
+      **但运行时写死的那几个类名一个都没变**（见规则 30）—— 那是**契约**，不是样式偏好。
     - **一级区块顺序与标题原文不许动**（规则 14），右栏只放运行控制，
       题库与 AI 分开存（规则 14）——`tests/v110-module.test.js`、
       `tests/v112-module.test.js`、`tests/v126-module.test.js` 都在盯着。
@@ -383,13 +430,16 @@ chaoxing-helper/
       `saveExButton` / `saveDbgButton`）→ 旧处理器负责写盘、更新运行时全局变量、写日志。
       这 6 个按钮作为「兼容层」留在 DOM 里但**不显示**（`display:none`）——
       **别删**：删了就得把运行时全局更新、日志文案、暂停态下的翻章模式处理重写一遍。
-    - **独立设置页上没有那 6 个旧处理器**（那里没有运行中的脚本）：
-      此时走「兜底写盘」—— 直接写**同一批 GM 键**。
-      `scope: 'provider'` 的四个 AI 字段例外：它们必须走
+    - **兜底写盘分支还在，但只在旧处理器还没绑上时才走**（v1.13.2）：
+      独立页下线后本页浮层是**唯一入口**，正常路径永远是「触发旧处理器」。
+      `scope: 'provider'` 的四个 AI 字段例外：它们必须**先**走
       `aiSaveCurrent()`（供应商列表 + 三个兼容老键一起写），
       只写老键会被 `aiProv.current()` 覆盖掉（运行时优先读供应商列表）。
       ⚠️ `aiList()` 每次都是重新解析 JSON，**改供应商必须在同一个数组对象里改**，
       改「另一个对象」再存回去等于没改（v1.13.1 真踩过）。
+      ⚠️ **v1.13.2 补上的真 bug**：本页浮层走的是旧处理器分支（`saveAiButton`
+      只写三个兼容老键、**不更新供应商列表**）⇒ 以前在本页改供应商等于没改；
+      现在 `applyItem()` 里 `aiSaveCurrent()` 排在旧处理器**之前**。
     - **控件 id 一个都不许改**：htmlHook 的「面板已就绪」闸门硬编码了 13 个 id，
       改 id ⇒ 整个面板初始化**静默不执行**（不报错，只是没反应）。
     - **AI 供应商那 4 个字段（名称 / Base URL / 模型 / Key）值以运行时状态为准**
@@ -410,25 +460,45 @@ chaoxing-helper/
     再跑 `node src/tools/shoot-panel.cjs` 用真实浏览器截图 + 统计实测数字
     （可见面板数 / 设置项行数 / 开关数 / 页面高度 / JS 报错数）。
     两个工具都**离线**，不碰超星；截图落在 `build/shots/`（gitignore）。
-29. **独立设置页（v1.13.1 起）**：
-    - 正式地址：`https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@vX.Y.Z/settings.html`
-      （`vX.Y.Z` 由脚本自己的版本号推导，`settingsCenter.standaloneUrl()`；
-      **不要写死版本号**，写了每次发版都要改，忘了改就会指向旧 tag）。
-    - 仓库根的 `settings.html` 只是**静态壳**（提示怎么装脚本），
-      真正的设置界面由脚本渲染 —— 壳里**不放任何设置项**，
-      否则会出现「壳里一份、脚本里一份」两份对不上。
-    - `@match` 必须有 `*://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper*`，
-      没有它脚本根本不会在那个网址上启动（页面只会显示静态壳）。
-    - 面板 HTML 在产物里是**一份**模板串，v1.13.1 起被抽成顶层变量
-      `UNRIVAL_PANEL_HTML`（运行面板与独立页共用，**不复制第二份**）。
-      改面板要改 `src/modules/panel.v1.13.1.html`（构建输入），别手改产物。
-    - 独立页分支插在 `var extras = {` 之前 —— 那里是 IIFE 顶层，
-      **早于**任何超星相关初始化（看门狗 / 考试端 / 附加功能…），
-      独立页上这些一律不该跑。分支末尾是 `return`（早退整个 IIFE）。
+29. **独立设置页已整条下线（v1.13.1 起有，v1.13.2 移除）**：
+    - ⚠️ **v1.13.2 起不存在独立设置页**：用户实际使用中那个页面**始终加载不出来
+      （只显示纯文本）、打开它还得挂代理** ⇒ 整条下线。
+      删掉的东西：`settingsCenter.isStandalonePage` / `initStandalone` / `openStandalone` /
+      `standaloneUrl` / `STANDALONE_*` 五个 API、产物里的独立页分支、
+      `@match *://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper*`、仓库根的 `settings.html` 静态壳。
+      **功能一项没少**：全部保留在本页浮层（顶栏「设置」按钮 → toggle）。
+    - **别把独立页那套加回来**：它在新设计里没有任何价值，且实测是「打不开 + 要代理」的负资产。
+    - 面板 HTML 在产物里是**一份**模板串（顶层变量 `UNRIVAL_PANEL_HTML`）。
+      改面板要改 `src/modules/panel.v1.13.2.html`（构建输入），别手改产物。
     - 跨标签页同步用 `GM_addValueChangeListener`，**只看 `remote === true`**：
       本页自己写的变更 `remote` 是 false，动了会自己触发自己（越改越乱）。
-    - ⚠️ `jsd.onmicrosoft.cn` 那个镜像的 `@latest` 会卡在旧版本（实测卡在 1.12.6），
-      **推完 tag 想立刻拿新版只能走 `cdn.jsdelivr.net` 的固定 tag 路径**。
+    - ⚠️ **更新通道的 `@latest` 别用 `jsd.onmicrosoft.cn`**（实测会被缓存毒化、版本号会倒退），
+      用 `gcore.jsdelivr.net`；**安装地址**才用 `jsd.onmicrosoft.cn` 的固定 tag 路径。
+30. **界面重做要守能力清单 + 运行时契约（v1.13.2 起）**：
+    - **改界面前先对 [docs/设置界面能力清单.md](docs/设置界面能力清单.md)** ——
+      那份清单列全了「能用的功能、可展示的东西」（运行视图控件 / 8 组 27 项设置 /
+      AI 供应商 5 控件 / 导入导出 7 控件 / 可展示信息 / 硬约束），
+      **只列能力，不含布局**。重做界面时**能力一个都不许丢**。
+    - **运行时写死的类名不许改**（改了就静默失效）：
+      `.unrival-chip(.on/.off)`、`.unrival-saved(.ok)`、`.unrival-status(.ok/.warn)`、
+      `.unrival-switch-label/.unrival-switch-desc`、
+      `.unrival-cfg-title/.unrival-cfg-desc/.unrival-cfg-unit`、
+      `.unrival-clickable/.unrival-arrow/.unrival-collapsed`。
+    - **「开始/继续」「暂停」必须用 Bootstrap 类名**
+      （`btn btn-success btn-lg btn-block` / `btn btn-danger btn-sm btn-block`）：
+      运行时 `_syncPauseUI()` 会**整体改写**这两个按钮的 class，
+      写成自定义类名会被冲回 Bootstrap 外观（主按钮绿色大号、次按钮红色小号是约定）。
+    - **面板就绪闸门 13 个 id 一个都不许改**：`unrivalLiveAssist` `unrivalRate`
+      `updateRateButton` `reviewModeButton` `autoDoWorkButton` `autoSubmitButton`
+      `autoSaveButton` `saveCtButton` `saveAiButton` `pauseStartButton`
+      `unrivalAutoRun` `unrivalReadAssist` `testAiButton`。
+    - **折叠功能是 v1.4 的用户反馈需求**，不许悄悄删掉；
+      v1.13.2 重做面板后运行时**同时认新旧标记**（`.panel` / `.unrival-card`、
+      `.panel-heading` / `.unrival-card-hd`、`.panel-body` / `.unrival-card-bd`）——
+      改这块时要两边都顾上。
+    - **兼容层 6 个按钮必须在 DOM 里且所在容器 `display:none`**：
+      `updateRateButton` `saveCtButton` `saveAiButton` `saveWorkAutoButton`
+      `saveExButton` `saveDbgButton`。
 
 ## 4. 本机调试通道（维护者自用）
 

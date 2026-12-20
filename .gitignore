@@ -9,6 +9,9 @@ logs/
 tmp/
 temp/
 
+# ---- 本机归档（从 temp/tmp/logs 收拢过来的本地产物，不进公开仓库）----
+archive/
+
 # ---- 系统 / 编辑器垃圾 ----
 Thumbs.db
 desktop.ini

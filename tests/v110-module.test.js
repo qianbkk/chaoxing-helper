@@ -8,6 +8,7 @@
 // =============================================================================
 const fs = require('fs');
 const path = require('path');
+const { versionOf, cmpVersion, panelHtmlOf, blockIndex, blockCount, blockHtml, hasId } = require('./helpers/panel');
 
 const root = path.join(__dirname, '..');
 const file = path.join(root, 'dist', 'chaoxing-helper.user.js');
@@ -46,38 +47,39 @@ t('能定位到面板 HTML', !!pm, true);
 const panelHtml = pm ? pm[1] : '';
 // v1.13.0：配置全部搬进「设置中心」（一个独立的全屏页面），运行面板只留
 // 运行日志 + 任务列表 + 右栏的运行控制；设置中心里 8 个分组各占一个面板。
+// ⚠️ v1.13.2 起面板重新设计过，不再用 Bootstrap 的 panel/panel-heading 标记 ——
+//    所以这里**按标题文字**定位区块（见 tests/helpers/panel.js），
+//    钉的是「这个区块在不在、在什么位置」，不是「用什么标签写的」。
+const ALL_BLOCKS = ['运行日志', '任务列表', '运行控制', '当前配置',
+    '播放与刷课', '题库', 'AI 接口', '章节测验与作业', '直播任务点', '阅读助手',
+    '考试', '高级与调试', '学习进度', '章节测试'];
 const order = [
-    ['运行日志', '<div class="panel-heading">运行日志</div>'],
-    ['任务列表', '<div class="panel-heading">任务列表</div>'],
-    ['播放与刷课', '<div class="panel-heading">播放与刷课</div>'],
-    ['题库', '<div class="panel-heading">题库</div>'],
-    ['AI 接口', '<div class="panel-heading">AI 接口</div>'],
-    ['章节测验与作业', '<div class="panel-heading">章节测验与作业</div>'],
-    ['直播任务点', '<div class="panel-heading">直播任务点</div>'],
-    ['阅读助手', '<div class="panel-heading">阅读助手</div>'],
+    '运行日志', '任务列表',
+    '播放与刷课', '题库', 'AI 接口', '章节测验与作业', '直播任务点', '阅读助手',
     // v1.13.1：「考试端」改名「考试」（学习通自己有考试客户端，本脚本只管网页端）
-    ['考试', '<div class="panel-heading">考试</div>'],
-    ['高级与调试', '<div class="panel-heading">高级与调试</div>']
+    '考试', '高级与调试'
 ];
-const idx = order.map(o => panelHtml.indexOf(o[1]));
-order.forEach((o, i) => t('存在区块：' + o[0], idx[i] > 0, true));
+const idx = order.map(o => blockIndex(panelHtml, o));
+order.forEach((o, i) => t('存在区块：' + o, idx[i] > 0, true));
 for (let i = 1; i < idx.length; i++) {
-    t('顺序正确：' + order[i - 1][0] + ' 在 ' + order[i][0] + ' 之前', idx[i - 1] < idx[i], true);
+    t('顺序正确：' + order[i - 1] + ' 在 ' + order[i] + ' 之前', idx[i - 1] < idx[i], true);
 }
-t('高级与调试是最后一个可见面板（后面只剩两个默认隐藏的：学习进度 / 章节测试）', idx[9] < panelHtml.indexOf('<div class="panel-heading">学习进度</div>'), true);
-t('学习进度面板保留在高级与调试之后', panelHtml.indexOf('<div class="panel-heading">学习进度</div>') > idx[9], true);
-t('章节测试面板保留在最后', panelHtml.indexOf('<div class="panel-heading">章节测试</div>') > panelHtml.indexOf('<div class="panel-heading">学习进度</div>'), true);
-t('考试端在高级与调试上面', panelHtml.indexOf('id="examPanel"') < panelHtml.indexOf('id="debugPanel"'), true);
+const iLearn = blockIndex(panelHtml, '学习进度');
+const iQuiz = blockIndex(panelHtml, '章节测试');
+t('高级与调试是最后一个可见面板（后面只剩两个默认隐藏的：学习进度 / 章节测试）', idx[9] < iLearn, true);
+t('学习进度面板保留在高级与调试之后', iLearn > idx[9], true);
+t('章节测试面板保留在最后', iQuiz > iLearn, true);
+t('考试端在高级与调试上面', blockIndex(panelHtml, '考试') < blockIndex(panelHtml, '高级与调试'), true);
 // v1.13.0：旧的「附加功能（实验性 · 未验证）」大杂烩面板已被拆成
 // 直播任务点 / 阅读助手 / 考试端 三个独立分组 —— 这一条钉住「拆干净了」。
 t('旧的附加功能大杂烩面板已拆散（extrasPanel 不再出现）', panelHtml.includes('id="extrasPanel"'), false);
 // 旧面板必须被整块替换掉，不能留在文件后面造成 id 重复
 const inPanel = (s) => (panelHtml.match(new RegExp(s, 'g')) || []).length;
-t('「运行日志」面板只有一个', inPanel('<div class="panel-heading">运行日志</div>'), 1);
-t('「任务列表」面板只有一个', inPanel('<div class="panel-heading">任务列表</div>'), 1);
+t('「运行日志」面板只有一个', blockCount(panelHtml, '运行日志'), 1);
+t('「任务列表」面板只有一个', blockCount(panelHtml, '任务列表'), 1);
 t('#log 容器只有一个', inPanel('id="log"'), 1);
 t('#result 容器只有一个', inPanel('id="result"'), 1);
-t('#joblist 容器只有一个', inPanel("id='joblist'"), 1);
+t('#joblist 容器只有一个', (panelHtml.match(/id\s*=\s*["']joblist["']/g) || []).length, 1);
 t('面板 HTML 标签闭合平衡', (panelHtml.match(/<div\b/g) || []).length, (panelHtml.match(/<\/div>/g) || []).length);
 t('面板 HTML 里没有会破坏模板串的 ${ 或反引号', /\$\{|\`/.test(panelHtml), false);
 
@@ -85,10 +87,10 @@ t('面板 HTML 里没有会破坏模板串的 ${ 或反引号', /\$\{|\`/.test(p
 section('2) 运行控制并入任务配置 + 两个按钮');
 t('不再有独立的运行控制面板', src.includes('id="pausePanel"'), false);
 t('运行控制已从任务配置挪到右栏', src.includes('运行控制：'), false);
-t('有「开始/继续」按钮', src.includes("id='pauseStartButton'"), true);
-t('有「暂停」按钮', src.includes("id='pauseToggleButton'"), true);
-t('按钮文案是「开始/继续」', src.includes('>开始/继续</a>'), true);
-t('按钮文案是「暂停」', src.includes('>暂停</a>'), true);
+t('有「开始/继续」按钮', hasId(panelHtml, 'pauseStartButton'), true);
+t('有「暂停」按钮', hasId(panelHtml, 'pauseToggleButton'), true);
+t('按钮文案是「开始/继续」', />开始\/继续</.test(panelHtml), true);
+t('按钮文案是「暂停」', />暂停</.test(panelHtml), true);
 t('状态同步函数存在', src.includes('var _syncPauseUI = function () {'), true);
 t('运行中时「开始/继续」置灰', src.includes("paused ? 'btn btn-success btn-lg btn-block' : 'btn btn-success btn-lg btn-block disabled'"), true);
 t('暂停时「暂停」置灰', src.includes("paused ? 'btn btn-danger btn-sm btn-block disabled' : 'btn btn-danger btn-sm btn-block'"), true);
@@ -109,8 +111,8 @@ t('题库面板里有翻章模式', src.includes('id="unrivalJumpType"'), true);
 t('AI 面板里有 Base URL', src.includes('id="unrivalAiBaseUrl"'), true);
 t('AI 面板里有模型', src.includes('id="unrivalAiModel"'), true);
 t('AI 面板里有 API Key', src.includes('id="unrivalAiKey"'), true);
-t('题库块有独立的保存按钮', src.includes("id='saveCtButton'"), true);
-t('AI 块保留自己的保存按钮', src.includes("id='saveAiButton'"), true);
+t('题库块有独立的保存按钮', hasId(panelHtml, 'saveCtButton'), true);
+t('AI 块保留自己的保存按钮', hasId(panelHtml, 'saveAiButton'), true);
 t('题库保存按钮只存题库相关设置', src.includes("_d.getElementById('saveCtButton').onclick = function () {"), true);
 t('AI 保存按钮只存 AI 相关设置', src.includes("_d.getElementById('saveAiButton').onclick = function () {"), true);
 t('题库块的状态文字存在', src.includes('id="ctStatusText"'), true);

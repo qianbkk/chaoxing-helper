@@ -27,6 +27,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { versionOf, cmpVersion, panelHtmlOf, blockIndex, blockCount, blockHtml, hasId } = require('./helpers/panel');
 
 const root = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(root, 'dist', 'chaoxing-helper.user.js'), 'utf8');
@@ -329,7 +330,7 @@ examDom.log = function (m) { logs.push(String(m)); };
 
 // =============================================================================
 section('1) 版本号与模块标记');
-t('@version 为 1.13.1-AI', src.includes('// @version      1.13.1-AI'), true);
+t('@version 不低于 1.13.1-AI（发版时不用再改这个断言）', cmpVersion(versionOf(src), [1, 13, 1]) >= 0, true);
 t('旧的 1.12.7-AI 版本号已不存在', src.includes('// @version      1.12.7-AI'), false);
 t('v1.12.8 考试端模块在', modCode.length > 1000, true);
 t('v1.12.7 的旧模块标记已被整段替换', src.includes('v1.12.7 考试端（真实答题页适配 + 填空/简答）开始'), false);

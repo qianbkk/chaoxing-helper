@@ -38,6 +38,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { versionOf, cmpVersion, panelHtmlOf, blockIndex, blockCount, blockHtml, hasId } = require('./helpers/panel');
 
 const root = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(root, 'dist', 'chaoxing-helper.user.js'), 'utf8');
@@ -372,7 +373,7 @@ function useDoc(doc) { sandbox._d = doc; }
 
 // =============================================================================
 section('1) 版本号与模块标记');
-t('@version 为 1.13.1-AI', src.includes('// @version      1.13.1-AI'), true);
+t('@version 不低于 1.13.1-AI（发版时不用再改这个断言）', cmpVersion(versionOf(src), [1, 13, 1]) >= 0, true);
 t('v1.12.7 考试端模块在', modCode.length > 1000, true);
 t('v1.12.5 的旧标记已整段替换', src.includes('v1.12.5 考试端（多策略识别 + 只读 DOM 探针）开始'), false);
 t('模块里有答题页式策略', typeof examDom.answerPageStrategy === 'object', true);

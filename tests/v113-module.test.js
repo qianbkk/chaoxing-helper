@@ -9,6 +9,7 @@
 // =============================================================================
 const fs = require('fs');
 const path = require('path');
+const { versionOf, cmpVersion, panelHtmlOf, blockIndex, blockCount, blockHtml, hasId } = require('./helpers/panel');
 
 const root = path.join(__dirname, '..');
 const file = path.join(root, 'dist', 'chaoxing-helper.user.js');
@@ -82,7 +83,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 // =============================================================================
 section('1) 发布件元数据与模块标记');
-t('@version 为 1.13.1-AI', src.includes('// @version      1.13.1-AI'), true);
+t('@version 不低于 1.13.1-AI（发版时不用再改这个断言）', cmpVersion(versionOf(src), [1, 13, 1]) >= 0, true);
 t('旧的 1.11.5 版本号已不存在', src.includes('// @version      1.11.5-AI'), false);
 t('存在多源题库模块', src.includes('//==================== v1.11.3 多源免费题库开始 ===================='), true);
 t('@connect 里有 icodef 主源', src.includes('// @connect      cx.icodef.com'), true);

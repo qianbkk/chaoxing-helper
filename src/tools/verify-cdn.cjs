@@ -7,7 +7,7 @@
 //   node src/tools/verify-cdn.cjs --wait 300             # 最多等 300 秒等它同步
 //
 // 【v1.11.8 起校验的是 @latest，不是 @main】
-//   正式版的更新通道是 `jsd.onmicrosoft.cn/gh/…@latest/dist/chaoxing-helper.user.js`
+//   正式版的更新通道是 `gcore.jsdelivr.net/gh/…@latest/dist/chaoxing-helper.user.js`
 //   （@updateURL 与 @downloadURL 是同一个地址），所以要校验的就是这条路径。
 //
 // 【为什么必须比对字节，而不能只看 @version】
@@ -40,8 +40,14 @@ const crypto = require('crypto');
 const ROOT = path.resolve(__dirname, '..', '..');
 const DIST = path.join(ROOT, 'dist');
 
-// 正式版实际在用的域名（v1.11.6 起）
-const DEFAULT_HOST = 'jsd.onmicrosoft.cn';
+// 正式版实际在用的域名（v1.13.2 起）
+//   v1.11.8 ~ v1.13.1 用的是 jsd.onmicrosoft.cn（jsDelivr 大陆镜像），
+//   但实测（2026-12-21）那个镜像的 @latest 是**毒化缓存**：
+//   Age 恒为 0、EO-Cache-Status HIT、同一小时内返回过 1.11.7 与 1.12.6（会倒退），
+//   ⇒ 用户点「检查更新」永远升不到新版本。
+//   现在改成 jsDelivr 自己的节点 gcore.jsdelivr.net：@latest 实测会前进，
+//   而且国内可直连（cdn.jsdelivr.net 反而直连 SSL 失败）。
+const DEFAULT_HOST = 'gcore.jsdelivr.net';
 
 function arg(name, dflt) {
     const i = process.argv.indexOf('--' + name);

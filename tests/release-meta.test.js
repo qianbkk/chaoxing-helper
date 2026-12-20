@@ -33,9 +33,15 @@ const scriptFile = path.join(distDir, 'chaoxing-helper.user.js');
 const metaFile = path.join(distDir, 'chaoxing-helper.meta.js');
 const debugFile = path.join(root, 'build', 'chaoxing-helper.debug.user.js');
 
-// v1.11.8 起，两个更新地址**合并成同一个**（jsDelivr 大陆镜像 @latest 的完整脚本）：
+// v1.11.8 起，两个更新地址**合并成同一个**（jsDelivr @latest 的完整脚本）；
+// v1.13.2 起，这个 CDN 节点从「jsd.onmicrosoft.cn（大陆镜像）」换成
+// 「gcore.jsdelivr.net（jsDelivr 自己的节点）」——
+//   原因（2026-12-21 实测）：大陆镜像的 @latest 是**毒化缓存**
+//   （Age 恒为 0、EO-Cache-Status HIT、同一小时内返回过 1.11.7 与 1.12.6，会倒退），
+//   ⇒ 用户点「检查更新」永远升不到新版本。gcore 的 @latest 实测会前进，
+//   且国内可直连（cdn.jsdelivr.net 反而直连 SSL 失败）。
 //   @updateURL   ┐
-//                ├→ https://jsd.onmicrosoft.cn/gh/…@latest/dist/chaoxing-helper.user.js
+//                ├→ https://gcore.jsdelivr.net/gh/…@latest/dist/chaoxing-helper.user.js
 //   @downloadURL ┘
 // 为什么合并（依据见 src/patches/patch-v1.11.8.ps1 顶部注释）：
 //   ① @latest 解析到不可变 tag → 内容确定；跟随最高 semver tag → 版本号会前进；
@@ -44,7 +50,7 @@ const debugFile = path.join(root, 'build', 'chaoxing-helper.debug.user.js');
 //      下到的却是旧版」，v1.11.6 踩过的更新循环坑因此消失；
 //   ③ 完整 .user.js 一样能被 parseMetadata 解析出 @version；
 //   ④ 全程不依赖 GitHub，国内直连可用。
-const CDN_BASE = 'https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@latest/dist';
+const CDN_BASE = 'https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@latest/dist';
 const UPDATE_URL = CDN_BASE + '/chaoxing-helper.user.js';
 const DOWNLOAD_URL = CDN_BASE + '/chaoxing-helper.user.js';
 
@@ -100,6 +106,11 @@ t('@downloadURL 没有指向 @main 分支', dlUrl.includes('@main'), false);
 // v1.11.8 的硬规则三：更新通道不得以「必须能连 GitHub」为前提（国内直连是一等约束）。
 t('@updateURL 不依赖 GitHub', /github\.com|githubusercontent\.com/.test(ulUrl), false);
 t('@downloadURL 不依赖 GitHub', /github\.com|githubusercontent\.com/.test(dlUrl), false);
+// v1.13.2 的回归守卫：更新通道**不许**再指向 jsd.onmicrosoft.cn。
+//   它的 @latest 是毒化缓存（Age 恒 0、EO-Cache-Status HIT、会返回旧版本甚至倒退），
+//   实测用户点「检查更新」永远停在 1.12.6。详见 src/patches/patch-v1.13.2.ps1 顶部注释。
+t('@updateURL 不指向毒化的大陆镜像 jsd.onmicrosoft.cn', ulUrl.includes('jsd.onmicrosoft.cn'), false);
+t('@downloadURL 不指向毒化的大陆镜像 jsd.onmicrosoft.cn', dlUrl.includes('jsd.onmicrosoft.cn'), false);
 // v1.11.8 的硬规则四：两个字段必须同时存在。
 //   ScriptCat 的 parseScriptFromCode：只有 updateurl 与 downloadurl 同时存在时
 //   才用它们，否则回退 deriveMetaUrl(origin) → 检查地址会指错地方。

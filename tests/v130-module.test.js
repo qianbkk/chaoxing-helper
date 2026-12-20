@@ -10,6 +10,7 @@
 // =============================================================================
 const fs = require('fs');
 const path = require('path');
+const { versionOf, cmpVersion, panelHtmlOf, blockIndex, blockCount, blockHtml, hasId } = require('./helpers/panel');
 
 const root = path.join(__dirname, '..');
 const file = path.join(root, 'dist', 'chaoxing-helper.user.js');
@@ -54,7 +55,7 @@ const panelHtml = pm ? pm[1] : '';
 
 // =============================================================================
 section('1) 版本与构建输入');
-t('@version 为 1.13.1-AI', src.includes('// @version      1.13.1-AI'), true);
+t('@version 不低于 1.13.1-AI（发版时不用再改这个断言）', cmpVersion(versionOf(src), [1, 13, 1]) >= 0, true);
 t('旧的 1.12.9-AI 已不存在', src.includes('// @version      1.12.9-AI'), false);
 t('统一配置存储模块存在', cfgCode.length > 1000, true);
 t('设置中心模块存在', setCode.length > 1000, true);
@@ -117,7 +118,7 @@ t('设置页是独立的一屏（有自己的容器与返回按钮）',
 t('运行面板有进入设置中心的入口', panelHtml.includes('id="unrivalOpenSettings"'), true);
 t('运行面板有当前配置摘要', panelHtml.includes('id="unrivalCfgSummary"'), true);
 t('旧保存处理器仍在 DOM 里（兼容层）', ['updateRateButton', 'saveCtButton', 'saveAiButton', 'saveWorkAutoButton', 'saveExButton', 'saveDbgButton']
-    .every(id => panelHtml.includes("id='" + id + "'")), true);
+    .every(id => panelHtml.includes("id='" + id + "'") || panelHtml.includes('id="' + id + '"')), true);
 
 // =============================================================================
 // 假 DOM：够设置中心跑起来就行
@@ -369,18 +370,26 @@ section('5) 导出 / 导入 / 恢复默认');
 
 // =============================================================================
 section('6) 不变量：运行面板瘦身了，功能没少');
-t('面板一共 14 个一级面板：运行视图 2（运行日志/任务列表）+ 右栏 2（运行控制/当前配置）'
+// ⚠️ v1.13.2 面板重做：区块数按**标题**数，不再按 Bootstrap 的 panel-heading 标记数
+const BLOCKS_V130 = ['运行日志', '任务列表', '运行控制', '当前配置',
+    '播放与刷课', '题库', 'AI 接口', '章节测验与作业', '直播任务点', '阅读助手',
+    '考试', '高级与调试', '学习进度', '章节测试'];
+t('面板一共 14 个一级区块：运行视图 2（运行日志/任务列表）+ 右栏 2（运行控制/当前配置）'
     + ' + 设置中心 8 个分组 + 2 个默认隐藏（学习进度/章节测试）',
-    (panelHtml.match(/<div class="panel-heading">/g) || []).length, 14);
-t('运行控制仍在右栏且是醒目的主色面板', panelHtml.includes('class="panel panel-primary" id="runCtlPanel"'), true);
+    BLOCKS_V130.filter(b => blockIndex(panelHtml, b) >= 0).length, 14);
+t('运行控制仍在右栏', (() => {
+    const s = panelHtml.indexOf('unrival-sidecol');
+    const e = panelHtml.indexOf('</aside>', s);
+    return s >= 0 && e > s && panelHtml.slice(s, e).includes('runCtlPanel');
+})(), true);
 t('开始/继续 + 暂停两个按钮都还在',
-    (panelHtml.match(/id='pause(Start|Toggle)Button'/g) || []).length, 2);
+    (panelHtml.match(/id\s*=\s*["']pause(Start|Toggle)Button["']/g) || []).length, 2);
 t('运行日志与任务列表都还在',
-    panelHtml.includes('<div class="panel-heading">运行日志</div>') && panelHtml.includes('<div class="panel-heading">任务列表</div>'), true);
+    blockIndex(panelHtml, '运行日志') >= 0 && blockIndex(panelHtml, '任务列表') >= 0, true);
 t('学习进度 / 章节测试两个隐藏面板都还在',
-    panelHtml.includes('<div class="panel-heading">学习进度</div>') && panelHtml.includes('<div class="panel-heading">章节测试</div>'), true);
+    blockIndex(panelHtml, '学习进度') >= 0 && blockIndex(panelHtml, '章节测试') >= 0, true);
 t('一次性操作按钮（学习进度 / 激活挂机）都还在',
-    panelHtml.includes("id='videoTimeButton'") && panelHtml.includes("id='backGround'"), true);
+    hasId(panelHtml, 'videoTimeButton') && hasId(panelHtml, 'backGround'), true);
 t('设置中心有导入导出与恢复默认', ['unrivalCfgExport', 'unrivalCfgImport', 'unrivalCfgReset']
     .every(id => panelHtml.includes('id="' + id + '"')), true);
 t('设置中心带路由锚点（#/settings）', setCode.includes('#/settings'), true);

@@ -8,6 +8,7 @@
 // =============================================================================
 const fs = require('fs');
 const path = require('path');
+const { versionOf, cmpVersion, panelHtmlOf, blockIndex, blockCount, blockHtml, hasId } = require('./helpers/panel');
 
 const root = path.join(__dirname, '..');
 const file = path.join(root, 'dist', 'chaoxing-helper.user.js');
@@ -25,6 +26,7 @@ if (!fs.existsSync(file)) {
     process.exit(1);
 }
 const src = fs.readFileSync(file, 'utf8');
+const panelHtml = panelHtmlOf(src);
 
 function sliceModule(startMark, endMark) {
     const s = src.indexOf(startMark);
@@ -35,7 +37,7 @@ function sliceModule(startMark, endMark) {
 
 // =============================================================================
 section('1) 版本与模块标记');
-t('@version 为 1.13.1-AI', src.includes('// @version      1.13.1-AI'), true);
+t('@version 不低于 1.13.1-AI（发版时不用再改这个断言）', cmpVersion(versionOf(src), [1, 13, 1]) >= 0, true);
 t('旧的 1.11.1 版本号已不存在', src.includes('// @version      1.11.1-AI'), false);
 t('存在日志规范模块', src.includes('//==================== v1.11.2 日志规范开始 ===================='), true);
 t('存在 v1.11.2 会话日志模块', src.includes('//==================== v1.11.2 运行日志（按标签页会话）开始 ===================='), true);
@@ -55,25 +57,32 @@ t('右栏桌面端吸顶', src.includes('position:sticky'), true);
 t('窄屏时右栏顶到最上面', src.includes('.unrival-sidecol { order:-1;'), true);
 t('桌面端两栏不换行（右栏不会被挤到页面最下面）', src.includes('.unrival-mainrow { display:flex; flex-wrap:nowrap;'), true);
 t('旧的换行版栅格已不存在', src.includes('.unrival-mainrow { display:flex; flex-wrap:wrap;'), false);
-t('右栏有独立的运行控制面板', src.includes('id="runCtlPanel"'), true);
-t('运行控制面板用醒目标题栏', src.includes('class="panel panel-primary" id="runCtlPanel"'), true);
+t('右栏有独立的运行控制面板', hasId(panelHtml, 'runCtlPanel'), true);
+t('运行控制面板在右栏（.unrival-sidecol）里', (() => {
+    const s = panelHtml.indexOf('unrival-sidecol');
+    const e = panelHtml.indexOf('</aside>', s);
+    return s >= 0 && e > s && panelHtml.slice(s, e).includes('runCtlPanel');
+})(), true);
 
 // 主按钮在右栏里（大号），暂停是小号
-const sideColStart = src.indexOf('<div class="unrival-sidecol">');
-const sideColEnd = src.indexOf('</div>', src.indexOf('id="runCtlPanel"')) ;
-const sideCol = src.slice(sideColStart, sideColStart + 2000);
-t('右栏里能拿到「开始/继续」按钮', sideCol.includes("id='pauseStartButton'"), true);
-t('右栏里能拿到「暂停」按钮', sideCol.includes("id='pauseToggleButton'"), true);
-t('「开始/继续」是大号主按钮', sideCol.includes("btn btn-success btn-lg btn-block"), true);
-t('「暂停」是小号次按钮', sideCol.includes("btn btn-danger btn-sm btn-block"), true);
-t('「开始/继续」文案没变', sideCol.includes('>开始/继续<'), true);
-t('运行状态文字还在（右栏里）', sideCol.includes('id="pauseStatusText"'), true);
+// ⚠️ v1.13.2：这两个按钮的 class 由运行时的 _syncPauseUI() 整体改写，
+//    所以这里断言的是**运行时会写的那套类名**（设计成什么样由面板的 CSS 负责）。
+const sideColStart = panelHtml.indexOf('unrival-sidecol');
+const sideColEnd = panelHtml.indexOf('</aside>', sideColStart);
+const sideCol = sideColStart >= 0 ? panelHtml.slice(sideColStart, sideColEnd > 0 ? sideColEnd : sideColStart + 4000) : '';
+t('右栏里能拿到「开始/继续」按钮', /id\s*=\s*["']pauseStartButton["']/.test(sideCol), true);
+t('右栏里能拿到「暂停」按钮', /id\s*=\s*["']pauseToggleButton["']/.test(sideCol), true);
+t('「开始/继续」是大号主按钮（运行时写死的类名组合）', /btn\s+btn-success\s+btn-lg\s+btn-block/.test(sideCol), true);
+t('「暂停」是小号次按钮（运行时写死的类名组合）', /btn\s+btn-danger\s+btn-sm\s+btn-block/.test(sideCol), true);
+t('「开始/继续」文案没变', />开始\/继续</.test(sideCol), true);
+t('运行状态文字还在（右栏里）', /id\s*=\s*["']pauseStatusText["']/.test(sideCol), true);
 
 // 「任务配置」里不再有「运行控制」那一行
-const normalQuery = sliceModule(
-    '                <div class="panel panel-info" id="normalQuery">',
-    '                <div class="unrival-grid">'
-);
+// （v1.13.2 面板重做：按标题文字取「播放与刷课」这一组的片段）
+const ALL_BLOCKS_V112 = ['运行日志', '任务列表', '运行控制', '当前配置',
+    '播放与刷课', '题库', 'AI 接口', '章节测验与作业', '直播任务点', '阅读助手',
+    '考试', '高级与调试', '学习进度', '章节测试'];
+const normalQuery = blockHtml(panelHtml, '播放与刷课', ALL_BLOCKS_V112);
 t('任务配置里没有「运行控制：」这一行', normalQuery.includes('运行控制：'), false);
 t('任务配置里没有开始/继续按钮', normalQuery.includes('pauseStartButton'), false);
 t('任务配置里没有暂停按钮', normalQuery.includes('pauseToggleButton'), false);

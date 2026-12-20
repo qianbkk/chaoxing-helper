@@ -62,6 +62,29 @@ const BROWSERS = [
     console.log('浏览器: ' + JSON.stringify(used));
 
     const results = [];
+
+    /* 面板改版后控件 id 变过（v1.13.2：新面板用 #unrivalOpenSettings，
+       旧面板是 #unrivalOpenSettingsLocal）。工具不该因为界面改版就废掉，
+       所以这里按候选列表找第一个存在的元素。 */
+    async function openSettings(page) {
+        for (const sel of ['#unrivalOpenSettings', '#unrivalOpenSettingsLocal']) {
+            const el = await page.$(sel);
+            if (el) { await el.click(); return sel; }
+        }
+        throw new Error('找不到「设置」按钮（试过 #unrivalOpenSettings / #unrivalOpenSettingsLocal）');
+    }
+
+    /* 设置中心是整屏浮层（内部滚动），要拍整页就得先把它改成「随内容长高」 */
+    async function flattenSettings(page) {
+        await page.evaluate(() => {
+            const v = document.getElementById('unrivalSettingsView');
+            if (!v) return;
+            v.style.position = 'absolute';
+            v.style.height = 'auto';
+            v.style.overflow = 'visible';
+        });
+    }
+
     async function shoot(name, width, height, prep, full) {
         const ctx = await browser.newContext({ viewport: { width: width, height: height }, deviceScaleFactor: 2 });
         const page = await ctx.newPage();
@@ -81,7 +104,10 @@ const BROWSERS = [
             const visible = s => Array.from(document.querySelectorAll(s)).filter(e => e.offsetParent !== null);
             const inSettings = e => !!(e.closest && e.closest('.unrival-settings'));
             return {
-                visiblePanels: visible('.panel-heading').map(h => h.textContent.trim()),
+                visiblePanels: visible('.panel-heading, .unrival-card-hd').map(h => {
+                    const t = (h.querySelector('h3') || h).textContent.trim();
+                    return t;
+                }),
                 // 运行视图里「肉眼可见」的控件（设置中心还没打开时用户能看到的那些）
                 runViewButtons: visible('button, a.btn').filter(b => !inSettings(b))
                     .map(b => b.textContent.trim()).filter(t => t && t.length < 20),
@@ -103,34 +129,27 @@ const BROWSERS = [
     console.log('开始截图 → ' + outDir);
     await shoot('01-运行面板.png', 1440, 900, null, true);
     await shoot('02-设置中心-全屏.png', 1440, 900, async (page) => {
-        await page.click('#unrivalOpenSettingsLocal');
+        await openSettings(page);
         // 设置中心是整屏浮层（内部滚动），要拍整页就得先把它改成「随内容长高」
-        await page.evaluate(() => {
-            const v = document.getElementById('unrivalSettingsView');
-            v.style.position = 'absolute';
-            v.style.height = 'auto';
-            v.style.overflow = 'visible';
-        });
+        await flattenSettings(page);
     }, true);
     await shoot('03-设置中心-窄屏.png', 430, 900, async (page) => {
-        await page.click('#unrivalOpenSettingsLocal');
-        await page.evaluate(() => {
-            const v = document.getElementById('unrivalSettingsView');
-            v.style.position = 'absolute';
-            v.style.height = 'auto';
-            v.style.overflow = 'visible';
-        });
+        await openSettings(page);
+        await flattenSettings(page);
     }, true);
     await shoot('04-运行面板-窄屏.png', 430, 900, null, true);
     await shoot('05-设置中心-下半屏.png', 1440, 900, async (page) => {
-        await page.click('#unrivalOpenSettingsLocal');
+        await openSettings(page);
         await page.waitForTimeout(200);
         // 滚到「考试」那一组，拍下半屏（直播 / 阅读 / 考试 / 高级与调试）
         await page.evaluate(() => {
             const box = document.querySelector('[data-cfg-group="exam"]');
             if (box) {
                 let target = box;
-                while (target && (!target.className || target.className.indexOf('panel') < 0)) {
+                // 往上找「区块容器」：新面板是 .unrival-group，旧面板是 .panel
+                while (target && target !== document.body) {
+                    const cn = (target.className || '').toString();
+                    if (cn.indexOf('unrival-group') >= 0 || cn.indexOf('panel') >= 0) break;
                     target = target.parentNode;
                 }
                 try { (target || box).scrollIntoView({ block: 'start' }); } catch (e) { }

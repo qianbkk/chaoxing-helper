@@ -9,6 +9,7 @@
 // =============================================================================
 const fs = require('fs');
 const path = require('path');
+const { versionOf, cmpVersion, panelHtmlOf, blockIndex, blockCount, blockHtml, hasId } = require('./helpers/panel');
 
 const root = path.join(__dirname, '..');
 const file = path.join(root, 'dist', 'chaoxing-helper.user.js');
@@ -26,6 +27,7 @@ if (!fs.existsSync(file)) {
     process.exit(1);
 }
 const src = fs.readFileSync(file, 'utf8');
+const panelHtml = panelHtmlOf(src);
 
 function sliceModule(startMark, endMark) {
     const s = src.indexOf(startMark);
@@ -162,7 +164,7 @@ t('旧的 v1.8.1 日志模块已替换', src.includes('//==================== v1
 t('存储键为 unrivalLogHistory', src.includes("KEY: 'unrivalLogHistory'"), true);
 t('上限 500 条', src.includes('MAX: 500'), true);
 t('包装 logs.addLog', src.includes('logs.addLog = function (str, color) {'), true);
-t('面板有清空日志按钮', src.includes("id='clearLogButton'"), true);
+t('面板有清空日志按钮', /id\s*=\s*["']clearLogButton["']/.test(src), true);
 t('清空按钮绑定存在', src.includes("_d.getElementById('clearLogButton')"), true);
 t('v1.8.1：日志倒序渲染（最新在最上）', src.includes('for (var i = this._lines.length - 1; i >= 0; i--)'), true);
 t('v1.8.1：滚动停在顶部', src.includes('el.scrollTop = 0;'), true);
@@ -277,11 +279,14 @@ section('7) 面板版本号动态化');
 t('存在面板版本号模块起始标记', src.includes('//==================== v1.8 面板版本号动态化开始 ===================='), true);
 t('存在面板版本号模块结束标记', src.includes('//==================== v1.8 面板版本号动态化结束 ===================='), true);
 t('运行时从 GM_info 取版本', src.includes('GM_info.script.version'), true);
-t('标题里有版本号占位', src.includes('<span id="unrivalVer">v?</span>'), true);
-t('面板标题不再写死 v1.6', src.includes('<h3 id="unrivalTitle"'), true);
+t('标题里有版本号占位', /id\s*=\s*["']unrivalVer["']/.test(src), true);
+t('面板标题不再写死 v1.6', /id\s*=\s*["']unrivalTitle["']/.test(src), true);
 const h3Line = (src.split('\n').find(l => l.includes('id="unrivalTitle"')) || '');
 t('大标题里不再写死版本号', h3Line.includes('v1.6'), false);
-t('大标题里有版本号占位', h3Line.includes('id="unrivalVer"'), true);
+// v1.13.2：标题与版本号占位分成了两个元素（同一块标题区里），
+// 所以不再断言「同一个标签里」，而是断言「标题区里确实有版本号占位」。
+const titleZone = src.slice(Math.max(0, src.indexOf('id="unrivalTitle"') - 300), src.indexOf('id="unrivalTitle"') + 300);
+t('大标题里有版本号占位', /id\s*=\s*["']unrivalVer["']/.test(titleZone), true);
 
 // =============================================================================
 section('8) 折叠 UI 重做 + 任务配置不折叠');
@@ -313,7 +318,7 @@ t('面板标题不再带「（v1.5 · 日志实时落盘）」', src.includes('�
 //v1.13.0：配置搬进设置中心后，「章节测验 / 作业自动作答」这一组改名为「章节测验与作业」
 t('面板标题保留「章节测验与作业」（v1.13.0 改名）', src.includes('>章节测验与作业<'), true);
 //v1.10.0：运行控制不再是独立面板，作为「任务配置」里的一行
-t('运行控制是右栏的独立面板', src.includes('<div class="panel-heading">运行控制</div>'), true);
+t('运行控制是右栏的独立面板', blockIndex(panelHtml, '运行控制') >= 0, true);
 t('运行控制已从任务配置挪走', src.includes('运行控制：'), false);
 //v1.13.0：调试那一组并进设置中心，标题改为「高级与调试」（开关本身仍叫「调试模式」）
 t('面板标题保留「高级与调试」（v1.13.0 改名）', src.includes('>高级与调试<'), true);
@@ -347,8 +352,8 @@ t('存在命令通道起始标记', src.includes('//==================== v1.8.2 
 t('存在命令通道结束标记', src.includes('//==================== v1.8.2 调试命令通道结束 ===================='), true);
 t('旧的 v1.7 命令通道已整体替换', src.includes('//==================== v1.7 调试命令通道开始 ===================='), false);
 // —— 跟随更新：元数据 ——
-t('声明了 @updateURL', src.includes('// @updateURL    https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@latest/dist/chaoxing-helper.user.js'), true);
-t('声明了 @downloadURL', src.includes('// @downloadURL  https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@latest/dist/chaoxing-helper.user.js'), true);
+t('声明了 @updateURL', src.includes('// @updateURL    https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@latest/dist/chaoxing-helper.user.js'), true);
+t('声明了 @downloadURL', src.includes('// @downloadURL  https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@latest/dist/chaoxing-helper.user.js'), true);
 t('授权了 GM_openInTab', src.includes('// @grant        GM_openInTab'), true);
 // —— 跟随更新：脚本侧 ——
 t('newversion 命令兼容对象字段', src.includes('var _v = arg[0] || (c && c.version) || \'?\';'), true);

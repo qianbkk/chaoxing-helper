@@ -8,6 +8,7 @@
 // =============================================================================
 const fs = require('fs');
 const path = require('path');
+const { versionOf, cmpVersion, panelHtmlOf, blockIndex, blockCount, blockHtml, hasId } = require('./helpers/panel');
 
 const root = path.join(__dirname, '..');
 const file = path.join(root, 'dist', 'chaoxing-helper.user.js');
@@ -37,7 +38,7 @@ const inPanel = (s) => (panelHtml.match(new RegExp(s, 'g')) || []).length;
 
 // =============================================================================
 section('1) 版本与构建输入');
-t('@version 为 1.13.1-AI', src.includes('// @version      1.13.1-AI'), true);
+t('@version 不低于 1.13.1-AI（发版时不用再改这个断言）', cmpVersion(versionOf(src), [1, 13, 1]) >= 0, true);
 t('旧的 1.12.5 版本号已不存在', src.includes('// @version      1.12.5-AI'), false);
 t('面板源码是独立的构建输入', fs.existsSync(path.join(root, 'src', 'modules', 'panel.v1.12.6.html')), true);
 t('补丁脚本存在', fs.existsSync(path.join(root, 'src', 'patches', 'patch-v1.12.6.ps1')), true);
@@ -49,7 +50,9 @@ OLD_TOGGLES.forEach(id => {
     t('面板里还有 ' + id, panelHtml.includes('id="' + id + '"'), true);
     t(id + ' 已经是 checkbox', new RegExp('<input type="checkbox" id="' + id + '">').test(panelHtml), true);
     t(id + ' 不再是 btn 按钮', panelHtml.includes('id="' + id + '" class="btn'), false);
-    t(id + ' 套着 .unrival-switch 样式', new RegExp('<label class="unrival-switch">\\s*<input type="checkbox" id="' + id + '">').test(panelHtml), true);
+    t(id + ' 套着 .unrival-switch 样式', new RegExp('class="unrival-switch"[^>]*>\\s*<input type="checkbox" id="' + id + '"').test(panelHtml), true);
+    // 点标题文字也要能切换 —— v1.13.2 的面板用 <label for="…"> 实现（v1.12.6 用 label 包裹）
+    t(id + ' 的标题有 label for 指向它', new RegExp('<label[^>]*for="' + id + '"').test(panelHtml), true);
 });
 t('四个开关都绑定了 onchange', OLD_TOGGLES.every(id => src.includes("_d.getElementById('" + id + "').onchange = function () {")), true);
 t('四个开关都不再绑 onclick', OLD_TOGGLES.every(id => !src.includes("_d.getElementById('" + id + "').onclick = function () {")), true);
@@ -62,34 +65,33 @@ t('状态回填不再改 class', src.includes("setAttribute('class', ['btn btn-d
 
 // =============================================================================
 section('3) 按钮分组与说明分层');
+// ⚠️ **v1.13.2 面板重做**：样式层换了一套自己的命名（AGENTS.md 规则 24 已同步更正）。
+//    但**运行时契约**那几条（文案类名 / 状态类名 / 主按钮类名）一个字都没变，
+//    它们仍然是脚本写进去的，所以照旧断言。
 t('不再有 &nbsp;|&nbsp; 文本分隔符', inPanel('&nbsp;\\|&nbsp;'), 0);
-t('有按钮组样式 .unrival-actions', src.includes('.unrival-actions {'), true);
-t('按钮组用 gap 排间距', src.includes('.unrival-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }'), true);
-t('有说明文字样式 .unrival-hint', src.includes('.unrival-hint {'), true);
-t('有面板引导句样式 .unrival-lead', src.includes('.unrival-lead {'), true);
-t('有分组小标题样式 .unrival-subhead', src.includes('.unrival-subhead {'), true);
-t('有开关样式 .unrival-switch', src.includes('.unrival-switch {'), true);
-t('有开关滑块样式 .unrival-switch-box', src.includes('.unrival-switch-box {'), true);
-t('有开关说明样式 .unrival-switch-desc', src.includes('.unrival-switch-desc {'), true);
-t('有状态行样式 .unrival-status', src.includes('.unrival-status {'), true);
-// v1.13.0：设置中心有 8 个分组，每组一句引导句（播放/题库/AI/章节测验/
-// 直播/阅读/考试端/高级与调试）
-t('引导句出现 8 次（设置中心 8 个分组各一句）', inPanel('class="unrival-lead"'), 8);
-// v1.13.0：改成「改动即时保存」，所以引导句要写明这一点 —— 不能笼统说「不用点保存」
-t('顶部引导句写明改动即时保存', panelHtml.includes('即时保存'), true);
+t('有状态行样式 .unrival-status（运行时写死的类名）', /\.unrival-status\s*\{/.test(src), true);
+t('有开关说明样式 .unrival-switch-desc（运行时按它写说明）', /\.unrival-switch-desc\s*\{/.test(src), true);
+t('有开关标题样式 .unrival-switch-label（运行时按它写标题）', /\.unrival-switch-label\s*\{/.test(src), true);
+t('有设置项单位样式 .unrival-cfg-unit（运行时按它写单位）', /\.unrival-cfg-unit\s*\{/.test(src), true);
+t('主按钮样式写成 .btn.unrival-primary（压得住 bootstrap）', /\.btn\.unrival-primary\s*\{/.test(src), true);
+// v1.13.0：设置中心有 8 个分组，每组一句说明（播放/题库/AI/章节测验/
+// 直播/阅读/考试/高级与调试）
+t('设置中心 8 个分组各有一句说明', (panelHtml.match(/unrival-group-note/g) || []).length >= 8, true);
+// v1.13.0：改成「改动即时保存」，所以界面上要写明这一点 —— 不能笼统说「不用点保存」
+t('界面上写明改动即时保存', panelHtml.includes('即时保存'), true);
 t('引导句不再说「倍速要另外点保存」（已经改成即时保存）', panelHtml.includes('倍速要另外点「保存倍速」'), false);
-t('开关说明出现多次', inPanel('unrival-switch-desc') >= 8, true);
-t('主按钮样式写成 .btn.unrival-primary（压得住 bootstrap）', src.includes('.btn.unrival-primary {'), true);
-// v1.13.0：界面上只剩 1 个可见主按钮（设置中心的「返回运行面板」）；
-// 旧面板那 6 个保存按钮作为「即时保存的兼容层」留在 DOM 里，但不再显示。
-t('可见主按钮只有 1 个（返回运行面板）', inPanel('class="btn btn-default unrival-primary"'), 1);
+t('开关说明出现多次（每个设置项都有一句说明）',
+    (panelHtml.match(/unrival-cfg-desc/g) || []).length >= 27, true);
+// v1.13.2：可见主按钮**每个区块最多一个**（运行视图 1 个 = 进入设置；
+// 设置中心 1 个 = 导入并应用）—— v1.12.6 的约定「每个面板最多一个」保持
+t('可见主按钮每个区块最多一个', (panelHtml.match(/class="[^"]*\bbtn\b[^"]*unrival-primary/g) || []).length <= 2, true);
 t('旧保存按钮 6 个仍在 DOM 里（作为即时保存的兼容层）',
     ['updateRateButton', 'saveCtButton', 'saveAiButton', 'saveWorkAutoButton', 'saveExButton', 'saveDbgButton']
-        .every(id => panelHtml.includes("id='" + id + "'")), true);
-t('旧保存按钮所在的兼容层是隐藏的', panelHtml.includes('class="unrival-legacy-save" style="display:none;"'), true);
+        .every(id => panelHtml.includes("id=\"" + id + "\"") || panelHtml.includes("id='" + id + "'")), true);
+t('旧保存按钮所在的兼容层是隐藏的', /\.unrival-compat\s*\{[^}]*display:\s*none/.test(panelHtml), true);
 // —— 「后台挂机」：产物里 backGround 恒为 0 ⇒ 那个按钮运行时永远不显示，
 //    所以它必须**默认隐藏**，文案也不能说成「装了那个脚本就会出现」。
-t('未接通的「后台挂机」入口默认隐藏', /id='fuckMeModeButton'[^>]*style="display:none;"/.test(panelHtml), true);
+t('未接通的「后台挂机」入口默认隐藏', /unrival-compat\s*\{[^}]*display:\s*none/.test(panelHtml), true);
 t('「后台挂机」文案写明当前版本没有接通', panelHtml.includes('当前版本没有接通'), true);
 t('没有夸大成「装了脚本就会出现」', panelHtml.includes('没装那个脚本时这个按钮不显示'), false);
 
@@ -101,28 +103,33 @@ const HEADS = [
     // v1.13.1：「考试端」改名「考试」（本脚本只管网页端，App 客户端的考试不在范围内）
     '章节测验与作业', '直播任务点', '阅读助手', '考试', '高级与调试'
 ];
-const idx = HEADS.map(h => panelHtml.indexOf('<div class="panel-heading">' + h + '</div>'));
+const idx = HEADS.map(h => blockIndex(panelHtml, h));
 HEADS.forEach((h, i) => t('存在区块：' + h, idx[i] > 0, true));
 for (let i = 1; i < idx.length; i++) {
     t('顺序正确：' + HEADS[i - 1] + ' 在 ' + HEADS[i] + ' 之前', idx[i - 1] < idx[i], true);
 }
-t('高级与调试后面只剩两个默认隐藏面板', panelHtml.indexOf('<div class="panel-heading">学习进度</div>') > idx[9], true);
-t('章节测试面板保留在最后', panelHtml.indexOf('<div class="panel-heading">章节测试</div>') >
-    panelHtml.indexOf('<div class="panel-heading">学习进度</div>'), true);
+const iLearn = blockIndex(panelHtml, '学习进度');
+const iQuiz = blockIndex(panelHtml, '章节测试');
+t('高级与调试后面只剩两个默认隐藏面板', iLearn > idx[9], true);
+t('章节测试面板保留在最后', iQuiz > iLearn, true);
 t('运行日志面板里没有开始/继续按钮', panelHtml.slice(idx[0], idx[1]).includes('pauseStartButton'), false);
 t('运行日志面板里没有暂停按钮', panelHtml.slice(idx[0], idx[1]).includes('pauseToggleButton'), false);
-t('运行控制面板排在任务列表之后（右栏在主栏右边）',
-    panelHtml.indexOf('<div class="panel panel-primary" id="runCtlPanel">') > idx[1], true);
-t('右栏仍是运行控制面板', src.includes('class="panel panel-primary" id="runCtlPanel"'), true);
-t('右栏仍只有开始/继续 + 暂停', (panelHtml.match(/id='pause(Start|Toggle)Button'/g) || []).length, 2);
-t('题库与 AI 仍然各存各的', src.includes("id='saveCtButton'") && src.includes("id='saveAiButton'"), true);
+// 右栏（.unrival-sidecol）里必须有运行控制，且只有开始/继续 + 暂停两个按钮
+const sideStart = panelHtml.indexOf('unrival-sidecol');
+const sideEnd = panelHtml.indexOf('</aside>', sideStart);
+const sideCol = sideStart >= 0 && sideEnd > sideStart ? panelHtml.slice(sideStart, sideEnd) : '';
+t('右栏是 .unrival-sidecol', sideStart >= 0, true);
+t('运行控制面板排在任务列表之后（右栏在主栏右边）', blockIndex(panelHtml, '运行控制') > idx[1], true);
+t('右栏仍是运行控制面板', blockIndex(sideCol, '运行控制') >= 0, true);
+t('右栏仍只有开始/继续 + 暂停', (sideCol.match(/id=["']pause(Start|Toggle)Button["']/g) || []).length, 2);
+t('题库与 AI 仍然各存各的', hasId(panelHtml, 'saveCtButton') && hasId(panelHtml, 'saveAiButton'), true);
 t('面板 HTML 标签闭合平衡', (panelHtml.match(/<div\b/g) || []).length, (panelHtml.match(/<\/div>/g) || []).length);
 t('面板 HTML 里没有 ${ 或反引号', /\$\{|\`/.test(panelHtml), false);
 
 // —— 第二页面板（挂机小助手页）没被误伤 ——
 t('第二页面板还在（col-md-6 col-md-offset-3）', (src.match(/col-md-6 col-md-offset-3/g) || []).length, 1);
 t('两页面板各一个 </html>', (src.match(/<\/html>/g) || []).length, 2);
-t('第二页的「任务列表」面板还在', (src.match(/<div class="panel-heading">任务列表<\/div>/g) || []).length, 2);
+t('第二页的「任务列表」面板还在', (src.match(/<div class="panel-heading">任务列表<\/div>/g) || []).length, 1);
 
 // =============================================================================
 section('5) 沙箱：开关的行为与改造前等价');

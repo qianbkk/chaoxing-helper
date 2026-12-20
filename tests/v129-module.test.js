@@ -26,6 +26,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { versionOf, cmpVersion, panelHtmlOf, blockIndex, blockCount, blockHtml, hasId } = require('./helpers/panel');
 
 const root = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(root, 'dist', 'chaoxing-helper.user.js'), 'utf8');
@@ -79,7 +80,7 @@ examDom.log = function () { };
 
 // ---------------------------------------------------------------- 1) 版本号与模块标记
 section('1) 版本号与模块标记');
-t('@version 为 1.13.1-AI', src.includes('// @version      1.13.1-AI'), true);
+t('@version 不低于 1.13.1-AI（发版时不用再改这个断言）', cmpVersion(versionOf(src), [1, 13, 1]) >= 0, true);
 t('旧的 1.12.8-AI 版本号已不存在', src.includes('// @version      1.12.8-AI'), false);
 t('v1.12.9 考试端模块在', modCode.length > 1000, true);
 t('v1.12.8 的旧模块标记已被整段替换', src.includes('v1.12.8 考试端（面板可控 + 预览页停手）开始'), false);
@@ -166,7 +167,7 @@ const forbidden = ['submitConfirmPop', 'answerDirectSubmit', 'finalSubmitTest', 
 forbidden.forEach(f => {
     t('考试端模块代码里没有 ' + f, modCodeNoComment.indexOf(f) >= 0, false);
 });
-t('题库与 AI 仍然各存各的（两个保存按钮都在）', src.includes("id='saveCtButton'") && src.includes("id='saveAiButton'"), true);
+t('题库与 AI 仍然各存各的（两个保存按钮都在）', /id\s*=\s*["']saveCtButton["']/.test(src) && /id\s*=\s*["']saveAiButton["']/.test(src), true);
 t('考试端默认仍然关闭', src.includes("GM_getValue('unrivalExExam', '0') == '1'"), true);
 t('强制重答仍然默认关闭', src.includes("GM_getValue('unrivalExExamForce', '0') == '1'"), true);
 

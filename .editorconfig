@@ -1,0 +1,30 @@
+# 编辑器统一约定 —— 与 .gitattributes 保持一致
+# （.gitattributes 管 Git 里的换行，.editorconfig 管本地编辑器；两处必须同口径）
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{js,cjs,mjs,json,html}]
+indent_size = 4
+
+# PowerShell 脚本：**LF**（⚠️ 不是 CRLF —— 与 .gitattributes 同口径）
+# 原因：补丁脚本里的替换锚点是多行字符串，锚点匹配逐字比对行尾；
+# 脚本一旦是 CRLF，锚点就对不上产物 → 报「锚点命中 0 次」→ 构建失败。
+[*.{ps1,psm1}]
+end_of_line = lf
+indent_size = 4
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.{yml,yaml}]
+indent_size = 2
+
+[*.{json,jsonc}]
+indent_size = 2

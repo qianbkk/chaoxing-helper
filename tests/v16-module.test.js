@@ -8,6 +8,7 @@
 // =============================================================================
 const fs = require('fs');
 const path = require('path');
+const { versionOf, cmpVersion, panelHtmlOf, blockIndex, blockCount, blockHtml, hasId } = require('./helpers/panel');
 
 const root = path.join(__dirname, '..');
 const file = path.join(root, 'dist', 'chaoxing-helper.user.js');
@@ -24,6 +25,7 @@ if (!fs.existsSync(file)) {
     process.exit(1);
 }
 const src = fs.readFileSync(file, 'utf8');
+const panelHtml = panelHtmlOf(src);
 
 // =============================================================================
 console.log('\n=== 1) 题库熔断：状态持久化，跨翻章保持 ===');
@@ -53,7 +55,7 @@ t('跳过文案只在托管分支出现一次', (src.match(/'已跳过（'/g) ||
 console.log('\n=== 3) 面板标题 / 元数据 / 说明精简 ===');
 t('@name 改为超星学习通小助手（AI 版）', src.includes('// @name          超星学习通小助手（AI 版）'), true);
 t('@author 标注 qianbkk', src.includes('// @author       qianbkk'), true);
-t('@version 为 1.13.1-AI', src.includes('// @version      1.13.1-AI'), true);
+t('@version 不低于 1.13.1-AI（发版时不用再改这个断言）', cmpVersion(versionOf(src), [1, 13, 1]) >= 0, true);
 t('旧的 v1.0 标题已移除', src.includes('学习通小助手v1.0(不能答题填token)'), false);
 t('页面标题不再写死版本号（v1.8 改为运行时动态填）', src.includes('<title>超星学习通小助手（AI 版）</title>'), true);
 t('大标题带 id=unrivalTitle（布局模块靠它定位面板）', src.includes('id="unrivalTitle"'), true);
@@ -78,8 +80,11 @@ t('日志区限高 260px', src.includes('#result { max-height:260px; overflow-y:
 t('任务列表限高 220px', src.includes('#joblist { max-height:220px; overflow-y:auto; }'), true);
 t('布局模块给标题加折叠箭头', src.includes("arrow.className = 'unrival-arrow';"), true);
 t('布局模块只处理自己注入的面板', src.includes("_d.getElementById('unrivalTitle')"), true);
-t('章节测试面板高度 1000 → 520', src.includes("id='workPanel' style=\"display: none;height: 520px;\""), true);
-t('章节测试面板不再 1000px', src.includes('height: 1000px;'), false);
+// v1.13.2：章节测试面板**不再是一个 1000px 高的长面板** —— 改成了浮层（modal），
+// 高度由 72vh 的 iframe 决定，页面不会再被它撑得很长。
+t('章节测试面板不再是 1000px 的长面板（v1.13.2 起改成浮层）', src.includes('height: 1000px;'), false);
+t('章节测试面板改成浮层（.unrival-modal）', panelHtml.includes('id="workPanel"') && /id="workPanel"[^>]*unrival-modal/.test(panelHtml), true);
+t('章节测试的 iframe 高度受控（不再无限撑高）', /\.unrival-modal-frame[^{]*\{[^}]*height:\s*72vh/.test(panelHtml), true);
 
 console.log('\n----------------------------------------');
 console.log(`结果: 通过 ${pass} 项，失败 ${fail} 项`);
