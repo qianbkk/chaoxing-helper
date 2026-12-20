@@ -339,13 +339,18 @@ chaoxing-helper/
 
 > 📌 **目录约定**：`src/` 放「怎么造出脚本」，`dist/` 放「能直接用的脚本」，`docs/` 放「结论与依据」，
 > `tests/` 放「怎么证明没改坏」。历史版本不进 `dist/`，需要时从 git 历史取。
+>
+> 📌 **本地留存、不进公开仓库**的溯源材料（被 `.git/info/exclude` 排除，clone 下来看不到）：
+> `docs/脚本代码分析报告.md`、`docs/上游版本溯源.md`、`docs/上游挖矿溯源.md`、`reference/` 上游快照目录、
+> `src/original/`、`src/patches/patch-v1.1.ps1 ~ patch-v1.8.2.ps1`、`src/tools/pack-font-table.cjs`、
+> `src/tools/verify-font-table.cjs`。
 
-> 📌 **`src/modules/` 里只有标【活】的 14 个文件是构建输入**（补丁用
+> 📌 **`src/modules/` 里只有标【活】的 15 个文件是构建输入**（补丁用
 > `Join-Path $root 'src\modules\…'` 把它们读进去整段注入）。
-> 标【史】的 14 个是**历史快照**：内容早已并入基线，或被后续版本整段替换 ——
+> 标【史】的 15 个是**历史快照**：内容早已并入基线，或被后续版本整段替换 ——
 > **改它们不会影响发布件**。要改现在的行为，去改【活】文件或对应的补丁脚本。
-> 依据：`src/patches/*.ps1` 里对 `src\modules\` 的引用，**v1.10.0 及以后的补丁共 14 处**，
-> 与上表【活】一一对应（全量 20 处里，前 6 处来自 v1.4~v1.7 的早期补丁链，内容早已进基线）。
+> 依据：`src/patches/*.ps1` 里对 `src\modules\` 的引用，**v1.10.0 及以后的补丁共 16 处**，
+> 与上表【活】一一对应（全量 22 处里，前 6 处来自 v1.4~v1.7 的早期补丁链，内容早已进基线）。
 
 > 📌 **基线是什么**：`src/baseline/chaoxing-helper.base.js` 是脱敏后的 v1.8.2 发布件，
 > 本仓库补丁链的起点。本仓库从 v1.9.0 起独立演进，早期那条逐版打补丁的链在存档仓库里，
@@ -358,13 +363,13 @@ chaoxing-helper/
 ```powershell
 # 1. 改生成脚本，而不是直接改产出文件
 notepad src\patches\patch-vX.Y.Z.ps1   # 版本跃迁脚本
-notepad src\modules\*.js               # 整块模块源码（注意：只有 §4 里标【活】的 14 个是构建输入）
+notepad src\modules\*.js               # 整块模块源码（注意：只有 §4 里标【活】的 15 个是构建输入）
 notepad src\build.ps1
 
 # 2. 一键重建（完整性闸门 + 两个产物的语法校验）
 pwsh -File src\build.ps1
 
-# 3. 跑测试（改完必跑，二十套都指向 dist/ 里的当前发布件，合计 1328 项断言）
+# 3. 跑测试（改完必跑，二十一套都指向 dist/ 里的当前发布件，合计 1457 项断言）
 Get-ChildItem tests\*.test.js | ForEach-Object { node $_.FullName }
 
 # 4. 单独语法校验

@@ -56,7 +56,7 @@ src/baseline/chaoxing-helper.base.js
 
 ## 模块文件：活源码 vs 历史快照
 
-`src/modules/` 里放着 29 个模块文件，但**只有 15 个会进到发布件里**。
+`src/modules/` 里放着 30 个模块文件，但**只有 15 个会进到发布件里**。
 判据只有一条：**补丁脚本有没有用 `Join-Path $root 'src\modules\…'` 把它读进去**。
 
 ### 活源码（构建输入，15 个）
@@ -138,14 +138,20 @@ src/baseline/chaoxing-helper.base.js
    ```
 6. **更新文档**：`CHANGELOG.md`（改了什么/为什么/怎么验证的）、`README.md`（版本历史表）、
    必要时 `docs/`（结论与依据）。**未验证的必须写未验证。**
-7. **发版**：
+7. **发版**（顺序不能反：先推 `main` → 再打并推 **tag** → 最后发 Release）：
    ```powershell
+   git push origin main
+   git tag vX.Y.Z ; git push origin vX.Y.Z
    gh release create vX.Y.Z --title "vX.Y.Z" --notes "……" `
        dist\chaoxing-helper.user.js dist\chaoxing-helper.meta.js
+   # 发版必须校验字节（只看 @version 会得到假结论）
+   node src\tools\verify-cdn.cjs --ref vX.Y.Z
    ```
-   发完新 Release，已安装的用户点「检查更新」就能拿到（`releases/latest` 指向最新 Release，
-   而元数据块里的 `@version` 更高）。发布件用**固定文件名**，所以发新版是往新 Release 上挂同名资产，
-   不改任何地址。
+   更新通道是**同一个 CDN 地址**（`jsd.onmicrosoft.cn` 的 `@latest` 完整脚本，同时作
+   `@updateURL` 与 `@downloadURL`），`@latest` 跟随**不可变 tag** 前进 —— tag 没推上去别名就不会动。
+   安装地址钉版本号（`@vX.Y.Z`）。CDN 边缘最长滞后 12 小时才看见新 tag，属已知无害代价
+   （版本号与字节同源，不会下错版本）。发布件用**固定文件名**，发新版只是往新 tag 的 Release
+   挂同名资产，不改任何地址。
 
 ## 构建期闸门
 
@@ -166,5 +172,5 @@ src/baseline/chaoxing-helper.base.js
 | `tools/serve-dist.ps1` | 启动上面的服务（包装脚本） |
 | `tools/log-sink.cjs` | 本机调试通道：日志落盘 + 远程操控 + 版本自检 + 提供 `/latest.*` |
 | `tools/check-links.cjs` | 自检：扫描全部 `.md` 的相对链接，报告失效链接（退出码 1 = 有缺失） |
-| `tools/purge-cdn.cjs` | 清 CDN 的 `main` 分支缓存（发版必跑，否则 CDN 可能还发旧文件；接口必须用 GET） |
+| `tools/purge-cdn.cjs` | 清 jsDelivr 缓存（默认刷 `@latest`；实测只覆盖 Cloudflare + Fastly，刷不到大陆镜像；接口必须用 GET） |
 | `tools/probe-baidu.cjs` | 探针：实测「百度不挂科」题库接口 + XOR 解密 + 相似度（调研留档，发布件不依赖） |

@@ -34,7 +34,7 @@ chaoxing-helper/
 │   ├── chaoxing-helper.meta.js   ← 只有 ==UserScript== 元数据块
 │   └── README.md
 ├── build/                 ← 中间产物 + 调试变体（gitignore，可随时删）
-├── tests/                 ← 十九套测试，改完必跑（共 1246 项断言）
+├── tests/                 ← 二十一套测试，改完必跑（共 1457 项断言）
 ├── logs/                  ← 本机调试日志（gitignore）
 └── docs/                  ← 结论与取证，入口是 docs/INDEX.md
     ├── INDEX.md                    ← 文档索引（按角色给出阅读顺序）
@@ -48,8 +48,9 @@ chaoxing-helper/
 
 目录约定要点：
 
-- **没有 `reference/` 目录**。来源信息（脚本坐标、作者、许可）统一放在 `NOTICE.md`
+- **公开仓库没有 `reference/` 目录**。来源信息（脚本坐标、作者、许可）统一放在 `NOTICE.md`
   与 `docs/来源与安全说明.md` 里，不单独建目录放链接。
+  （本机仓库目录里有一份被 `.git/info/exclude` 屏蔽的 `reference/` 上游快照档案，不进版本库。）
 - `src/baseline/` 存在，是补丁链的起点；不要绕过它直接改 `dist/`。
 - `dist/` 里**只有两个固定名文件**（脚本 + 它的元数据块），文件名不带版本号，理由见
   [dist/README.md](dist/README.md)。
@@ -71,6 +72,7 @@ chaoxing-helper/
    node tests\v110-module.test.js ; node tests\v111-module.test.js ; node tests\v112-module.test.js
    node tests\v113-module.test.js ; node tests\v120-module.test.js ; node tests\v121-module.test.js
    node tests\v122-module.test.js ; node tests\v123-module.test.js ; node tests\v125-module.test.js
+   node tests\v126-module.test.js
    node --check dist\chaoxing-helper.user.js
    ```
 4. **API Key / 题库 Token 绝不写进源码**，也不进任何文档示例。由使用者自己在面板里填，
