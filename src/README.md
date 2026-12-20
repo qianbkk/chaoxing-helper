@@ -36,6 +36,8 @@ src/baseline/chaoxing-helper.base.js
    │                                                                 └─ patch-v1.12.4 ─→ build/chaoxing-helper.v1.12.4.js
    │                                                                                      └─ patch-v1.12.5 ─→ build/chaoxing-helper.v1.12.5.js
    │                                                                                         └─ patch-v1.12.6 ─→ build/chaoxing-helper.v1.12.6.js
+   │                                                                                           └─ patch-v1.12.7 ─→ build/chaoxing-helper.v1.12.7.js
+   │                                                                                             └─ patch-v1.12.8 ─→ build/chaoxing-helper.v1.12.8.js
    │                                                                                                           ─→ build/chaoxing-helper.user.js
    │                                                                                                        ─→ dist/chaoxing-helper.user.js
    │                                                                                                        ─→ build/chaoxing-helper.meta.js  ─→ dist/chaoxing-helper.meta.js
@@ -56,10 +58,10 @@ src/baseline/chaoxing-helper.base.js
 
 ## 模块文件：活源码 vs 历史快照
 
-`src/modules/` 里放着 31 个模块文件，但**只有 16 个会进到发布件里**。
+`src/modules/` 里放着 32 个模块文件，但**只有 17 个会进到发布件里**。
 判据只有一条：**补丁脚本有没有用 `Join-Path $root 'src\modules\…'` 把它读进去**。
 
-### 活源码（构建输入，16 个）
+### 活源码（构建输入，17 个）
 
 | 文件 | 被谁读入 | 内容 |
 |---|---|---|
@@ -77,7 +79,8 @@ src/baseline/chaoxing-helper.base.js
 | `live.v1.12.3.js` | `patch-v1.12.3.ps1` | 直播任务点助手 v1.12.3：计分源回到脚本心跳 + 心跳诊断 + 探针字段 |
 | `liveplayer.v1.12.3.js` | `patch-v1.12.3.ps1` | 直播播放页接管 v1.12.3：结构性抑制官方计分请求 + 还原 + 诊断 |
 | `exam.v1.12.5.js` | `patch-v1.12.5.ps1` | 考试端（`var examDom = {...}`）：**多策略识别**（S1 详情页式 → S2 新版学生端式 → S3 结构启发式，按题干去重）+ 置信度校验 + 点击后回读 + **只读 DOM 探针**（**已被 v1.12.7 整段替换，保留作审计痕迹，别删**） |
-| `exam.v1.12.7.js` | `patch-v1.12.7.ps1` | 考试端（`var examDom = {...}`）v1.12.7：按**实测的真实答题页**重做 —— 新增 answerPage 策略（题块 `.questionLi[data=qid]`、选项行 `.stem_answer .answerBg` + 字母 `span[data]` + 正文 `.answer_p`）、填空/简答走页面 UEditor、翻页只点「下一题」（「下一步」停手）、判「已选」只看字母 span 的 class（**页面的 `aria-checked` 是服务端旧值**）、点完回读 `#answer<qid>` |
+| `exam.v1.12.7.js` | `patch-v1.12.7.ps1` | 考试端（`var examDom = {...}`）v1.12.7：按**实测的真实答题页**重做 —— 新增 answerPage 策略（题块 `.questionLi[data=qid]`、选项行 `.stem_answer .answerBg` + 字母 `span[data]` + 正文 `.answer_p`）、填空/简答走页面 UEditor、翻页只点「下一题」（「下一步」停手）、判「已选」只看字母 span 的 class（**页面的 `aria-checked` 是服务端旧值**）、点完回读 `#answer<qid>`（**已被 v1.12.8 整段替换，保留作审计痕迹，别删**） |
+| `exam.v1.12.8.js` | `patch-v1.12.8.ps1` | 考试端（`var examDom = {...}`）v1.12.8：**按实际情况处理** —— 面板「强制重答」开关（GM 键 `unrivalExExamForce`，默认关；重考时服务端会带回上次答案，默认会整卷跳过）、**交卷限制读页面实际值**（`#submitLimitTime` → `#groupMinLimitTime`，不再写死 10 分钟）、**整卷预览页（`/mooc2/exam/preview`）单独识别并停手**（不识别题、不探针、不作答） |
 | `panel.v1.12.6.html` | `patch-v1.12.6.ps1` | **章节列表页的面板 HTML 整块**（不是 JS，是 HTML）：开关化 + 按钮分组 + 说明分层（`.unrival-switch` / `.unrival-actions` / `.unrival-lead` / `.unrival-subhead` / `.unrival-status` / `.btn.unrival-primary`） |
 
 ### 历史快照（不参与构建，15 个）

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name          超星学习通小助手（AI 版）
 // @namespace    unrival
-// @version      1.12.7-AI
+// @version      1.12.8-AI
 // @description  超星学习通小助手（AI 版）：自动刷视频与文档、自动做章节测验/作业。章节测验先用免费题库作答（多源并发 + 打分匹配），查不到时才自动降级到 AI（OpenAI 兼容接口）；超星的加密字体自动解密，题干与选项都能正常识别。题库 Token、正确率门槛、翻章模式、AI 接口地址与密钥都可在面板配置。
 // @author       qianbkk
 // @run-at       document-end
@@ -2987,7 +2987,7 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
     //   ① 强制复制粘贴：解除 paste/contextmenu/selectstart/copy/cut 限制 + user-select:text。
     //   ② 考试/作业端自动作答：题库 → AI → 随机兜底；只作答+翻页，不自动交卷。
     //   ③ 阅读/图书任务保活 + 自定义任务页（直播等）保活。
-//==================== v1.12.7 考试端（真实答题页适配 + 填空/简答）开始 ====================
+//==================== v1.12.8 考试端（面板可控 + 预览页停手）开始 ====================
 // 【这一版为什么做】
 //   v1.12.5 之前，考试端的所有选择器都来自**试卷详情页**（.questionLi / span.qtContent /
 //   ul.mark_letter>li），而 2026-12-20 终于在用户自建的测试卷里**进了一次真实答题页**，
@@ -3047,6 +3047,21 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
 //        ⇒ 点击判据改成「**当前确实没选**才点」，锁存不再当点击条件；
 //           多选取消分支同理，只取消**当前真的选中**的选项（否则会把没选的点成选中）。
 //
+// 【2026-12-20 真机复测（第 3 轮：用户实际装进 ScriptCat 的 v1.12.7）又发现三件事】
+//     E. **重考会把上一次的作答带回来** —— 服务端按「学生 + 试卷」保留答案，新一轮进考场时
+//        上一轮的选中态/答案域照样渲染出来。脚本「已作答就跳过」于是把整卷 10 题全跳了，
+//        用户看着像脚本没干活（实测：第 2 轮、第 3 轮进场都是这个现象）。
+//        ⇒ v1.12.8 加面板开关「考试端强制重答」（默认关）：开启后已作答的题也重新作答并覆盖。
+//           **只覆盖答案，仍然不自动交卷。**
+//     F. **交卷限制是「每场考试自己的设置」，不是固定 10 分钟** —— 页面里有
+//        input#submitLimitTime（开考后多少分钟内服务端拒绝交卷，分钟），另有
+//        groupLimitTimeType/groupMinLimitTime（分组限制）。实测同一门课不同卷子的值不一样
+//        （2026-12-20 本卷读到 submitLimitTime=1，老师改过；另一场是 10）。
+//        ⇒ v1.12.8 改成**读页面上的实际值**再提示；页面没设限制时不再说「10 分钟」。
+//     G. **整卷预览页被当成了答题页** —— /mooc2/exam/preview 上有全部 10 道题，但它不是答题页；
+//        脚本在上面等满 15 秒超时，还自动跑了一次只读探针，报「页面结构可能又变了」（误导）。
+//        ⇒ v1.12.8 单独识别成 examPreview：**直接停手**（不识别题、不探针、不作答）。
+//
 // 【安全边界（有意保留，不动）】
 //   · 仍然**只作答、不自动交卷**：交卷是弹窗确认（#submitConfirmPop）。
 //   · 默认仍然关闭（unrivalExExam）；探针开关（unrivalExExamProbe）也默认关闭。
@@ -3058,7 +3073,7 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
 //   · 2026-12-20 实测原始 DOM / 交互语义 / 交卷规则：工作区
 //     exam-research/{README.md, answer-page-dom.md, golden-answer-paper.json}（仓库外，不入库）。
 //   · 2026-12-06 静态取证（样式包）：src/tools/exam-probe/exam-css-evidence.md。
-//==================== v1.12.7 考试端（真实答题页适配 + 填空/简答）开始 ====================
+//==================== v1.12.8 考试端（面板可控 + 预览页停手）开始 ====================
 var examDom = {
     //===== 考试/作业页面识别（纯函数，可单测）=====
     //  实测（2026-12-06）超星新版考试系统的三个页面都是 /exam-ans/ 前缀：
@@ -3078,7 +3093,9 @@ var examDom = {
         if (/\/exam\/test\/reVersionTestStartNew\/?$/.test(pathname)) {
             return newCp ? 'examNew' : 'examOld';
         }
-        if (/\/mooc2\/exam\/preview\/?$/.test(pathname)) return 'examNew';
+        //v1.12.8：整卷预览页单独识别 —— 上面是全部题目，但不是答题页（拿不到答案域，
+        //也不该在这里作答）。识别成 examPreview 后直接停手。
+        if (/\/mooc2\/exam\/preview\/?$/.test(pathname)) return 'examPreview';
         if (/\/mooc2\/work\/dowork\/?$/.test(pathname)) return 'workNew';
         if (/\/work\/doHomeWorkNew\/?$/.test(pathname)) return 'workOld';
         return '';
@@ -4039,12 +4056,53 @@ var examDom = {
             });
         });
     },
+    //===== 本场考试的「最早可交卷时间」限制（**读页面实际设置**，不写死）=====
+    //  实测（2026-12-20）：超星的交卷限制是**每场考试自己配的**，页面里有两个来源：
+    //    input#submitLimitTime            开考后多少分钟内服务端拒绝交卷（分钟）
+    //    input#groupLimitTimeType>0 时，input#groupMinLimitTime 是分组限制（分钟）
+    //  同一门课不同卷子的值不一样（本卷读到 submitLimitTime=1，另一场是 10）⇒ 不能写死。
+    //  返回：>0 = 限制分钟数；0 = 本场没有设这个限制。
+    examSubmitLimitMinutes: function () {
+        var n = 0;
+        try {
+            var el = _d.getElementById('submitLimitTime');
+            if (el) n = parseInt(String(el.value || '').replace(/[^\d]/g, ''), 10) || 0;
+        } catch (e) { }
+        if (!n) {
+            try {
+                var t = parseInt(String((_d.getElementById('groupLimitTimeType') || {}).value || ''), 10) || 0;
+                if (t > 0) {
+                    var m = parseInt(String((_d.getElementById('groupMinLimitTime') || {}).value || '').replace(/[^\d]/g, ''), 10) || 0;
+                    if (m > 0) n = m;
+                }
+            } catch (e1) { }
+        }
+        return n > 0 ? n : 0;
+    },
+    //===== 交卷限制提示文案（按本场考试的实际设置说话）=====
+    examSubmitLimitText: function () {
+        var m = this.examSubmitLimitMinutes();
+        if (!m) return '本场考试**没有设置**「开考后不可交卷」的时限，交卷随时可交（脚本仍然不自动交卷）';
+        return '本场考试设置：**开考 ' + m + ' 分钟内服务端拒绝交卷**（按页面 submitLimitTime 读出来的，请确认已过这个时间再交卷）';
+    },
+    //===== 面板开关：强制重答（覆盖本场考试已有的答案）=====
+    //  GM 键 unrivalExExamForce，**默认关**。
+    //  为什么需要：重考时服务端会把上一次的作答带回来（见上面 E 条），
+    //  「已作答就跳过」会把整卷跳掉，用户看着像脚本没干活。
+    forceReAnswerEnabled: function () {
+        try { return GM_getValue('unrivalExExamForce', '0') == '1'; } catch (e) { return false; }
+    },
     //===== 整页作答 =====
     //  v1.12.7：真实答题页**一屏一题**（实测），翻页是**整页刷新**——
     //  刷新后脚本会被重新注入并再跑一次，所以这里只处理「当前这一题」，
     //  已作答的题直接跳过（服务端会回渲染选中态），避免重复作答/重复翻页。
     answerExamPage: function (kind) {
         var self = this;
+        //v1.12.8：强制重答开关（默认关）—— 开启后已作答的题也重新作答并覆盖
+        this.forceReAnswer = this.forceReAnswerEnabled();
+        if (this.forceReAnswer) {
+            this.log('[答题] 考试端：**强制重答已开启** —— 已作答的题也会重新作答并覆盖（仍然**不自动交卷**）', 'orange');
+        }
         this._examPages = (this._examPages || 0) + 1;
         if (this._examPages > 200) { this.log('[答题] 考试端：翻页次数超过上限，已停止', 'orange'); return; }
         var r = this.collectExamQuestions(kind);
@@ -4065,8 +4123,9 @@ var examDom = {
                 return;
             }
             var q = qs[i++];
-            //已经作答过的题 → 不重复作答（整页刷新会重新进来，靠这个防重复）
-            if (self.isQuestionAnswered(q)) {
+            //已经作答过的题 → 默认不重复作答（整页刷新会重新进来，靠这个防重复）；
+            //v1.12.8：面板开了「强制重答」就不跳过，直接覆盖重答（仍然不交卷）
+            if (self.isQuestionAnswered(q) && !self.forceReAnswer) {
                 skip++;
                 self.log('[答题] 考试端：这题已经作答过（' + String(q.question).substring(0, 20) + '），跳过', 'orange');
                 setTimeout(step, 500);
@@ -4118,7 +4177,7 @@ var examDom = {
         }
         if (last) {
             this.log('[答题] 考试端：已是最后一题（「下一步」是整卷预览，不是交卷），停手；请自行核对并**手动交卷**', 'green');
-            this.log('[答题] 考试端：提醒：超星要求**开考 10 分钟内不允许交卷**（实测），请确认已过 10 分钟再交卷', 'orange');
+            this.log('[答题] 考试端：提醒：' + this.examSubmitLimitText(), 'orange');
             return;
         }
         //答题卡：点当前题号的下一题
@@ -4417,6 +4476,12 @@ var examDom = {
         var self = this;
         mode = mode || 'answer';
         this.panel.init();
+        //v1.12.8：整卷预览页 —— 上面是全部题目，但不是答题页（拿不到答案域、也不该在这里作答）。
+        //直接停手：不做题、不探针、不等超时。
+        if (kind === 'examPreview') {
+            this.log('[答题] 考试端：当前是**整卷预览页**（不是答题页），这里不作答；请回到答题页继续', 'orange');
+            return;
+        }
         if (mode === 'probe' || mode === 'both') {
             //只读探针：等页面渲染一会儿再读，然后什么都不点
             this.log('[答题] 考试端：DOM 探针模式（只读）—— **不点任何选项、不作答**', 'green');
@@ -4441,7 +4506,7 @@ var examDom = {
         var self = this;
         this.log('[答题] 考试端：已进入考试/作业页（' + kind + '），按题库→AI→兜底自动作答；**不会自动交卷**', 'green');
         this.log('[答题] 考试端：作答期间请勿切换窗口或标签页 —— 超星会统计离开次数与切屏时长，超阈值会**强制收卷**', 'orange');
-        this.log('[答题] 考试端：交卷提醒 —— 超星要求**开考 10 分钟内不允许交卷**（2026-12-20 实测），脚本只作答、交卷请手动', 'orange');
+        this.log('[答题] 考试端：交卷提醒 —— ' + this.examSubmitLimitText() + '；脚本只作答、交卷请手动', 'orange');
         var tries = 0;
         var wait = function () {
             tries++;
@@ -4454,7 +4519,7 @@ var examDom = {
         setTimeout(wait, 800);
     }
 };
-//==================== v1.12.7 考试端（真实答题页适配 + 填空/简答）结束 ====================
+//==================== v1.12.8 考试端（面板可控 + 预览页停手）结束 ====================
 
     var extras = {
         cfg: {
@@ -4462,6 +4527,8 @@ var examDom = {
             exam: GM_getValue('unrivalExExam', '0') == '1', //考试/作业端自动作答（未验证）
             //v1.12.5：考试页 DOM 探针（只读，只读取结构、不点任何选项、不作答）
             examProbe: GM_getValue('unrivalExExamProbe', '0') == '1',
+            //v1.12.8：考试端强制重答（覆盖本场考试已有的答案；**默认关**）
+            examForce: GM_getValue('unrivalExExamForce', '0') == '1',
             keep: GM_getValue('unrivalExKeep', '0') == '1', //阅读/图书/自定义任务页保活（未验证）
             keepKeys: GM_getValue('unrivalExKeepKeys', '') || '', //自定义任务页关键词（逗号分隔）
             scrollSec: parseInt(GM_getValue('unrivalExScrollSec', 8), 10) || 8 //阅读滚动间隔（秒）
@@ -6647,6 +6714,15 @@ var examDom = {
                             </label>
 
                             <label class="unrival-switch">
+                                <input type="checkbox" id="unrivalExExamForce">
+                                <span class="unrival-switch-box"></span>
+                                <span>
+                                    <span class="unrival-switch-label">考试端强制重答（覆盖已有答案）</span>
+                                    <span class="unrival-switch-desc">默认关闭。重考时超星会把上次的作答带回来，默认会把整卷跳过；打开后已作答的题也重新作答并覆盖（仍然不自动交卷）。</span>
+                                </span>
+                            </label>
+
+                            <label class="unrival-switch">
                                 <input type="checkbox" id="unrivalReadAssist">
                                 <span class="unrival-switch-box"></span>
                                 <span>
@@ -6829,6 +6905,9 @@ var examDom = {
                     //v1.12.5：考试页 DOM 探针开关
                     var _exProbeEl = _d.getElementById('unrivalExExamProbe');
                     if (_exProbeEl) _exProbeEl.checked = extras.cfg.examProbe;
+                    //v1.12.8：考试端强制重答开关
+                    var _exForceEl = _d.getElementById('unrivalExExamForce');
+                    if (_exForceEl) _exForceEl.checked = extras.cfg.examForce;
                     //v1.11.1：阅读助手开关与每段停留秒数
                     _d.getElementById('unrivalReadAssist').checked = readAssist.enabled();
                     _d.getElementById('unrivalReadSpeed').value = readAssist.speed();
@@ -6893,6 +6972,9 @@ var examDom = {
                         //v1.12.5：考试页 DOM 探针开关（只读）
                         var _exProbeEl2 = _d.getElementById('unrivalExExamProbe');
                         extras.cfg.examProbe = _exProbeEl2 ? _exProbeEl2.checked : false;
+                        //v1.12.8：考试端强制重答开关（默认关）
+                        var _exForceEl2 = _d.getElementById('unrivalExExamForce');
+                        extras.cfg.examForce = _exForceEl2 ? _exForceEl2.checked : false;
                         //v1.11.1：阅读助手一起存（默认关闭）
                         var _readOn = !!_d.getElementById('unrivalReadAssist').checked;
                         GM_setValue('unrivalReadAssist', _readOn ? '1' : '0');
@@ -6934,6 +7016,7 @@ var examDom = {
                         GM_setValue('unrivalExPaste', extras.cfg.paste ? '1' : '0');
                         GM_setValue('unrivalExExam', extras.cfg.exam ? '1' : '0');
                         GM_setValue('unrivalExExamProbe', extras.cfg.examProbe ? '1' : '0');
+                        GM_setValue('unrivalExExamForce', extras.cfg.examForce ? '1' : '0');
                         GM_setValue('unrivalExKeep', extras.cfg.keep ? '1' : '0');
                         GM_setValue('unrivalExKeepKeys', extras.cfg.keepKeys);
                         GM_setValue('unrivalExScrollSec', String(extras.cfg.scrollSec));
@@ -6941,6 +7024,7 @@ var examDom = {
                         if (extras.cfg.paste) on.push('复制粘贴');
                         if (extras.cfg.exam) on.push('考试端');
                         if (extras.cfg.examProbe) on.push('考试页探针');
+                        if (extras.cfg.examForce) on.push('强制重答');
                         if (_readOn) on.push('阅读助手');
                         if (extras.cfg.keep) on.push('任务页保活');
                         //v1.12.1：必须在 var on = []; 之后 push，否则会被清空

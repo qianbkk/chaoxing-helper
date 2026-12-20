@@ -313,10 +313,10 @@ const aiState = { enable: false, baseUrl: '', model: '', key: '', timeout: 30000
 let aiReply = '';          // AI 返回的正文
 let aiCalled = 0;
 const editorState = {};     // UEditor 实例（模拟页面里的 UE.getEditor）
-const START = '//==================== v1.12.7 考试端（真实答题页适配 + 填空/简答）开始 ====================';
-const END = '//==================== v1.12.7 考试端（真实答题页适配 + 填空/简答）结束 ====================';
+const START = '//==================== v1.12.8 考试端（面板可控 + 预览页停手）开始 ====================';
+const END = '//==================== v1.12.8 考试端（面板可控 + 预览页停手）结束 ====================';
 const s = src.indexOf(START), e = src.indexOf(END);
-if (s < 0 || e < 0) throw new Error('未找到 v1.12.7 考试端模块标记');
+if (s < 0 || e < 0) throw new Error('未找到 v1.12.8 考试端模块标记');
 const modCode = src.slice(s, e);
 function stripComments(text) {
     return text.replace(/\/\*[\s\S]*?\*\//g, '')
@@ -372,7 +372,7 @@ function useDoc(doc) { sandbox._d = doc; }
 
 // =============================================================================
 section('1) 版本号与模块标记');
-t('@version 为 1.12.7-AI', src.includes('// @version      1.12.7-AI'), true);
+t('@version 为 1.12.8-AI', src.includes('// @version      1.12.8-AI'), true);
 t('v1.12.7 考试端模块在', modCode.length > 1000, true);
 t('v1.12.5 的旧标记已整段替换', src.includes('v1.12.5 考试端（多策略识别 + 只读 DOM 探针）开始'), false);
 t('模块里有答题页式策略', typeof examDom.answerPageStrategy === 'object', true);

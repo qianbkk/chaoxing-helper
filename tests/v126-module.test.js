@@ -34,7 +34,7 @@ const inPanel = (s) => (panelHtml.match(new RegExp(s, 'g')) || []).length;
 
 // =============================================================================
 section('1) 版本与构建输入');
-t('@version 为 1.12.7-AI', src.includes('// @version      1.12.7-AI'), true);
+t('@version 为 1.12.8-AI', src.includes('// @version      1.12.8-AI'), true);
 t('旧的 1.12.5 版本号已不存在', src.includes('// @version      1.12.5-AI'), false);
 t('面板源码是独立的构建输入', fs.existsSync(path.join(root, 'src', 'modules', 'panel.v1.12.6.html')), true);
 t('补丁脚本存在', fs.existsSync(path.join(root, 'src', 'patches', 'patch-v1.12.6.ps1')), true);

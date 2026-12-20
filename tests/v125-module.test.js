@@ -347,10 +347,10 @@ function fixtureOld() {
 
 // ---------------------------------------------------------------- 载入模块
 const ctState = { askResult: null, matchIdxs: [] };
-const START = '//==================== v1.12.7 考试端（真实答题页适配 + 填空/简答）开始 ====================';
-const END = '//==================== v1.12.7 考试端（真实答题页适配 + 填空/简答）结束 ====================';
+const START = '//==================== v1.12.8 考试端（面板可控 + 预览页停手）开始 ====================';
+const END = '//==================== v1.12.8 考试端（面板可控 + 预览页停手）结束 ====================';
 const s = src.indexOf(START), e = src.indexOf(END);
-if (s < 0 || e < 0) throw new Error('未找到 v1.12.7 考试端模块标记');
+if (s < 0 || e < 0) throw new Error('未找到 v1.12.8 考试端模块标记');
 const modCode = src.slice(s, e);
 // 去掉注释后再查「有没有交卷逻辑」——注释里会提到 submitConfirmPop（说明为什么不做），
 // 但代码里不能有
@@ -387,7 +387,7 @@ function useDoc(doc) { sandbox._d = doc; }
 
 // =============================================================================
 section('1) 版本号与模块标记');
-t('@version 为 1.12.7-AI', src.includes('// @version      1.12.7-AI'), true);
+t('@version 为 1.12.8-AI', src.includes('// @version      1.12.8-AI'), true);
 t('存在 v1.12.5 考试端模块起始标记', src.includes(START), true);
 t('存在 v1.12.5 考试端模块结束标记', src.includes(END), true);
 t('v1.12.4 的考试端模块已被整段替换',
@@ -406,7 +406,9 @@ t('学习页不误判', examDom.matchExamPage('/mycourse/studentstudy', 'https:/
 t('mooc-ans 前缀也判 examNew', examDom.matchExamPage('/mooc-ans/exam/test/reVersionTestStartNew', 'https://x/mooc-ans/exam/test/reVersionTestStartNew'), 'examNew');
 t('⚠️ 不再靠 newMooc=true 猜新旧（无前缀 + newMooc 仍是 examOld）',
     examDom.matchExamPage('/exam/test/reVersionTestStartNew', 'https://x/exam/test/reVersionTestStartNew?newMooc=true'), 'examOld');
-t('新版考试 preview 判 examNew', examDom.matchExamPage('/mooc2/exam/preview', 'https://x/mooc2/exam/preview'), 'examNew');
+//v1.12.8：整卷预览页（/mooc2/exam/preview）上面有全部题目，但它**不是答题页** ——
+//单独识别成 examPreview，脚本在上面直接停手（不做题、不探针、不等超时）。
+t('新版考试 preview 判 examPreview（v1.12.8 起单独识别）', examDom.matchExamPage('/mooc2/exam/preview', 'https://x/mooc2/exam/preview'), 'examPreview');
 t('尾斜杠也认', examDom.matchExamPage('/exam-ans/exam/test/reVersionTestStartNew/', 'https://x/reVersionTestStartNew/'), 'examNew');
 
 // =============================================================================
