@@ -276,8 +276,8 @@ const aiState = { enable: false, baseUrl: '', model: '', key: '', timeout: 30000
 let aiReply = '';
 let aiCalled = 0;
 const gmStore = {};
-const START = '//==================== v1.12.8 考试端（面板可控 + 预览页停手）开始 ====================';
-const END = '//==================== v1.12.8 考试端（面板可控 + 预览页停手）结束 ====================';
+const START = '//==================== v1.12.9 考试端（失败原因可见 + 兜底可配）开始 ====================';
+const END = '//==================== v1.12.9 考试端（失败原因可见 + 兜底可配）结束 ====================';
 const s = src.indexOf(START), e = src.indexOf(END);
 if (s < 0 || e < 0) throw new Error('未找到 v1.12.8 考试端模块标记');
 const modCode = src.slice(s, e);
@@ -298,7 +298,8 @@ const sandbox = {
     },
     aiState: aiState,
     parseAnswerIndex: function (txt) {
-        const m = /"answers"\s*:\s*\[\s*(\d+)/.exec(String(txt || ''));
+        //v1.12.9：真实的 parseAnswerIndex 认得带引号的序号（["1"]），替身也要认
+        const m = /"answers"\s*:\s*\[\s*"?(\d+)/.exec(String(txt || ''));
         return m ? [parseInt(m[1], 10)] : [];
     },
     setTimeout: setTimeout,
@@ -328,7 +329,7 @@ examDom.log = function (m) { logs.push(String(m)); };
 
 // =============================================================================
 section('1) 版本号与模块标记');
-t('@version 为 1.12.8-AI', src.includes('// @version      1.12.8-AI'), true);
+t('@version 为 1.12.9-AI', src.includes('// @version      1.12.9-AI'), true);
 t('旧的 1.12.7-AI 版本号已不存在', src.includes('// @version      1.12.7-AI'), false);
 t('v1.12.8 考试端模块在', modCode.length > 1000, true);
 t('v1.12.7 的旧模块标记已被整段替换', src.includes('v1.12.7 考试端（真实答题页适配 + 填空/简答）开始'), false);
@@ -412,6 +413,34 @@ t('强制重答：日志里明确说明已开启', logs.join('|').indexOf('强�
 t('强制重答：调用了 AI', aiCalled > 0, true);
 t('强制重答：把旧的 C 覆盖成 A', sandbox._d.getElementById('answer886439067').value, 'A');
 delete gmStore['unrivalExExamForce'];
+
+// —— v1.12.9：AI 不可用时的兜底策略（默认保留原答案）——
+//  这一段在 v1.12.9 才成立：v1.12.8 的兜底是「只选第一项」，AI 失败时也会覆盖旧答案。
+//  注意：题面替身会被点击改写，所以这里要**重新造一个**（不能复用上面那个）。
+const answeredQ2 = answerPageQuestion({
+    qid: '886439067', typeName: '单选题', typeCode: '0', stem: '服务端已经作答过的题',
+    answerValue: 'C',
+    options: [
+        { data: 'A', letter: 'A', text: '甲' },
+        { data: 'B', letter: 'B', text: '乙' },
+        { data: 'C', letter: 'C', text: '丙', checked: true }
+    ]
+});
+useDoc(docWith(answeredQ2));   //把答案域恢复成服务端原来的 C
+aiReply = '这不是 JSON';    //AI 返回无法解析 ⇒ 走兜底分支
+gmStore['unrivalExExamForce'] = '1';
+logs.length = 0; aiCalled = 0;
+examDom.answerExamPage('examNew');
+t('兜底默认策略：不再覆盖已有的正确答案 C', sandbox._d.getElementById('answer886439067').value, 'C');
+t('兜底默认策略：日志写明失败原因', logs.join('|').indexOf('AI返回无法解析') >= 0, true);
+t('兜底默认策略：日志写明保留原答案', logs.join('|').indexOf('保留原答案') >= 0, true);
+gmStore['unrivalAiFallback'] = 'first';
+logs.length = 0; aiCalled = 0;
+examDom.answerExamPage('examNew');
+t('兜底策略 first：仍然只选第一项（旧行为）', sandbox._d.getElementById('answer886439067').value, 'A');
+delete gmStore['unrivalAiFallback'];
+delete gmStore['unrivalExExamForce'];
+aiReply = '{"answers":["1"]}';
 
 // =============================================================================
 section('5) 整卷预览页：直接停手（不收题、不探针、不作答）');

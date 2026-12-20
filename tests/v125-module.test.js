@@ -347,8 +347,8 @@ function fixtureOld() {
 
 // ---------------------------------------------------------------- 载入模块
 const ctState = { askResult: null, matchIdxs: [] };
-const START = '//==================== v1.12.8 考试端（面板可控 + 预览页停手）开始 ====================';
-const END = '//==================== v1.12.8 考试端（面板可控 + 预览页停手）结束 ====================';
+const START = '//==================== v1.12.9 考试端（失败原因可见 + 兜底可配）开始 ====================';
+const END = '//==================== v1.12.9 考试端（失败原因可见 + 兜底可配）结束 ====================';
 const s = src.indexOf(START), e = src.indexOf(END);
 if (s < 0 || e < 0) throw new Error('未找到 v1.12.8 考试端模块标记');
 const modCode = src.slice(s, e);
@@ -387,7 +387,7 @@ function useDoc(doc) { sandbox._d = doc; }
 
 // =============================================================================
 section('1) 版本号与模块标记');
-t('@version 为 1.12.8-AI', src.includes('// @version      1.12.8-AI'), true);
+t('@version 为 1.12.9-AI', src.includes('// @version      1.12.9-AI'), true);
 t('存在 v1.12.5 考试端模块起始标记', src.includes(START), true);
 t('存在 v1.12.5 考试端模块结束标记', src.includes(END), true);
 t('v1.12.4 的考试端模块已被整段替换',

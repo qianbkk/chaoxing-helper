@@ -38,9 +38,10 @@ src/baseline/chaoxing-helper.base.js
    │                                                                                         └─ patch-v1.12.6 ─→ build/chaoxing-helper.v1.12.6.js
    │                                                                                           └─ patch-v1.12.7 ─→ build/chaoxing-helper.v1.12.7.js
    │                                                                                             └─ patch-v1.12.8 ─→ build/chaoxing-helper.v1.12.8.js
-   │                                                                                                           ─→ build/chaoxing-helper.user.js
-   │                                                                                                        ─→ dist/chaoxing-helper.user.js
-   │                                                                                                        ─→ build/chaoxing-helper.meta.js  ─→ dist/chaoxing-helper.meta.js
+   │                                                                                               └─ patch-v1.12.9 ─→ build/chaoxing-helper.v1.12.9.js
+   │                                                                                                             ─→ build/chaoxing-helper.user.js
+   │                                                                                                          ─→ dist/chaoxing-helper.user.js
+   │                                                                                                          ─→ build/chaoxing-helper.meta.js  ─→ dist/chaoxing-helper.meta.js
    └─ patch-v1.9.0.ps1  -Mode debug   ─→ …（同一条链，每步再跑一次）─→ build/chaoxing-helper.debug.user.js
                                                                         build/chaoxing-helper.debug.meta.js
 ```
@@ -58,10 +59,10 @@ src/baseline/chaoxing-helper.base.js
 
 ## 模块文件：活源码 vs 历史快照
 
-`src/modules/` 里放着 32 个模块文件，但**只有 17 个会进到发布件里**。
+`src/modules/` 里放着 33 个模块文件，但**只有 18 个会进到发布件里**。
 判据只有一条：**补丁脚本有没有用 `Join-Path $root 'src\modules\…'` 把它读进去**。
 
-### 活源码（构建输入，17 个）
+### 活源码（构建输入，18 个）
 
 | 文件 | 被谁读入 | 内容 |
 |---|---|---|
@@ -80,19 +81,20 @@ src/baseline/chaoxing-helper.base.js
 | `liveplayer.v1.12.3.js` | `patch-v1.12.3.ps1` | 直播播放页接管 v1.12.3：结构性抑制官方计分请求 + 还原 + 诊断 |
 | `exam.v1.12.5.js` | `patch-v1.12.5.ps1` | 考试端（`var examDom = {...}`）：**多策略识别**（S1 详情页式 → S2 新版学生端式 → S3 结构启发式，按题干去重）+ 置信度校验 + 点击后回读 + **只读 DOM 探针**（**已被 v1.12.7 整段替换，保留作审计痕迹，别删**） |
 | `exam.v1.12.7.js` | `patch-v1.12.7.ps1` | 考试端（`var examDom = {...}`）v1.12.7：按**实测的真实答题页**重做 —— 新增 answerPage 策略（题块 `.questionLi[data=qid]`、选项行 `.stem_answer .answerBg` + 字母 `span[data]` + 正文 `.answer_p`）、填空/简答走页面 UEditor、翻页只点「下一题」（「下一步」停手）、判「已选」只看字母 span 的 class（**页面的 `aria-checked` 是服务端旧值**）、点完回读 `#answer<qid>`（**已被 v1.12.8 整段替换，保留作审计痕迹，别删**） |
-| `exam.v1.12.8.js` | `patch-v1.12.8.ps1` | 考试端（`var examDom = {...}`）v1.12.8：**按实际情况处理** —— 面板「强制重答」开关（GM 键 `unrivalExExamForce`，默认关；重考时服务端会带回上次答案，默认会整卷跳过）、**交卷限制读页面实际值**（`#submitLimitTime` → `#groupMinLimitTime`，不再写死 10 分钟）、**整卷预览页（`/mooc2/exam/preview`）单独识别并停手**（不识别题、不探针、不作答） |
+| `exam.v1.12.8.js` | `patch-v1.12.8.ps1` | 考试端（`var examDom = {...}`）v1.12.8：**按实际情况处理** —— 面板「强制重答」开关（GM 键 `unrivalExExamForce`，默认关；重考时服务端会带回上次答案，默认会整卷跳过）、**交卷限制读页面实际值**（`#submitLimitTime` → `#groupMinLimitTime`，不再写死 10 分钟）、**整卷预览页（`/mooc2/exam/preview`）单独识别并停手**（不识别题、不探针、不作答）（**已被 v1.12.9 整段替换，保留作审计痕迹，别删**） |
 | `panel.v1.12.6.html` | `patch-v1.12.6.ps1` | **章节列表页的面板 HTML 整块**（不是 JS，是 HTML）：开关化 + 按钮分组 + 说明分层（`.unrival-switch` / `.unrival-actions` / `.unrival-lead` / `.unrival-subhead` / `.unrival-status` / `.btn.unrival-primary`） |
+| `exam.v1.12.9.js` | `patch-v1.12.9.ps1` | 考试端（`var examDom = {...}`）v1.12.9：**AI 不通时看得见 + 兜底可配** —— 失败原因（HTTP 状态码 + 服务端文案，如 MiniMax 的 429/2056）一路透传到日志；**兜底策略可配**（GM 键 `unrivalAiFallback`，默认 `keep` = 保留原答案、不作答；`first` = 旧行为「只选第一项」） |
 
-### 历史快照（不参与构建，15 个）
+### 历史快照（不参与构建，16 个）
 
 `cxdecrypt.v1.4.js`、`workauto.v1.4.js`、`debuglog.v1.5.js`、`pause.v1.5.js`、
 `layout.v1.6.js`、`layout.v1.8.js`、`debugcmd.v1.7.js`、`debugcmd.v1.8.2.js`、
 `jumptype.v1.8.js`、`panelver.v1.8.js`、`loghist.v1.8.js`、`loghist.v1.8.1.js`、
-`workresult.v1.8.js`、`workresult.v1.8.1.js`、`exam.v1.12.4.js`
+`workresult.v1.8.js`、`workresult.v1.8.1.js`、`exam.v1.12.4.js`、`exam.v1.12.8.js`
 
-> `exam.v1.12.4.js` 仍被 `patch-v1.12.4.ps1` 读入（所以
-> `Select-String -Path src\patches\*.ps1 -Pattern 'src\\modules\\'` 有 **17 处引用**），
-> 但它的输出已被 `patch-v1.12.5.ps1` 整段替换 ⇒ **改它不会进发布件**。
+> `exam.v1.12.4.js` 仍被 `patch-v1.12.4.ps1` 读入、`exam.v1.12.8.js` 仍被 `patch-v1.12.8.ps1` 读入（所以
+`Select-String -Path src\patches\*.ps1 -Pattern 'src\modules\'` 有 **18 处引用**），
+> 但它们的输出分别已被 `patch-v1.12.5.ps1` / `patch-v1.12.9.ps1` 整段替换 ⇒ **改它们不会进发布件**。
 
 这些文件的内容**早已在基线里**（基线 = 脱敏后的 v1.8.2 发布件），
 或者在补丁链里被后续版本**整段替换**掉了。
@@ -106,7 +108,7 @@ src/baseline/chaoxing-helper.base.js
 > 核对方法（结论随时可复现）：
 > ```powershell
 > Select-String -Path src\patches\*.ps1 -Pattern 'src\\modules\\'
-> # 输出 22 处引用：其中 16 处对应上表的活源码，
+> # 输出 25 处引用：其中 18 处对应上表的活源码，
 > # 另外 6 处来自 v1.4~v1.7 的早期补丁链（那些模块的内容早已进基线，属历史快照）
 > ```
 

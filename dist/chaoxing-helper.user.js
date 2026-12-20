@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name          超星学习通小助手（AI 版）
 // @namespace    unrival
-// @version      1.12.8-AI
+// @version      1.12.9-AI
 // @description  超星学习通小助手（AI 版）：自动刷视频与文档、自动做章节测验/作业。章节测验先用免费题库作答（多源并发 + 打分匹配），查不到时才自动降级到 AI（OpenAI 兼容接口）；超星的加密字体自动解密，题干与选项都能正常识别。题库 Token、正确率门槛、翻章模式、AI 接口地址与密钥都可在面板配置。
 // @author       qianbkk
 // @run-at       document-end
@@ -2143,11 +2143,79 @@ try { livePlayer.init(); } catch (e) { console.log(e); }
         FID = getCookie('fid'),
         jq = _w.top.$ || _w.top.jQuery;
     //==================== v1.1 AI 答题模块 ====================
+    //==================== v1.12.9 多 AI 供应商 ====================
+    //  【为什么做】用户手里可能有多套 Key / 多家服务（MiniMax、DeepSeek、本机 CLIProxyAPI…），
+    //  旧面板只有一套「Base URL / 模型 / Key」，换一套就得全改一遍，改错了旧的也找不回来。
+    //  ⇒ 面板可保存多套供应商，下拉切换当前生效的那一套。
+    //  【兼容】老的三个 GM 键（unrivalAiBaseUrl / unrivalAiModel / unrivalAiKey）继续写、继续读：
+    //  保存时同步写入当前供应商的值 ⇒ 旧版本脚本、别的工具读到的仍是同一套。
+    //  【密钥纪律】Key 只存在本机 ScriptCat 存储里，**不进源码、不进文档**。
+    var aiProv = {
+        KEY: 'unrivalAiProviders',        // JSON: [{id, name, baseUrl, model, key}]
+        ACTIVE: 'unrivalAiProviderActive', // 当前生效的供应商 id
+        list: function () {
+            try {
+                var raw = GM_getValue(this.KEY, '');
+                var arr = raw ? JSON.parse(raw) : [];
+                if (arr && arr.length) return arr;
+            } catch (e) { }
+            return [];
+        },
+        save: function (arr) {
+            try { GM_setValue(this.KEY, JSON.stringify(arr || [])); } catch (e) { }
+        },
+        activeId: function () {
+            try { return String(GM_getValue(this.ACTIVE, '') || ''); } catch (e) { return ''; }
+        },
+        setActive: function (id) {
+            try { GM_setValue(this.ACTIVE, String(id || '')); } catch (e) { }
+        },
+        //当前生效的那一套（列表为空 ⇒ null ⇒ 退回老键）
+        current: function () {
+            var arr = this.list();
+            if (!arr.length) return null;
+            var id = this.activeId();
+            for (var i = 0; i < arr.length; i++) {
+                if (String(arr[i].id) === id) return arr[i];
+            }
+            return arr[0];
+        },
+        byId: function (id) {
+            var arr = this.list();
+            for (var i = 0; i < arr.length; i++) {
+                if (String(arr[i].id) === String(id)) return arr[i];
+            }
+            return null;
+        },
+        newId: function () {
+            return 'p' + (new Date()).getTime().toString(36);
+        },
+        //把老键里那套配置收编成第一个供应商（只在列表为空时做一次）
+        adoptLegacy: function () {
+            var arr = this.list();
+            if (arr.length) return arr;
+            var b = '', m = '', k = '';
+            try {
+                b = String(GM_getValue('unrivalAiBaseUrl', '') || '').trim();
+                m = String(GM_getValue('unrivalAiModel', '') || '').trim();
+                k = String(GM_getValue('unrivalAiKey', '') || '').trim();
+            } catch (e) { }
+            if (!b && !m && !k) return arr;
+            arr = [{ id: 'p1', name: '默认', baseUrl: b, model: m, key: k }];
+            this.save(arr);
+            this.setActive('p1');
+            return arr;
+        }
+    };
+    //v1.12.9：AI 配置**优先取当前生效的供应商**（没有供应商时才退回老键）
+    var _aiProvNow = aiProv.current();
     var aiState = {
         enable: (aiEnable == 1) && (GM_getValue('unrivalAiEnable', '1') == '1'),
-        baseUrl: (GM_getValue('unrivalAiBaseUrl', '') || aiBaseUrl || '').toString().trim(),
-        model: (GM_getValue('unrivalAiModel', '') || aiModel || '').toString().trim(),
-        key: (GM_getValue('unrivalAiKey', '') || aiKey || '').toString().trim(),
+        baseUrl: ((_aiProvNow && _aiProvNow.baseUrl) || (GM_getValue('unrivalAiBaseUrl', '') || aiBaseUrl || '')).toString().trim(),
+        model: ((_aiProvNow && _aiProvNow.model) || (GM_getValue('unrivalAiModel', '') || aiModel || '')).toString().trim(),
+        key: ((_aiProvNow && _aiProvNow.key) || (GM_getValue('unrivalAiKey', '') || aiKey || '')).toString().trim(),
+        providerId: _aiProvNow ? String(_aiProvNow.id) : '',
+        providerName: _aiProvNow ? String(_aiProvNow.name || '') : '',
         timeout: aiTimeout,
         ctFail: 0, //题库连续失败次数
         ctOffUntil: 0, //题库熔断截止时间戳
@@ -2156,14 +2224,19 @@ try { livePlayer.init(); } catch (e) { console.log(e); }
         aiFail: 0 //AI失败次数
     };
     var aiReload = function () {
+        //v1.12.9：优先用当前生效的供应商；没有供应商才退回老键
+        var _p = aiProv.current();
         aiState.enable = (aiEnable == 1) && (GM_getValue('unrivalAiEnable', '1') == '1');
-        aiState.baseUrl = (GM_getValue('unrivalAiBaseUrl', '') || aiBaseUrl || '').toString().trim();
-        aiState.model = (GM_getValue('unrivalAiModel', '') || aiModel || '').toString().trim();
-        aiState.key = (GM_getValue('unrivalAiKey', '') || aiKey || '').toString().trim();
+        aiState.baseUrl = ((_p && _p.baseUrl) || (GM_getValue('unrivalAiBaseUrl', '') || aiBaseUrl || '')).toString().trim();
+        aiState.model = ((_p && _p.model) || (GM_getValue('unrivalAiModel', '') || aiModel || '')).toString().trim();
+        aiState.key = ((_p && _p.key) || (GM_getValue('unrivalAiKey', '') || aiKey || '')).toString().trim();
+        aiState.providerId = _p ? String(_p.id) : '';
+        aiState.providerName = _p ? String(_p.name || '') : '';
         try {
             var st = _d.getElementById('aiStatusText');
             if (st) {
-                st.innerHTML = (aiState.baseUrl && aiState.model && aiState.key) ? ('已配置：' + aiState.model + ' @ ' + aiState.baseUrl) : '未配置（退回纯题库模式）';
+                var _pfx = aiState.providerName ? ('当前供应商「' + aiState.providerName + '」：') : '';
+                st.innerHTML = (aiState.baseUrl && aiState.model && aiState.key) ? (_pfx + '已配置：' + aiState.model + ' @ ' + aiState.baseUrl) : (_pfx + '未配置（退回纯题库模式）');
             }
         } catch (e) { }
     }
@@ -2987,7 +3060,7 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
     //   ① 强制复制粘贴：解除 paste/contextmenu/selectstart/copy/cut 限制 + user-select:text。
     //   ② 考试/作业端自动作答：题库 → AI → 随机兜底；只作答+翻页，不自动交卷。
     //   ③ 阅读/图书任务保活 + 自定义任务页（直播等）保活。
-//==================== v1.12.8 考试端（面板可控 + 预览页停手）开始 ====================
+//==================== v1.12.9 考试端（失败原因可见 + 兜底可配）开始 ====================
 // 【这一版为什么做】
 //   v1.12.5 之前，考试端的所有选择器都来自**试卷详情页**（.questionLi / span.qtContent /
 //   ul.mark_letter>li），而 2026-12-20 终于在用户自建的测试卷里**进了一次真实答题页**，
@@ -3073,7 +3146,7 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
 //   · 2026-12-20 实测原始 DOM / 交互语义 / 交卷规则：工作区
 //     exam-research/{README.md, answer-page-dom.md, golden-answer-paper.json}（仓库外，不入库）。
 //   · 2026-12-06 静态取证（样式包）：src/tools/exam-probe/exam-css-evidence.md。
-//==================== v1.12.8 考试端（面板可控 + 预览页停手）开始 ====================
+//==================== v1.12.9 考试端（失败原因可见 + 兜底可配）开始 ====================
 var examDom = {
     //===== 考试/作业页面识别（纯函数，可单测）=====
     //  实测（2026-12-06）超星新版考试系统的三个页面都是 /exam-ans/ 前缀：
@@ -3421,8 +3494,9 @@ var examDom = {
         var self = this;
         var editors = q.textEditors || [];
         var isFill = (q.type === '填空题');
-        var write = function (texts, src) {
-            if (!texts || !texts.length) { cb(false, '没有可用答案'); return; }
+        //v1.12.9：写不进去时**把失败原因带出去**（原来固定写「没有可用答案」，原因被丢掉）
+        var write = function (texts, src, reason) {
+            if (!texts || !texts.length) { cb(false, reason || src || '没有可用答案'); return; }
             var n = 0;
             for (var i = 0; i < editors.length && i < texts.length; i++) {
                 var t = String(texts[i] || '').trim();
@@ -3444,6 +3518,7 @@ var examDom = {
     },
     //===== AI 作答（填空 / 简答：返回文本答案数组）=====
     examAiTextAsk: function (q, count, cb) {
+        var self = this;
         if (!aiState.enable || !aiState.baseUrl || !aiState.model || !aiState.key) { cb(null, 'AI未配置'); return; }
         var need = count || 1;
         var sys = '你是一个严谨的考试答题助手。只输出一个JSON对象，不要解释，不要markdown代码块。格式：{"answers":["答案1","答案2"]}。' +
@@ -3472,6 +3547,12 @@ var examDom = {
                 data: JSON.stringify(payload),
                 onload: function (res) {
                     var body = (res && res.responseText) ? res.responseText : '';
+                    var status = (res && res.status) ? res.status : 0;
+                    //v1.12.9：非 2xx 一律**带出状态码与服务端文案**（同 examAiAsk）
+                    if (status && (status < 200 || status >= 300)) {
+                        cb(null, 'AI请求失败（' + self.aiErrorText(status, body) + '）');
+                        return;
+                    }
                     var text = '';
                     try {
                         var data = JSON.parse(body);
@@ -3971,8 +4052,48 @@ var examDom = {
             cb(null);
         }
     },
+    //===== v1.12.9：从响应体里抽出失败原因（HTTP 状态码 + 服务端给的文案）=====
+    //  起因见文件头 H：那次失败是 HTTP 429 + 2056「Token Plan 用量上限」，
+    //  但日志只有「未能作答」四个字 ⇒ 状态码与服务端文案必须一路透传。
+    //  兼容各种 OpenAI 兼容服务的错误体：
+    //    MiniMax  {"error":{"type":"rate_limit_error","message":"… (2056)"}}
+    //    OpenAI   {"error":{"message":"…","code":"…"}}
+    //    其它     {"base_resp":{"status_code":2056,"status_msg":"…"}}
+    aiErrorText: function (status, body) {
+        var s = 'HTTP ' + (status || 0);
+        var msg = '';
+        try {
+            var obj = JSON.parse(String(body || ''));
+            if (obj) {
+                if (obj.error) {
+                    msg = String(obj.error.message || obj.error.type || '');
+                    if (!msg && obj.error.code) msg = String(obj.error.code);
+                }
+                if (!msg && obj.base_resp) {
+                    msg = String(obj.base_resp.status_msg || '');
+                    if (!msg && obj.base_resp.status_code) msg = '错误码 ' + obj.base_resp.status_code;
+                }
+                if (!msg && obj.message) msg = String(obj.message);
+            }
+        } catch (e) { }
+        if (!msg) {
+            msg = String(body || '').replace(/\s+/g, ' ').trim();
+        }
+        if (msg.length > 80) msg = msg.slice(0, 80) + '…';
+        return msg ? (s + '：' + msg) : s;
+    },
+    //===== v1.12.9：AI 不可用时的兜底策略（面板可配）=====
+    //  'keep'（默认，GM 键 unrivalAiFallback）：**不写任何答案** —— 保留服务端已有的作答。
+    //    理由见文件头 I：旧兜底「只选第一项」会覆盖已答对的题，多选还会多勾错项 ⇒ 0 分。
+    //  'first'（v1.12.8 及以前的写法）：只选第一项。
+    fallbackMode: function () {
+        var m = 'keep';
+        try { m = String(GM_getValue('unrivalAiFallback', 'keep') || 'keep'); } catch (e) { }
+        return (m === 'first') ? 'first' : 'keep';
+    },
     //===== AI 作答（复用 AI 模块的 aiState / parseAnswerIndex）=====
     examAiAsk: function (q, cb) {
+        var self = this;
         if (!aiState.enable || !aiState.baseUrl || !aiState.model || !aiState.key) { cb(null, 'AI未配置'); return; }
         var lines = [];
         for (var i = 0; i < q.options.length; i++) {
@@ -4003,6 +4124,13 @@ var examDom = {
                 data: JSON.stringify(payload),
                 onload: function (res) {
                     var body = (res && res.responseText) ? res.responseText : '';
+                    var status = (res && res.status) ? res.status : 0;
+                    //v1.12.9：非 2xx 一律**带出状态码与服务端文案**
+                    //（实测那次是 HTTP 429 + 2056「已达到 Token Plan 用量上限」）
+                    if (status && (status < 200 || status >= 300)) {
+                        cb(null, 'AI请求失败（' + self.aiErrorText(status, body) + '）');
+                        return;
+                    }
                     var text = '';
                     var fin = '';
                     try {
@@ -4024,15 +4152,15 @@ var examDom = {
     answerExamQuestion: function (q, cb) {
         var self = this;
         //点完要**回读答案域**确认真落上了（实测：点了但没选上的情况真实存在）
-        var apply = function (idxs, src, good) {
+        var apply = function (idxs, src, good, reason) {
             var ar = self.applyExamAnswer(q, idxs);
             if (ar && ar.verified && !ar.verified.ok) {
                 self.log('[答题] 考试端：' + src + '作答没有落到页面的答案域（缺 ' +
                     (ar.verified.missing || []).join(',') + '）', 'orange');
-                cb(false, src + '(未落上)');
+                cb(false, src + '(未落上)', reason);
                 return;
             }
-            cb(good, src);
+            cb(good, src, reason);
         };
         this.ctAsk(q.question, q.type, function (text) {
             if (text) {
@@ -4042,17 +4170,23 @@ var examDom = {
                     return;
                 }
             }
-            self.examAiAsk(q, function (idxs) {
+            self.examAiAsk(q, function (idxs, err) {
                 if (idxs && idxs.length) {
                     var zero = [];
                     for (var i = 0; i < idxs.length; i++) zero.push(idxs[i] - 1);
                     apply(zero, 'AI', true);
                     return;
                 }
-                //兜底：只选第一项。
-                //  超星多选**错选直接 0 分**，全选必然错选；只选一项（少选是否给部分分**未验证**）。
-                var pick = [0];
-                apply(pick, '兜底', false);
+                //v1.12.9：AI 不可用时的兜底策略**由面板决定**（默认：保留原答案、不作答）。
+                //  旧行为（'first'）：只选第一项 —— 会**覆盖已答对的题**；
+                //  超星多选**错选直接 0 分**，多勾一个错项就全错。
+                if (self.fallbackMode() === 'first') {
+                    var pick = [0];
+                    apply(pick, '兜底', false, err || 'AI 不可用');
+                    return;
+                }
+                //默认策略：**什么都不写** —— 保留服务端已有的作答，不覆盖。
+                cb(false, '未作答', err || 'AI 不可用');
             });
         });
     },
@@ -4135,15 +4269,19 @@ var examDom = {
             if (q.type === '填空题' || q.type === '简答题') {
                 self.answerTextQuestion(q, function (good, src) {
                     if (good) ok++;
-                    self.log('[答题] 考试端：' + (good ? ('已作答(' + src + ') ') : '未能作答 ') +
+                    self.log('[答题] 考试端：' + (good ? ('已作答(' + src + ') ') : ('未能作答（' + (src || '未知原因') + '） ')) +
                         String(q.question).substring(0, 30), good ? 'green' : 'orange');
                     setTimeout(step, 1200);
                 });
                 return;
             }
-            self.answerExamQuestion(q, function (good, src) {
+            self.answerExamQuestion(q, function (good, src, reason) {
                 if (good) ok++;
-                self.log('[答题] 考试端：' + (good ? ('已作答(' + src + ') ') : '兜底作答 ') + String(q.question).substring(0, 30), good ? 'green' : 'orange');
+                //v1.12.9：未作答/兜底都**带上原因**（AI 未配置 / HTTP 429 / 超时 / 返回无法解析…）
+                var head = good ? ('已作答(' + src + ') ') :
+                    (src === '未作答' ? ('未作答（' + (reason || 'AI 不可用') + '）—— 按面板设置**保留原答案** ') :
+                        ('兜底作答（' + (reason || 'AI 不可用') + '） '));
+                self.log('[答题] 考试端：' + head + String(q.question).substring(0, 30), good ? 'green' : 'orange');
                 setTimeout(step, 1200);
             });
         };
@@ -4519,7 +4657,28 @@ var examDom = {
         setTimeout(wait, 800);
     }
 };
-//==================== v1.12.8 考试端（面板可控 + 预览页停手）结束 ====================
+// 【2026-12-20 第 4 轮真机复测（v1.12.8 装在 ScriptCat 里跑）查出的三件事】
+//     H. **「AI 答不上」的真实原因只在服务端，日志却什么都不说** ——
+//        那次 MiniMax 返回的是 **HTTP 429 / 错误码 2056「已达到 Token Plan 用量上限」**
+//        （账号额度用尽，不是网络断、不是脚本坏、不是模型名错）。
+//        但考试端日志只写「未能作答」四个字 —— 失败原因在 `write()` 里被丢掉了，
+//        排查只能靠面板的「测试AI连通性」。
+//        ⇒ v1.12.9 把**状态码 + 服务端文案**一路透传到日志。
+//     I. **AI 不可用时的兜底会覆盖已答对的题** ——
+//        旧兜底是「只选第一项」：在「强制重答」开启时，它会把服务端已有的正确答案覆盖掉；
+//        多选更糟 —— 多勾一个错项就是 0 分（超星多选错选直接 0 分）。
+//        ⇒ v1.12.9 把兜底策略**做成面板可配**（GM 键 unrivalAiFallback）：
+//          'keep'（默认）= **不作答、保留原答案**；'first' = 旧行为（只选第一项）。
+//     J. **AI 接口只支持一套配置** —— 用户手里可能有多个 Key / 多家服务，
+//        换一套就得把面板里的值全改一遍，改错了旧的也找不回来。
+//        ⇒ v1.12.9 的面板支持**多供应商**：可保存多套（名称 + Base URL + 模型 + Key），
+//          下拉切换当前生效的那一套（旧的三字段继续保留并同步，兼容老用户）。
+//
+// 【安全边界（不变）】
+//   · 仍然**只作答、不自动交卷**；三个只读页仍然不识别；探针仍然只读；
+//     「下一步」仍然不点；「强制重答」开关仍然默认关。
+//
+//==================== v1.12.9 考试端（失败原因可见 + 兜底可配）结束 ====================
 
     var extras = {
         cfg: {
@@ -6608,7 +6767,20 @@ var examDom = {
                         <div class="panel panel-info" id="aiPanel">
                             <div class="panel-heading">答题设置 · AI 接口</div>
                             <div class="panel-body">
-                                <p class="unrival-lead">题库查不到时用 AI 兜底。需要 OpenAI 兼容接口（自带 /chat/completions）。</p>
+                                <p class="unrival-lead">题库查不到时用 AI 兜底。需要 OpenAI 兼容接口（自带 /chat/completions）。<b>可以保存多套供应商</b>，用下拉切换当前生效的那一套。</p>
+                                <div class="unrival-field">
+                                    <span>供应商（当前生效的那一套）</span>
+                                    <select id="unrivalAiProviderSel" style="max-width:340px;"></select>
+                                    <div class="unrival-actions">
+                                        <a id="addAiProviderButton" class="btn btn-default">新增供应商</a>
+                                        <a id="delAiProviderButton" class="btn btn-default">删除当前供应商</a>
+                                    </div>
+                                    <p class="unrival-hint">切换下拉只是把那一套填进下面的框，<b>要点「保存AI设置」才写盘</b>；Key 只存在本机 ScriptCat 存储里，不随脚本外传。</p>
+                                </div>
+                                <div class="unrival-field">
+                                    <span>名称（自己区分用）</span>
+                                    <input type="text" id="unrivalAiProviderName" placeholder="例如：MiniMax / DeepSeek / 本机代理">
+                                </div>
                                 <div class="unrival-field">
                                     <span>Base URL（接口根地址，不带 /chat/completions）</span>
                                     <input type="text" id="unrivalAiBaseUrl" placeholder="https://api.deepseek.com/v1">
@@ -6721,6 +6893,15 @@ var examDom = {
                                     <span class="unrival-switch-desc">默认关闭。重考时超星会把上次的作答带回来，默认会把整卷跳过；打开后已作答的题也重新作答并覆盖（仍然不自动交卷）。</span>
                                 </span>
                             </label>
+
+                            <div class="unrival-field unrival-indent">
+                                <span>AI 不可用时的兜底</span>
+                                <select id="unrivalAiFallback">
+                                    <option value="keep">保留原答案、不作答（默认）</option>
+                                    <option value="first">只选第一项（旧行为）</option>
+                                </select>
+                                <p class="unrival-hint">AI 额度用尽 / 接口报错时用这一档。默认「保留原答案」—— 「只选第一项」会**覆盖已答对的题**，多选还会多勾一个错项（超星多选错选直接 0 分）。</p>
+                            </div>
 
                             <label class="unrival-switch">
                                 <input type="checkbox" id="unrivalReadAssist">
@@ -6894,6 +7075,25 @@ var examDom = {
                         }
                     });
                     _d.getElementById('unrivalRate').value = rate;
+                    //v1.12.9：多供应商 —— 先把老键那套收编成第一个供应商（只在列表为空时做一次），
+                    //再把「当前生效的那一套」回填到面板
+                    try {
+                        var _aiArr = aiProv.adoptLegacy();
+                        var _aiSel = _d.getElementById('unrivalAiProviderSel');
+                        if (_aiSel) {
+                            _aiSel.innerHTML = '';
+                            for (var _aiI = 0; _aiI < _aiArr.length; _aiI++) {
+                                var _aiOp = document.createElement('option');
+                                _aiOp.value = String(_aiArr[_aiI].id);
+                                _aiOp.textContent = String(_aiArr[_aiI].name || ('供应商 ' + (_aiI + 1)));
+                                _aiSel.appendChild(_aiOp);
+                            }
+                            if (_aiArr.length) _aiSel.value = aiState.providerId || String(_aiArr[0].id);
+                        }
+                        aiReload();
+                        var _aiNameEl = _d.getElementById('unrivalAiProviderName');
+                        if (_aiNameEl) _aiNameEl.value = aiState.providerName || '';
+                    } catch (e0p) { }
                     _d.getElementById('unrivalAiBaseUrl').value = aiState.baseUrl;
                     _d.getElementById('unrivalAiModel').value = aiState.model;
                     _d.getElementById('unrivalAiKey').value = aiState.key;
@@ -6908,6 +7108,27 @@ var examDom = {
                     //v1.12.8：考试端强制重答开关
                     var _exForceEl = _d.getElementById('unrivalExExamForce');
                     if (_exForceEl) _exForceEl.checked = extras.cfg.examForce;
+                    //v1.12.9：AI 不可用时的兜底策略（默认保留原答案、不作答）
+                    var _exFbEl = _d.getElementById('unrivalAiFallback');
+                    if (_exFbEl) {
+                        var _fb = 'keep';
+                        try {
+                            _fb = (typeof examDom !== 'undefined' && examDom.fallbackMode) ? examDom.fallbackMode()
+                                : ((String(GM_getValue('unrivalAiFallback', 'keep')) === 'first') ? 'first' : 'keep');
+                        } catch (e0f) { }
+                        _exFbEl.value = _fb;
+                    }
+                    //v1.12.9：附加功能状态文案**按当前设置回填**
+                    //（原来载入时写死「全部关闭」，与实际开关不符 —— 第 4 轮实测发现）
+                    try {
+                        var _on0 = [];
+                        if (extras.cfg.paste) _on0.push('复制粘贴');
+                        if (extras.cfg.exam) _on0.push('考试端');
+                        if (extras.cfg.keep) _on0.push('任务页保活');
+                        if (extras.cfg.examForce) _on0.push('强制重答');
+                        var _exSt = _d.getElementById('exStatusText');
+                        if (_exSt) _exSt.innerHTML = _on0.length ? ('已开启：' + _on0.join('、')) : '全部关闭';
+                    } catch (e0x) { }
                     //v1.11.1：阅读助手开关与每段停留秒数
                     _d.getElementById('unrivalReadAssist').checked = readAssist.enabled();
                     _d.getElementById('unrivalReadSpeed').value = readAssist.speed();
@@ -6958,13 +7179,122 @@ var examDom = {
                         logs.addLog('[设置] 题库设置已保存：' + _ctTxt, 'green');
                     }
                     //  AI 块：Base URL / 模型 / API Key（不填就退回纯题库模式）
+                    //  AI 块：多供应商（名称 / Base URL / 模型 / API Key）+ 兼容老键
                     _d.getElementById('saveAiButton').onclick = function () {
-                        GM_setValue('unrivalAiBaseUrl', _d.getElementById('unrivalAiBaseUrl').value.trim());
-                        GM_setValue('unrivalAiModel', _d.getElementById('unrivalAiModel').value.trim());
-                        GM_setValue('unrivalAiKey', _d.getElementById('unrivalAiKey').value.trim());
+                        var _aiB = _d.getElementById('unrivalAiBaseUrl').value.trim();
+                        var _aiM = _d.getElementById('unrivalAiModel').value.trim();
+                        var _aiK = _d.getElementById('unrivalAiKey').value.trim();
+                        var _aiNmEl = _d.getElementById('unrivalAiProviderName');
+                        var _aiNm = _aiNmEl ? _aiNmEl.value.trim() : '';
+                        var _aiSelEl = _d.getElementById('unrivalAiProviderSel');
+                        var _aiId = _aiSelEl ? String(_aiSelEl.value || '') : '';
+                        var _aiArr = aiProv.adoptLegacy();
+                        var _aiHit = null;
+                        for (var _aiJ = 0; _aiJ < _aiArr.length; _aiJ++) {
+                            if (String(_aiArr[_aiJ].id) === _aiId) { _aiHit = _aiArr[_aiJ]; break; }
+                        }
+                        if (!_aiHit) {
+                            if (!_aiArr.length) {
+                                _aiHit = { id: aiProv.newId(), name: '默认', baseUrl: '', model: '', key: '' };
+                                _aiArr.push(_aiHit);
+                            } else {
+                                _aiHit = _aiArr[0];
+                            }
+                        }
+                        _aiHit.name = _aiNm || _aiHit.name || '默认';
+                        _aiHit.baseUrl = _aiB;
+                        _aiHit.model = _aiM;
+                        _aiHit.key = _aiK;
+                        aiProv.save(_aiArr);
+                        aiProv.setActive(String(_aiHit.id));
+                        //兼容老键：旧版本脚本 / 别的工具读到的仍是同一套
+                        GM_setValue('unrivalAiBaseUrl', _aiB);
+                        GM_setValue('unrivalAiModel', _aiM);
+                        GM_setValue('unrivalAiKey', _aiK);
                         aiReload();
                         var aiOkCfg = (aiState.baseUrl && aiState.model && aiState.key);
-                        logs.addLog(aiOkCfg ? ('[设置] AI 设置已保存：' + aiState.model + ' @ ' + aiState.baseUrl) : '[设置] AI 设置已保存，但配置不完整（缺 Base URL / 模型 / API Key），将退回纯题库模式', aiOkCfg ? 'green' : 'orange');
+                        logs.addLog(aiOkCfg ? ('[设置] AI 设置已保存（供应商「' + aiState.providerName + '」）：' + aiState.model + ' @ ' + aiState.baseUrl) : '[设置] AI 设置已保存，但配置不完整（缺 Base URL / 模型 / API Key），将退回纯题库模式', aiOkCfg ? 'green' : 'orange');
+                    }
+                    //v1.12.9：切换供应商（只切换，不写盘 —— 要点「保存AI设置」才生效）
+                    var _aiSelBox = _d.getElementById('unrivalAiProviderSel');
+                    if (_aiSelBox) {
+                        _aiSelBox.onchange = function () {
+                            var _aiCur = aiProv.byId(String(this.value || ''));
+                            if (!_aiCur) return;
+                            _d.getElementById('unrivalAiBaseUrl').value = String(_aiCur.baseUrl || '');
+                            _d.getElementById('unrivalAiModel').value = String(_aiCur.model || '');
+                            _d.getElementById('unrivalAiKey').value = String(_aiCur.key || '');
+                            var _aiNm2 = _d.getElementById('unrivalAiProviderName');
+                            if (_aiNm2) _aiNm2.value = String(_aiCur.name || '');
+                            aiProv.setActive(String(this.value || ''));
+                            aiReload();
+                            logs.addLog('[设置] 已切到供应商「' + (aiState.providerName || _aiCur.name || '') + '」，点「保存AI设置」写入', 'black');
+                        };
+                    }
+                    //v1.12.9：新增供应商（建一个空壳，选中它再填）
+                    _d.getElementById('addAiProviderButton').onclick = function () {
+                        var _aiArr2 = aiProv.adoptLegacy();
+                        var _aiNew = aiProv.newId();
+                        _aiArr2.push({ id: _aiNew, name: '新供应商', baseUrl: '', model: '', key: '' });
+                        aiProv.save(_aiArr2);
+                        aiProv.setActive(_aiNew);
+                        aiReload();
+                        var _aiSel2 = _d.getElementById('unrivalAiProviderSel');
+                        if (_aiSel2) {
+                            _aiSel2.innerHTML = '';
+                            for (var _aiK2 = 0; _aiK2 < _aiArr2.length; _aiK2++) {
+                                var _aiOp2 = document.createElement('option');
+                                _aiOp2.value = String(_aiArr2[_aiK2].id);
+                                _aiOp2.textContent = String(_aiArr2[_aiK2].name || ('供应商 ' + (_aiK2 + 1)));
+                                _aiSel2.appendChild(_aiOp2);
+                            }
+                            _aiSel2.value = _aiNew;
+                        }
+                        _d.getElementById('unrivalAiBaseUrl').value = '';
+                        _d.getElementById('unrivalAiModel').value = '';
+                        _d.getElementById('unrivalAiKey').value = '';
+                        var _aiNm3 = _d.getElementById('unrivalAiProviderName');
+                        if (_aiNm3) _aiNm3.value = '新供应商';
+                        logs.addLog('[设置] 已新增一个空供应商，填好 Base URL / 模型 / Key 后点「保存AI设置」', 'black');
+                    }
+                    //v1.12.9：删除当前供应商（会连 Key 一起删 —— 先确认）
+                    _d.getElementById('delAiProviderButton').onclick = function () {
+                        var _aiArr3 = aiProv.adoptLegacy();
+                        if (_aiArr3.length <= 1) {
+                            logs.addLog('[设置] 至少保留一套供应商配置，未删除', 'orange');
+                            return;
+                        }
+                        var _aiSel3 = _d.getElementById('unrivalAiProviderSel');
+                        var _aiDelId = _aiSel3 ? String(_aiSel3.value || '') : '';
+                        var _aiKeep = [];
+                        for (var _aiM2 = 0; _aiM2 < _aiArr3.length; _aiM2++) {
+                            if (String(_aiArr3[_aiM2].id) !== _aiDelId) _aiKeep.push(_aiArr3[_aiM2]);
+                        }
+                        var _aiOk = true;
+                        try {
+                            _aiOk = window.confirm('确定删除供应商「' + aiState.providerName + '」？该供应商的 Key 会一起删掉。');
+                        } catch (e0d) { _aiOk = false; }
+                        if (!_aiOk) return;
+                        aiProv.save(_aiKeep);
+                        aiProv.setActive(_aiKeep.length ? String(_aiKeep[0].id) : '');
+                        aiReload();
+                        var _aiSel4 = _d.getElementById('unrivalAiProviderSel');
+                        if (_aiSel4) {
+                            _aiSel4.innerHTML = '';
+                            for (var _aiM3 = 0; _aiM3 < _aiKeep.length; _aiM3++) {
+                                var _aiOp3 = document.createElement('option');
+                                _aiOp3.value = String(_aiKeep[_aiM3].id);
+                                _aiOp3.textContent = String(_aiKeep[_aiM3].name || ('供应商 ' + (_aiM3 + 1)));
+                                _aiSel4.appendChild(_aiOp3);
+                            }
+                            if (_aiKeep.length) _aiSel4.value = String(_aiKeep[0].id);
+                        }
+                        _d.getElementById('unrivalAiBaseUrl').value = aiState.baseUrl;
+                        _d.getElementById('unrivalAiModel').value = aiState.model;
+                        _d.getElementById('unrivalAiKey').value = aiState.key;
+                        var _aiNm4 = _d.getElementById('unrivalAiProviderName');
+                        if (_aiNm4) _aiNm4.value = aiState.providerName || '';
+                        logs.addLog('[设置] 已删除该供应商，当前生效的是「' + (aiState.providerName || '') + '」', 'orange');
                     }
                     _d.getElementById('saveExButton').onclick = function () {
                         extras.cfg.paste = _d.getElementById('unrivalExPaste').checked;
@@ -6975,6 +7305,9 @@ var examDom = {
                         //v1.12.8：考试端强制重答开关（默认关）
                         var _exForceEl2 = _d.getElementById('unrivalExExamForce');
                         extras.cfg.examForce = _exForceEl2 ? _exForceEl2.checked : false;
+                        //v1.12.9：AI 不可用时的兜底策略（默认 keep = 保留原答案、不作答）
+                        var _exFbEl2 = _d.getElementById('unrivalAiFallback');
+                        GM_setValue('unrivalAiFallback', (_exFbEl2 && _exFbEl2.value === 'first') ? 'first' : 'keep');
                         //v1.11.1：阅读助手一起存（默认关闭）
                         var _readOn = !!_d.getElementById('unrivalReadAssist').checked;
                         GM_setValue('unrivalReadAssist', _readOn ? '1' : '0');

@@ -34,7 +34,7 @@ chaoxing-helper/
 │   ├── chaoxing-helper.meta.js   ← 只有 ==UserScript== 元数据块
 │   └── README.md
 ├── build/                 ← 中间产物 + 调试变体（gitignore，可随时删）
-├── tests/                 ← 二十二套测试，改完必跑（共 1527 项断言）
+├── tests/                 ← 二十四套测试，改完必跑（共 1625 项断言）
 ├── logs/                  ← 本机调试日志（gitignore）
 └── docs/                  ← 结论与取证，入口是 docs/INDEX.md
     ├── INDEX.md                    ← 文档索引（按角色给出阅读顺序）
@@ -144,7 +144,7 @@ chaoxing-helper/
     - 开发自检类信息（页面就绪、面板整理、调试命令回显）只走调试通道，不进用户日志；
     - 同一句话在源码里只留一份；紧挨着重复的运行时消息由 `loghist` 合并成 `（×N）`；
     - `tests/v112-module.test.js` 会逐条扫描发布件，断言每条日志消息都带合法标签前缀。
-19. **`src/modules/` 里只有 17 个文件是构建输入，其余是历史快照**（v1.12.8 核实）：
+19. **`src/modules/` 里只有 18 个文件是构建输入，其余是历史快照**（v1.12.9 核实）：
     - 活源码（改动会进发布件；补丁用 `Join-Path $root 'src\modules\…'` 读进去）：
       `loghist.v1.10.js`、`autorun.v1.11.js`、`reading.v1.11.1.js`、
       `logging.v1.11.2.js`、`loghist.v1.11.2.js`、`autorun.v1.11.2.js`、`reading.v1.11.2.js`、
@@ -160,18 +160,22 @@ chaoxing-helper/
       **强制重答开关**（覆盖已作答的题，默认关）、**交卷限制读页面实际值**
       （`submitLimitTime` / `groupMinLimitTime`，不再写死 10 分钟）、
       **整卷预览页单独识别并停手**），
+      `exam.v1.12.9.js`（考试端，v1.12.9 整段替换 v1.12.8 那一版；
+      **AI 失败原因入日志**（HTTP 状态码 + 服务端文案）、**兜底策略可配**
+      （GM 键 `unrivalAiFallback`，默认 `keep` = 保留原答案、不作答）），
       `extras` 里只留 `cfg`/`paste`/`keep`/`init`）、
       `panel.v1.12.6.html`（**面板 HTML 整块**，v1.12.6 整段替换章节列表页那块面板；
       它是 HTML 不是 JS，但同样是构建输入，**改面板要改它**）；
-    - 历史快照（15 个）：内容早已在基线里，或在补丁链里被后续版本整段替换 ——
+    - 历史快照（16 个）：内容早已在基线里，或在补丁链里被后续版本整段替换 ——
       **改它们不会影响发布件**，改了等于没改；
       其中 `exam.v1.12.4.js` 是被 v1.12.5 整段替换掉的那一版（**别删**，是审计痕迹），
+      `exam.v1.12.8.js`（被 v1.12.9 整段替换）、
       `live.v1.12.0.js`/`liveplayer.v1.12.1.js`/`liveplayer.v1.12.2.js` 同理；
     - 改动前先确认改哪个文件：跑
       `Select-String -Path src\patches\*.ps1 -Pattern 'src\\modules\\'`，
-      其中 **patch-v1.10.0 及以后的补丁共 18 处引用**（含被整段替换掉的旧版本模块，
+      其中 **patch-v1.10.0 及以后的补丁共 19 处引用**（含被整段替换掉的旧版本模块，
       所以引用数比「活源码数」多）就是活源码清单
-      （全量 24 处里，前 6 处来自 v1.4~v1.7 的早期补丁链，内容早已进基线）；
+      （全量 25 处里，前 6 处来自 v1.4~v1.7 的早期补丁链，内容早已进基线）；
     - 旧版本模块文件**不要删**：它们是「改动过程可审计」的证据。
 20. **题库一律走 `ctBank` 多源客户端，不要在别处再写一条查题链路**（v1.11.3 起）：
     - 三个免费源：icodef 主源、百度不挂科（零密钥）、icodef 备用源（**只在主源全败后才试**，
@@ -309,6 +313,21 @@ chaoxing-helper/
     - **一级区块顺序与标题原文不许动**（规则 14），右栏只放运行控制，
       题库与 AI 分开存（规则 14）——`tests/v110-module.test.js`、
       `tests/v112-module.test.js`、`tests/v126-module.test.js` 都在盯着。
+25. **AI 接口与兜底策略（v1.12.9 起）**：
+    - **多供应商**：面板可保存多套（名称 + Base URL + 模型 + Key），
+      GM 键 `unrivalAiProviders`（JSON 数组）/ `unrivalAiProviderActive`（当前生效的 id）；
+      `aiState` / `aiReload` **优先取当前生效的供应商**，没有供应商才退回老键。
+    - **老键必须继续写、继续读**（`unrivalAiBaseUrl` / `unrivalAiModel` / `unrivalAiKey`）——
+      保存时同步写入当前供应商的值，老用户升级后行为不变，旧版本脚本也读得到。
+    - **兜底策略默认 `keep`**（GM 键 `unrivalAiFallback`）：AI 不可用时**不写任何答案**、
+      保留服务端已有的作答。`'first'`（只选第一项）是旧行为，
+      它**会覆盖已答对的题**，多选还会多勾一个错项（超星多选错选直接 0 分）——
+      想保留旧行为的人才手动切过去。
+    - **AI 失败原因必须进日志**（`aiErrorText()`）：状态码 + 服务端文案
+      （MiniMax 的 `error.message`、OpenAI 的 `error.message`、`base_resp.status_msg`）。
+      起因：2026-12-20 实测「AI 答不上」是 MiniMax HTTP 429 / 2056「Token Plan 用量上限」，
+      而日志只有「未能作答」四个字，排查绕了一圈。
+    - 密钥纪律不变：Key 只写进 ScriptCat 存储，**不进源码、不进文档**。
 
 ## 4. 本机调试通道（维护者自用）
 
