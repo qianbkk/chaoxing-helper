@@ -74,10 +74,13 @@ console.log('\n=== 4) 面板折叠 + 限高滚动条 ===');
 t('存在布局模块起始标记（v1.8 已替换 v1.6 版）', src.includes('//==================== v1.8 面板布局整理开始 ===================='), true);
 t('存在布局模块结束标记', src.includes('//==================== v1.8 面板布局整理结束 ===================='), true);
 t('旧的 v1.6 布局模块已移除', src.includes('//==================== v1.6 面板布局整理开始 ===================='), false);
-t('注入折叠样式 .unrival-collapsed', src.includes('.unrival-collapsed > .panel-body { display:none; }'), true);
+// ⚠️ v1.13.2：基线自带的旧面板样式块已删（新设计系统自带完整 <style>），
+//    折叠与限高改由新块承担，断言改成**语义断言**（不再钉死字面格式与具体像素）。
+t('注入折叠样式 .unrival-collapsed', /\.unrival-collapsed[^{]*\.panel-body\s*\{[^}]*display:\s*none/.test(src), true);
+t('新面板卡片体也会被收起', /\.unrival-collapsed[^{]*\.unrival-card-bd\s*\{[^}]*display:\s*none/.test(src), true);
 t('注入折叠箭头样式', src.includes('.unrival-arrow'), true);
-t('日志区限高 260px', src.includes('#result { max-height:260px; overflow-y:auto; }'), true);
-t('任务列表限高 220px', src.includes('#joblist { max-height:220px; overflow-y:auto; }'), true);
+t('日志区限高并可滚动', /\.unrival-log\s*\{[^}]*max-height:[^;]*;[^}]*overflow:\s*auto/.test(src), true);
+t('任务列表限高并可滚动', /\.unrival-joblist\s*\{[^}]*max-height:[^;]*;[^}]*overflow:\s*auto/.test(src), true);
 t('布局模块给标题加折叠箭头', src.includes("arrow.className = 'unrival-arrow';"), true);
 t('布局模块只处理自己注入的面板', src.includes("_d.getElementById('unrivalTitle')"), true);
 // v1.13.2：章节测试面板**不再是一个 1000px 高的长面板** —— 改成了浮层（modal），

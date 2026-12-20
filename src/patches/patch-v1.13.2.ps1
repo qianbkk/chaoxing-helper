@@ -222,13 +222,54 @@ $panelStartMark = '<div class="col-md-10 col-md-offset-1">'
 $ps = $body.IndexOf($panelStartMark)
 if ($ps -lt 0) { throw '面板模板里找不到主容器 <div class="col-md-10 col-md-offset-1">' }
 if ($body.IndexOf($panelStartMark, $ps + 1) -ge 0) { throw '面板模板里主容器出现了多次' }
-$newBody = $body.Substring(0, $ps) + $panelHtml.TrimEnd("`n")
+# ---------- 7a) 删掉页面 head 里基线自带的旧样式块 ----------
+#   这一段 CSS 是 **v1.8.2 基线自带的旧面板样式**（4,998 字符）。
+#   v1.13.2 的新面板自带完整 <style>（`.unrival-ui` 作用域化），
+#   实测旧块里的 31 个类名对新面板**全部失效**（要么不再使用，要么已被新块覆盖）
+#   ⇒ 留着只是死码，还让页面 head 里塞着两套样式。
+#   ⚠️ 旧块里的 `#result` / `#joblist` 两条 ID 规则（日志与任务列表的限高滚动）
+#   在新块里由 `.unrival-log` / `.unrival-joblist` 承担（max-height + overflow:auto），
+#   删掉不会让日志无限撑高。
+#   ⚠️ 注意：下面的替换**只能做一次** —— 一旦先替换过，模板串的结束位置就变了，
+#   再用旧的 $bodyEnd 去拼就会把内容拼坏（踩过一次）。
+$styleOpen = '<style id="unrivalPanelStyle">'
+$headPart = $body.Substring(0, $ps)
+$so = $headPart.IndexOf($styleOpen)
+if ($so -lt 0) { throw '找不到页面 head 里的旧样式块' }
+if ($headPart.IndexOf($styleOpen, $so + 1) -ge 0) { throw '页面 head 里有多个样式块，无法确定删哪一块' }
+$se = $headPart.IndexOf('</style>', $so)
+if ($se -lt 0) { throw '页面 head 里的旧样式块没有结束标记' }
+$newHead = $headPart.Substring(0, $so) + $headPart.Substring($se + '</style>'.Length)
+$newBody = $newHead + $panelHtml.TrimEnd("`n")
 $text = $text.Substring(0, $bodyStart) + $newBody + $text.Substring($bodyEnd)
 
-# 安全网：产物里有**两个**页面（章节列表页 + 挂机小助手页），别把第二页一起换掉
-if (-not $text.Contains('col-md-6 col-md-offset-3')) { throw '替换后第二页面板（挂机小助手页）不见了' }
+# ---------- 7b) 挂机小助手页改用同一份面板 ----------
+#   【为什么】挂机后台页（URL 含 `unrivalxxtbackground`，点「激活挂机」打开的那一页）
+#   之前是**另一套**页面模板：标题「学习通挂机小助手」+ 两块 **Bootstrap `.panel`**
+#   （任务列表 / 运行日志）—— 这是 v1.13.0 之前的老外观，
+#   和已经重做过的章节列表页**完全不是一个样子**，也就是「界面还有旧影子」的来源。
+#   【怎么改】直接复用同一份面板模板变量 `UNRIVAL_PANEL_HTML`：
+#     - 一份面板、一个出处，后台页与主页面板**长得一模一样**；
+#     - 删掉一份重复的旧模板（旧标记、新旧两套外观同时消失）；
+#     - 后台页顺带获得当前配置摘要与设置中心（原来只有日志和任务列表）。
+#   【作用域】`var UNRIVAL_PANEL_HTML` 声明在主脚本作用域的顶层，
+#   挂机页那段代码在同一个函数作用域内（只是嵌在 if/else if 里）⇒ 变量可见。
+$hbMark = '_d.getElementsByTagName("html")[0].innerHTML = ' + $BT
+$hb = $text.IndexOf($hbMark)
+if ($hb -lt 0) { throw '找不到挂机小助手页的模板串' }
+$hbEnd = $text.IndexOf($BT + ';', $hb + $hbMark.Length)
+if ($hbEnd -lt 0) { throw '找不到挂机小助手页模板串的结束位置' }
+$text = $text.Substring(0, $hb) +
+    '_d.getElementsByTagName("html")[0].innerHTML = UNRIVAL_PANEL_HTML;' +
+    $text.Substring($hbEnd + $BT.Length + 1)
+
+# 安全网：产物里现在只有**一份**页面文档（面板整页），挂机页复用它
+if (-not $text.Contains('innerHTML = UNRIVAL_PANEL_HTML;')) { throw '挂机小助手页没有改成复用面板' }
+if ($text.Contains('col-md-6 col-md-offset-3')) { throw '旧的挂机小助手页面板标记还在' }
 $htmlCount = ([regex]::Matches($text, [regex]::Escape('</html>'))).Count
-if ($htmlCount -ne 2) { throw "替换后 </html> 数量是 $htmlCount（应为 2：两个页面各一个）" }
+if ($htmlCount -ne 1) { throw "替换后 </html> 数量是 $htmlCount（应为 1：面板整页文档一份，挂机页复用它）" }
+$styleCount = ([regex]::Matches($text, [regex]::Escape('<style id="unrivalPanelStyle">'))).Count
+if ($styleCount -ne 1) { throw "替换后样式块数量是 $styleCount（应为 1：基线旧样式已删，只剩新面板自带的）" }
 
 # ---------- 8) 运行时适配：面板折叠要继续能用 ----------
 #   【为什么必须做这一段】

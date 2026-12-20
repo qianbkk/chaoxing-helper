@@ -126,10 +126,13 @@ t('题库与 AI 仍然各存各的', hasId(panelHtml, 'saveCtButton') && hasId(p
 t('面板 HTML 标签闭合平衡', (panelHtml.match(/<div\b/g) || []).length, (panelHtml.match(/<\/div>/g) || []).length);
 t('面板 HTML 里没有 ${ 或反引号', /\$\{|\`/.test(panelHtml), false);
 
-// —— 第二页面板（挂机小助手页）没被误伤 ——
-t('第二页面板还在（col-md-6 col-md-offset-3）', (src.match(/col-md-6 col-md-offset-3/g) || []).length, 1);
-t('两页面板各一个 </html>', (src.match(/<\/html>/g) || []).length, 2);
-t('第二页的「任务列表」面板还在', (src.match(/<div class="panel-heading">任务列表<\/div>/g) || []).length, 1);
+// —— 挂机小助手页（v1.13.2 起复用同一份面板，不再是第二套旧模板）——
+// 起因：那页原来是 v1.13.0 之前的 Bootstrap `.panel` 外观，和重做后的主页面板
+// 长得完全不一样 ⇒ 「界面还有旧影子」。现在两页共用一份面板模板。
+t('挂机小助手页复用同一份面板', src.includes('innerHTML = UNRIVAL_PANEL_HTML;'), true);
+t('旧的挂机小助手容器已不存在', (src.match(/col-md-6 col-md-offset-3/g) || []).length, 0);
+t('产物里只有一份页面文档（一个 </html>）', (src.match(/<\/html>/g) || []).length, 1);
+t('基线自带的旧面板样式块已删除', (src.match(/<style id="unrivalPanelStyle">/g) || []).length, 1);
 
 // =============================================================================
 section('5) 沙箱：开关的行为与改造前等价');

@@ -49,14 +49,18 @@ t('旧的 v1.11.1 阅读助手模块已替换', src.includes('//================
 // =============================================================================
 section('2) 面板右栏：开始/继续 + 暂停 挪到右边单独一栏');
 t('主容器放宽到 col-md-10', src.includes('<div class="col-md-10 col-md-offset-1">'), true);
-t('挂机小助手那一页的容器没被改', (src.match(/col-md-6 col-md-offset-3/g) || []).length, 1);
-t('有两栏栅格 .unrival-mainrow', src.includes('.unrival-mainrow {'), true);
-t('左栏 .unrival-maincol', src.includes('.unrival-maincol {'), true);
-t('右栏 .unrival-sidecol', src.includes('.unrival-sidecol {'), true);
+// 挂机小助手页（v1.13.2 起）改为**复用同一份面板**，不再有独立的旧容器
+t('挂机小助手页已改为复用同一份面板', src.includes('innerHTML = UNRIVAL_PANEL_HTML;'), true);
+t('旧的挂机小助手容器已不存在', (src.match(/col-md-6 col-md-offset-3/g) || []).length, 0);
+// ⚠️ v1.13.2：新设计系统里样式写成「作用域类 + 可选空格 + {」，
+//    断言改成**语义断言**（正则容忍写法差异），别再钉死字面格式。
+t('有两栏栅格 .unrival-mainrow', /\.unrival-mainrow\s*\{/.test(src), true);
+t('左栏 .unrival-maincol', /\.unrival-maincol\s*\{/.test(src), true);
+t('右栏 .unrival-sidecol', /\.unrival-sidecol\s*\{/.test(src), true);
 t('右栏桌面端吸顶', src.includes('position:sticky'), true);
-t('窄屏时右栏顶到最上面', src.includes('.unrival-sidecol { order:-1;'), true);
-t('桌面端两栏不换行（右栏不会被挤到页面最下面）', src.includes('.unrival-mainrow { display:flex; flex-wrap:nowrap;'), true);
-t('旧的换行版栅格已不存在', src.includes('.unrival-mainrow { display:flex; flex-wrap:wrap;'), false);
+t('窄屏时右栏顶到最上面', /\.unrival-sidecol\s*\{[^}]*order:\s*-1/.test(src), true);
+t('桌面端两栏不换行（右栏不会被挤到页面最下面）', /\.unrival-mainrow\s*\{[^}]*flex-wrap:\s*nowrap/.test(src), true);
+t('旧的换行版栅格已不存在', /\.unrival-mainrow\s*\{[^}]*flex-wrap:\s*wrap(?!\s*!important)/.test(src), false);
 t('右栏有独立的运行控制面板', hasId(panelHtml, 'runCtlPanel'), true);
 t('运行控制面板在右栏（.unrival-sidecol）里', (() => {
     const s = panelHtml.indexOf('unrival-sidecol');

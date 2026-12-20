@@ -124,12 +124,16 @@ t('面板就绪检查包含新控件', src.includes("_d.getElementById('unrivalA
 
 // =============================================================================
 section('4) 小块左右并排 + 去掉没必要的小字');
-t('有栅格样式', src.includes('.unrival-grid {'), true);
-t('栅格里的面板并排', src.includes('.unrival-grid > .panel { flex:1 1 0;'), true);
-t('有表单行样式', src.includes('.unrival-row {'), true);
-t('有字段样式（标签在上、输入框在下）', src.includes('.unrival-field {'), true);
+// ⚠️ v1.13.2：面板换成新设计系统后，样式写法从「全局类 + 空格 + {」变成
+//    「作用域类 + 可选空格 + {」，断言一律改成**语义断言**（正则容忍写法差异）。
+t('设置中心是两栏栅格', /\.unrival-settings-cols\s*\{[^}]*display:\s*flex/.test(src), true);
+t('两栏各自等宽', /\.unrival-settings-col\s*\{[^}]*flex:\s*1 1 0/.test(src), true);
+t('有表单行样式', /\.unrival-row\s*\{/.test(src), true);
+t('有字段样式（标签在上、输入框在下）', /\.unrival-cfg-title[^{]*\{/.test(src), true);
 t('主容器放宽到 col-md-10', src.includes('<div class="col-md-10 col-md-offset-1">'), true);
-t('挂机小助手那一页的容器没被改', (src.match(/col-md-6 col-md-offset-3/g) || []).length, 1);
+// 挂机小助手页（v1.13.2 起）改为**复用同一份面板**，不再有独立的旧容器
+t('挂机小助手页已改为复用同一份面板', src.includes('innerHTML = UNRIVAL_PANEL_HTML;'), true);
+t('旧的挂机小助手容器已不存在', (src.match(/col-md-6 col-md-offset-3/g) || []).length, 0);
 t('AI 面板的长说明段落已去掉', src.includes('题库优先，查不到时自动降级到AI'), false);
 t('章节测验面板的链路说明已去掉', src.includes('链路：题库 → AI → 随机兜底'), false);
 t('运行控制的说明段落已去掉', src.includes('一键停掉自动翻章 / 作答 / 提交'), false);

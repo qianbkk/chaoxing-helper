@@ -42,7 +42,7 @@
 
 ```powershell
 pwsh -File src\build.ps1   # 重建（official + debug 双变体 + node --check）
-npm test                    # 27 套 / 1993 项断言；npm run test:json 出机器可读统计
+npm test                    # 27 套 / 1997 项断言；npm run test:json 出机器可读统计
 npm run links               # 文档相对链接自检
 npm run panel:harness       # 本地静态预览页（离线，不碰超星）
 npm run panel:shoot         # 真实浏览器截图 + 实测数字 → build/shots/

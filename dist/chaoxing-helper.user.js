@@ -5779,80 +5779,7 @@ var UNRIVAL_PANEL_HTML = `
     <head>
         <meta charset="UTF-8">
         <title>超星学习通小助手（AI 版）</title>
-        <style id="unrivalPanelStyle">
-            .unrival-arrow { float:right; cursor:pointer; color:#555; font-weight:bold; font-size:12px; line-height:1.7; padding:0 9px; margin-left:10px; background:#e4ebf1; border-radius:4px; }
-            .unrival-arrow:hover { background:#c9dcf0; color:#12456f; }
-            .unrival-clickable { cursor:pointer; -webkit-user-select:none; user-select:none; }
-            .unrival-clickable:hover { background:#f1f6fb; }
-            .unrival-collapsed > .panel-body { display:none; }
-            #result { max-height:260px; overflow-y:auto; }
-            #joblist { max-height:220px; overflow-y:auto; }
-            /* v1.10.0：小块左右并排的紧凑栅格 */
-            .unrival-grid { display:flex; flex-wrap:wrap; margin:0 -6px; }
-            .unrival-grid > .panel { flex:1 1 0; min-width:280px; margin:0 6px 12px; }
-            .unrival-row { display:flex; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
-            .unrival-row > .unrival-label { flex:0 0 92px; font-size:18px; }
-            .unrival-row > .unrival-ctl { flex:1 1 auto; }
-            .unrival-field { margin-bottom:8px; }
-            .unrival-field > span { display:block; font-size:12px; color:#888; margin-bottom:3px; }
-            .unrival-field input, .unrival-field select { width:100%; box-sizing:border-box; }
-            /* v1.11.4：左右两栏 —— 左边配置区，右边运行控制（紧挨「任务配置」的右方） */
-            /* v1.11.2 用的是 flex-wrap:wrap：两栏基准宽合计 902px，视口窄于约 1082px 时 */
-            /* 右栏会整块换行掉到页面最下面。桌面端改成 nowrap，右栏位置就固定住了。 */
-            .unrival-mainrow { display:flex; flex-wrap:nowrap; align-items:flex-start; margin:0 -8px; }
-            .unrival-maincol { flex:1 1 520px; min-width:0; margin:0 8px; }
-            .unrival-sidecol { flex:0 0 250px; margin:0 8px; position:sticky; top:12px; }
-            @media (max-width: 991px) {
-                /* 窄屏：运行控制顶到最上面，主操作不用往下滚 */
-                .unrival-mainrow { flex-wrap:wrap; }
-                .unrival-sidecol { order:-1; flex:1 1 100%; position:static; margin-bottom:12px; }
-            }
-            /* ================= v1.12.6：面板可用性改造 ================= */
-            /* ① 统一的说明文字（所有「这是干什么的 / 有什么后果」） */
-            .unrival-hint { font-size:12px; color:#8a93a0; line-height:1.7; margin:2px 0 0; }
-            .unrival-hint b { color:#5a6472; font-weight:600; }
-            /* ② 面板开头的引导句：一句话说清这个面板是干什么的 */
-            .unrival-lead { font-size:12px; color:#8a93a0; line-height:1.7; margin:0 0 10px; }
-            /* ③ 面板内的分组小标题（不新增一级面板，区块顺序保持约定） */
-            .unrival-subhead {
-                font-size:13px; font-weight:600; color:#12456f; margin:14px 0 8px;
-                padding-left:8px; border-left:3px solid #c9dcf0; line-height:1.4;
-            }
-            .unrival-subhead:first-child { margin-top:0; }
-            .unrival-sec { border-top:1px solid #eef2f6; margin-top:12px; padding-top:2px; }
-            /* ④ 按钮组：去掉竖线文本分隔符，统一用 gap 排间距 */
-            .unrival-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
-            .unrival-actions .btn { margin:0; }
-            /* ⑤ 开关：所有布尔设置统一用它，开/关一眼可见 */
-            .unrival-switch { display:flex; align-items:flex-start; gap:8px; cursor:pointer; margin:0 0 8px; }
-            .unrival-switch > input[type="checkbox"] { position:absolute; opacity:0; width:0; height:0; }
-            .unrival-switch-box {
-                flex:0 0 auto; width:38px; height:20px; margin-top:1px; border-radius:10px;
-                background:#cfd8e3; position:relative; transition:background .15s;
-            }
-            .unrival-switch-box::after {
-                content:''; position:absolute; top:2px; left:2px; width:16px; height:16px;
-                border-radius:50%; background:#fff; transition:transform .15s;
-                box-shadow:0 1px 3px rgba(0,0,0,.2);
-            }
-            .unrival-switch > input:checked + .unrival-switch-box { background:#1a7f37; }
-            .unrival-switch > input:checked + .unrival-switch-box::after { transform:translateX(18px); }
-            .unrival-switch > input:focus + .unrival-switch-box { box-shadow:0 0 0 3px rgba(26,127,55,.25); }
-            .unrival-switch-label { font-size:14px; color:#333; line-height:1.5; }
-            .unrival-switch-desc { display:block; font-size:12px; color:#8a93a0; line-height:1.6; margin:1px 0 0; }
-            .unrival-indent { margin-left:46px; }
-            /* ⑥ 状态行：各面板保存结果统一在这里，位置与样式一致 */
-            .unrival-status { font-size:12px; color:#7a8390; }
-            .unrival-status.ok { color:#1a7f37; }
-            .unrival-status.warn { color:#b26a00; }
-            /* ⑦ 主按钮：每个面板最多一个。
-                  注意：内联 <style> 在 bootstrap 的 <link> 之前，同优先级时 bootstrap 赢，
-                  所以必须写成 .btn.unrival-primary（两个类）才压得住 .btn-default。 */
-            .btn.unrival-primary { background:#12456f; border-color:#0f3a5c; color:#fff; }
-            .btn.unrival-primary:hover { background:#0f3a5c; color:#fff; }
-            /* ================= v1.13.2：面板样式随面板 HTML 一起提供（见 src/modules/panel.v1.13.2.html） ================= */
-
-        </style>
+        
         <meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0" name="viewport">
         <link href="https://z.chaoxing.com/yanshi/css/bootstrap.min.css" rel="stylesheet">
     </head>
@@ -10475,41 +10402,7 @@ var ctCode = parseInt(ctResult['code'], 10);
         }
     });
 } else if (_l.href.includes('unrivalxxtbackground')) {
-    _d.getElementsByTagName("html")[0].innerHTML = `
-    <!DOCTYPE html>
-<html lang="en">
-    <head>
-        <meta charset="UTF-8">
-        <title>学习通挂机小助手</title>
-        <meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0" name="viewport">
-        <link href="https://z.chaoxing.com/yanshi/css/bootstrap.min.css" rel="stylesheet">
-    </head>
-    <body>
-        <div class="row" style="margin: 10px;">
-            <div class="col-md-6 col-md-offset-3">
-                <div class="header clearfix">
-                    <h3 class="text-muted" style="margin-top: 20px;margin-bottom: 0;float: left;">学习通挂机小助手&ensp;</h3>
-                </div>
-                <hr style="margin-top: 10px;margin-bottom: 20px;">
-                <div class="panel panel-info">
-                    <div class="panel-heading">任务列表</div>
-                    <div class="panel-body" id='joblist'>
-                    </div>
-                </div>
-                <div class="panel panel-info">
-                    <div class="panel-heading">运行日志</div>
-                    <div class="panel-body">
-                        <div id="result" style="overflow:auto;line-height: 30px;">
-                            <div id="log">
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </body>
-</html>
-    `;
+    _d.getElementsByTagName("html")[0].innerHTML = UNRIVAL_PANEL_HTML;
     var logs = {
         "logArry": [],
         "addLog": function (str, color = "black") {

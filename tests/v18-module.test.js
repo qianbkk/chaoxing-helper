@@ -295,8 +295,10 @@ t('存在 v1.8 布局模块结束标记', src.includes('//==================== v
 t('旧的 v1.6 布局模块已移除', src.includes('//==================== v1.6 面板布局整理开始 ===================='), false);
 t('任务配置区块跳过折叠', src.includes("if (headText.indexOf('任务配置') >= 0) continue;"), true);
 t('标题整行可点（加 cursor 类）', src.includes("unrival-clickable"), true);
-t('箭头带底色', src.includes('background:#e4ebf1'), true);
-t('箭头 hover 变色', src.includes('.unrival-arrow:hover'), true);
+// ⚠️ v1.13.2：新设计系统里箭头改成**CSS 画的三角**（不是带底色的字符），
+//    基线自带的旧样式块已删 ⇒ 断言改成语义断言。
+t('箭头用 CSS 三角绘制（不是文字箭头）', /\.unrival-arrow\s*\{[^}]*border-left:[^}]*solid/.test(src), true);
+t('折叠时箭头旋转', /\.unrival-collapsed[^{]*\.unrival-arrow\s*\{[^}]*transform:\s*rotate/.test(src), true);
 t('日志区限高 260px 保留', src.includes("logWrap.style.maxHeight = '260px'"), true);
 t('任务列表限高 220px 保留', src.includes("joblist.style.maxHeight = '220px'"), true);
 t('自检日志说明任务配置除外', src.includes('个（任务配置除外）'), true);
