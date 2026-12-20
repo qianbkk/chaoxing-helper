@@ -83,7 +83,7 @@ src/baseline/chaoxing-helper.base.js
 | `exam.v1.12.7.js` | `patch-v1.12.7.ps1` | 考试端（`var examDom = {...}`）v1.12.7：按**实测的真实答题页**重做 —— 新增 answerPage 策略（题块 `.questionLi[data=qid]`、选项行 `.stem_answer .answerBg` + 字母 `span[data]` + 正文 `.answer_p`）、填空/简答走页面 UEditor、翻页只点「下一题」（「下一步」停手）、判「已选」只看字母 span 的 class（**页面的 `aria-checked` 是服务端旧值**）、点完回读 `#answer<qid>`（**已被 v1.12.8 整段替换，保留作审计痕迹，别删**） |
 | `exam.v1.12.8.js` | `patch-v1.12.8.ps1` | 考试端（`var examDom = {...}`）v1.12.8：**按实际情况处理** —— 面板「强制重答」开关（GM 键 `unrivalExExamForce`，默认关；重考时服务端会带回上次答案，默认会整卷跳过）、**交卷限制读页面实际值**（`#submitLimitTime` → `#groupMinLimitTime`，不再写死 10 分钟）、**整卷预览页（`/mooc2/exam/preview`）单独识别并停手**（不识别题、不探针、不作答）（**已被 v1.12.9 整段替换，保留作审计痕迹，别删**） |
 | `panel.v1.12.6.html` | `patch-v1.12.6.ps1` | **章节列表页的面板 HTML 整块**（不是 JS，是 HTML）：开关化 + 按钮分组 + 说明分层（`.unrival-switch` / `.unrival-actions` / `.unrival-lead` / `.unrival-subhead` / `.unrival-status` / `.btn.unrival-primary`） |
-| `exam.v1.12.9.js` | `patch-v1.12.9.ps1` | 考试端（`var examDom = {...}`）v1.12.9：**AI 不通时看得见 + 兜底可配** —— 失败原因（HTTP 状态码 + 服务端文案，如 MiniMax 的 429/2056）一路透传到日志；**兜底策略可配**（GM 键 `unrivalAiFallback`，默认 `keep` = 保留原答案、不作答；`first` = 旧行为「只选第一项」） |
+| `exam.v1.12.9.js` | `patch-v1.12.9.ps1` | 考试端（`var examDom = {...}`）v1.12.9：**AI 不通时看得见 + 兜底可配** —— 失败原因（HTTP 状态码 + 服务端文案，如 MiniMax 的 429/2056）一路透传到日志；**兜底策略可配**（GM 键 `unrivalAiFallback`，默认 `keep` = 保留原答案、不作答；`first` = 旧行为「只选第一项」）。`aiErrorText()` 放在**模块级**（不在 `examDom` 里）：面板「测试连通性」在同一条链、同一个作用域里共用它 |
 
 ### 历史快照（不参与构建，16 个）
 

@@ -19,13 +19,18 @@
 #        ⇒ 面板支持**多供应商**：可保存多套（名称 + Base URL + 模型 + Key），
 #          下拉切换当前生效的那一套；老的三个 GM 键继续写、继续读（兼容老用户）。
 #
-#   本补丁做五件事：
+#   本补丁做六件事：
 #     ① 版本号 1.12.8-AI → 1.12.9-AI。
 #     ② 考试端模块**整段替换**（src/modules/exam.v1.12.9.js）：上面 H/I 两处。
 #     ③ 插入**多供应商管理器 aiProv**，aiState / aiReload 改成「优先取当前供应商」。
 #     ④ 面板「答题设置 · AI 接口」整块替换成多供应商 UI，并接上保存 / 切换 / 新增 / 删除。
 #     ⑤ 面板「附加功能」加「AI 不可用时的兜底策略」下拉（默认保留原答案），
 #        并顺手修掉「附加功能状态文案载入时不回填」的小毛病。
+#     ⑥ （2026-12-20 第 5 轮真机复核，v1.12.9 装进 ScriptCat 后点面板查出来的两处漏网）
+#        · 面板「测试连通性」失败时只写「HTTP 429」，**服务端那句「Token Plan 用量上限 (2056)」**
+#          看不到 —— 而这正是用户排查时最先点的地方 ⇒ 复用 aiErrorText() 把文案带出来。
+#        · 载入时的「附加功能状态」清单**漏了三项**（考试页探针 / 阅读助手 / 直播任务点），
+#          与「保存附加功能」时写的那一份对不上 ⇒ 两处清单改成完全一致。
 #
 #   【不变的东西（有测试盯着，不许顺手改）】
 #     · **仍然只作答、不自动交卷**（tests/v125-module.test.js 第 12 节 + 本补丁安全网）。
@@ -517,12 +522,17 @@ $newFbFill = @'
                     }
                     //v1.12.9：附加功能状态文案**按当前设置回填**
                     //（原来载入时写死「全部关闭」，与实际开关不符 —— 第 4 轮实测发现）
+                    //  第 5 轮真机复核又发现：**清单要和「保存附加功能」时写的那一份完全一致** ——
+                    //  原来载入时漏了「考试页探针 / 阅读助手 / 直播任务点」三项。
                     try {
                         var _on0 = [];
                         if (extras.cfg.paste) _on0.push('复制粘贴');
                         if (extras.cfg.exam) _on0.push('考试端');
-                        if (extras.cfg.keep) _on0.push('任务页保活');
+                        if (extras.cfg.examProbe) _on0.push('考试页探针');
                         if (extras.cfg.examForce) _on0.push('强制重答');
+                        try { if (readAssist.enabled()) _on0.push('阅读助手'); } catch (e0r) { }
+                        if (extras.cfg.keep) _on0.push('任务页保活');
+                        try { if (liveAssist.enabled()) _on0.push('直播任务点'); } catch (e0l) { }
                         var _exSt = _d.getElementById('exStatusText');
                         if (_exSt) _exSt.innerHTML = _on0.length ? ('已开启：' + _on0.join('、')) : '全部关闭';
                     } catch (e0x) { }
@@ -543,6 +553,28 @@ $newFbSave = @'
                         GM_setValue('unrivalAiFallback', (_exFbEl2 && _exFbEl2.value === 'first') ? 'first' : 'keep');
 '@
 $text = Replace-Once $text (NL $oldFbSave.TrimEnd("`n")) (NL $newFbSave.TrimEnd("`n")) '保存加兜底策略'
+
+# ---------- 8.5) AI 连通性测试：失败时把服务端给的文案也带出来 ----------
+#  起因：2026-12-20 第 5 轮真机复核（v1.12.9 装进 ScriptCat 后点面板）发现 ——
+#  面板的「测试连通性」失败时**只写「HTTP 429」**，服务端那句「Token Plan 用量上限 (2056)」
+#  还是看不到，而这正是用户排查时最先点的地方。
+#  ⇒ 复用考试端模块里的 aiErrorText()（同一条构建链、同一个作用域，模块在后面定义也没关系：
+#    面板那段只在用户点按钮时才调用，那时函数已经定义好了）。
+$oldAiTest = @'
+            'onload': function (res) {
+                cb(res.status >= 200 && res.status < 300, 'HTTP ' + res.status);
+            },
+'@
+$newAiTest = @'
+            'onload': function (res) {
+                //v1.12.9：失败时把**服务端给的文案**也带出来（状态码 + 错误码/文案）
+                var _ok = (res.status >= 200 && res.status < 300);
+                var _msg = _ok ? ('HTTP ' + res.status)
+                    : ((typeof aiErrorText === 'function') ? aiErrorText(res.status, res.responseText) : ('HTTP ' + res.status));
+                cb(_ok, _msg);
+            },
+'@
+$text = Replace-Once $text (NL $oldAiTest.TrimEnd("`n")) (NL $newAiTest.TrimEnd("`n")) 'AI 连通性测试带上失败原因'
 
 # ---------- 9) 安全网 ----------
 # ① 考试端模块代码里不能出现任何交卷动作标识（只作答、不自动交卷）

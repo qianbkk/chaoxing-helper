@@ -85,6 +85,40 @@
 //     exam-research/{README.md, answer-page-dom.md, golden-answer-paper.json}（仓库外，不入库）。
 //   · 2026-12-06 静态取证（样式包）：src/tools/exam-probe/exam-css-evidence.md。
 //==================== v1.12.9 考试端（失败原因可见 + 兜底可配）开始 ====================
+//===== v1.12.9：AI 失败原因文案（HTTP 状态码 + 服务端给的文案）=====
+//  面板的「测试连通性」和考试端的 AI 作答**共用这一个函数** ——
+//  二者在同一条构建链、同一个作用域里（面板那段代码写在考试端模块之前，
+//  但它只在用户点按钮时才调用，那时这个函数已经定义好了）。
+//  起因见文件头 H：第 4 轮真机实测那次是 HTTP 429 / 2056「Token Plan 用量上限」，
+//  而日志只有「未能作答」四个字 ⇒ 状态码与服务端文案必须一路透传。
+//  兼容各种 OpenAI 兼容服务的错误体：
+//    MiniMax  {"error":{"type":"rate_limit_error","message":"… (2056)"}}
+//    OpenAI   {"error":{"message":"…","code":"…"}}
+//    其它     {"base_resp":{"status_code":2056,"status_msg":"…"}}
+var aiErrorText = function (status, body) {
+    var s = 'HTTP ' + (status || 0);
+    var msg = '';
+    try {
+        var obj = JSON.parse(String(body || ''));
+        if (obj) {
+            if (obj.error) {
+                msg = String(obj.error.message || obj.error.type || '');
+                if (!msg && obj.error.code) msg = String(obj.error.code);
+            }
+            if (!msg && obj.base_resp) {
+                msg = String(obj.base_resp.status_msg || '');
+                if (!msg && obj.base_resp.status_code) msg = '错误码 ' + obj.base_resp.status_code;
+            }
+            if (!msg && obj.message) msg = String(obj.message);
+        }
+    } catch (e) { }
+    if (!msg) {
+        msg = String(body || '').replace(/\s+/g, ' ').trim();
+    }
+    if (msg.length > 80) msg = msg.slice(0, 80) + '…';
+    return msg ? (s + '：' + msg) : s;
+};
+
 var examDom = {
     //===== 考试/作业页面识别（纯函数，可单测）=====
     //  实测（2026-12-06）超星新版考试系统的三个页面都是 /exam-ans/ 前缀：
@@ -997,29 +1031,7 @@ var examDom = {
     //    MiniMax  {"error":{"type":"rate_limit_error","message":"… (2056)"}}
     //    OpenAI   {"error":{"message":"…","code":"…"}}
     //    其它     {"base_resp":{"status_code":2056,"status_msg":"…"}}
-    aiErrorText: function (status, body) {
-        var s = 'HTTP ' + (status || 0);
-        var msg = '';
-        try {
-            var obj = JSON.parse(String(body || ''));
-            if (obj) {
-                if (obj.error) {
-                    msg = String(obj.error.message || obj.error.type || '');
-                    if (!msg && obj.error.code) msg = String(obj.error.code);
-                }
-                if (!msg && obj.base_resp) {
-                    msg = String(obj.base_resp.status_msg || '');
-                    if (!msg && obj.base_resp.status_code) msg = '错误码 ' + obj.base_resp.status_code;
-                }
-                if (!msg && obj.message) msg = String(obj.message);
-            }
-        } catch (e) { }
-        if (!msg) {
-            msg = String(body || '').replace(/\s+/g, ' ').trim();
-        }
-        if (msg.length > 80) msg = msg.slice(0, 80) + '…';
-        return msg ? (s + '：' + msg) : s;
-    },
+    aiErrorText: aiErrorText,
     //===== v1.12.9：AI 不可用时的兜底策略（面板可配）=====
     //  'keep'（默认，GM 键 unrivalAiFallback）：**不写任何答案** —— 保留服务端已有的作答。
     //    理由见文件头 I：旧兜底「只选第一项」会覆盖已答对的题，多选还会多勾错项 ⇒ 0 分。

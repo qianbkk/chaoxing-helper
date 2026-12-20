@@ -170,6 +170,47 @@ t('题库与 AI 仍然各存各的（两个保存按钮都在）', src.includes(
 t('考试端默认仍然关闭', src.includes("GM_getValue('unrivalExExam', '0') == '1'"), true);
 t('强制重答仍然默认关闭', src.includes("GM_getValue('unrivalExExamForce', '0') == '1'"), true);
 
+// ---------------------------------------------------------------- 6) 第 5 轮真机复核的两处修补
+//  2026-12-20 第 5 轮真机复核（v1.12.9 装进 ScriptCat 后在面板上点出来的两处漏网）：
+//    · 面板「测试连通性」失败时**只写「HTTP 429」**，服务端那句「Token Plan 用量上限 (2056)」
+//      看不到 —— 而这正是用户排查时最先点的地方。
+//    · 载入时的「附加功能状态」清单**漏了三项**（考试页探针 / 阅读助手 / 直播任务点），
+//      与「保存附加功能」时写的那一份对不上。
+section('6) 第 5 轮真机复核：连通性测试带原因 + 状态清单补齐');
+t('共享的失败原因函数提到模块级', modCode.includes('var aiErrorText = function'), true);
+t('模块仍然导出 aiErrorText', typeof examDom.aiErrorText === 'function', true);
+t('连通性测试失败时调用 aiErrorText', src.includes('aiErrorText(res.status, res.responseText)'), true);
+t('载入时状态清单含考试页探针', src.includes("if (extras.cfg.examProbe) _on0.push('考试页探针');"), true);
+t('载入时状态清单含阅读助手', src.includes("if (readAssist.enabled()) _on0.push('阅读助手');"), true);
+t('载入时状态清单含直播任务点', src.includes("if (liveAssist.enabled()) _on0.push('直播任务点');"), true);
+
+// 真跑一次 aiTest 的 onload：非 2xx 必须带出服务端文案（不是只带状态码）
+{
+    const aiIdx = src.indexOf('var aiTest = function (cb) {');
+    t('发布件里找得到 aiTest', aiIdx >= 0, true);
+    if (aiIdx >= 0) {
+        let depth = 0, end = -1, started = false;
+        for (let k = aiIdx; k < src.length; k++) {
+            const ch = src[k];
+            if (ch === '{') { depth++; started = true; }
+            else if (ch === '}') { depth--; if (started && depth === 0) { end = k + 1; break; } }
+        }
+        const fnSrc = src.slice(aiIdx, end);
+        let cbMsg = null;
+        const box = {
+            aiState: { baseUrl: 'https://api.example.com/v1', model: 'm', key: 'k', timeout: 30000 },
+            aiErrorText: examDom.aiErrorText,
+            GM_xmlhttpRequest: function (opts) { opts.onload({ status: 429, responseText: miniMax429 }); }
+        };
+        vm.createContext(box);
+        vm.runInContext(fnSrc, box);
+        box.aiTest(function (ok, msg) { cbMsg = { ok: ok, msg: msg }; });
+        t('连通性测试非 2xx 时判定为失败', cbMsg && cbMsg.ok === false, true);
+        t('连通性测试失败文案带出状态码', cbMsg && String(cbMsg.msg).indexOf('HTTP 429') >= 0, true);
+        t('连通性测试失败文案带出服务端文案', cbMsg && String(cbMsg.msg).indexOf('Token Plan') >= 0, true);
+    }
+}
+
 // ---------------------------------------------------------------- 收尾
 console.log('\n----------------------------------------');
 console.log('结果: 通过 ' + pass + ' 项，失败 ' + fail + ' 项');

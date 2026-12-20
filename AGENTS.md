@@ -34,7 +34,7 @@ chaoxing-helper/
 │   ├── chaoxing-helper.meta.js   ← 只有 ==UserScript== 元数据块
 │   └── README.md
 ├── build/                 ← 中间产物 + 调试变体（gitignore，可随时删）
-├── tests/                 ← 二十四套测试，改完必跑（共 1625 项断言）
+├── tests/                 ← 二十四套测试，改完必跑（共 1635 项断言）
 ├── logs/                  ← 本机调试日志（gitignore）
 └── docs/                  ← 结论与取证，入口是 docs/INDEX.md
     ├── INDEX.md                    ← 文档索引（按角色给出阅读顺序）
@@ -323,7 +323,10 @@ chaoxing-helper/
       保留服务端已有的作答。`'first'`（只选第一项）是旧行为，
       它**会覆盖已答对的题**，多选还会多勾一个错项（超星多选错选直接 0 分）——
       想保留旧行为的人才手动切过去。
-    - **AI 失败原因必须进日志**（`aiErrorText()`）：状态码 + 服务端文案
+    - **AI 失败原因必须进日志**（`aiErrorText()`）：状态码 + 服务端文案。
+      这个函数放在**模块级**（`src/modules/exam.v1.12.9.js` 顶层，不在 `examDom` 里）：
+      面板的「测试连通性」与考试端的 AI 作答**共用同一个函数**（同一条链、同一个作用域；
+      面板那段代码在模块之前，但只在点按钮时才调用，那时函数已定义好）。
       （MiniMax 的 `error.message`、OpenAI 的 `error.message`、`base_resp.status_msg`）。
       起因：2026-12-20 实测「AI 答不上」是 MiniMax HTTP 429 / 2056「Token Plan 用量上限」，
       而日志只有「未能作答」四个字，排查绕了一圈。

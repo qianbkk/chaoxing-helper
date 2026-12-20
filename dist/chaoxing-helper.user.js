@@ -2538,7 +2538,11 @@ try { livePlayer.init(); } catch (e) { console.log(e); }
             'timeout': aiState.timeout,
             'data': JSON.stringify({ 'model': aiState.model, 'temperature': 0, 'max_tokens': 512, 'messages': [{ 'role': 'user', 'content': '只回复两个字：正常' }] }),
             'onload': function (res) {
-                cb(res.status >= 200 && res.status < 300, 'HTTP ' + res.status);
+                //v1.12.9：失败时把**服务端给的文案**也带出来（状态码 + 错误码/文案）
+                var _ok = (res.status >= 200 && res.status < 300);
+                var _msg = _ok ? ('HTTP ' + res.status)
+                    : ((typeof aiErrorText === 'function') ? aiErrorText(res.status, res.responseText) : ('HTTP ' + res.status));
+                cb(_ok, _msg);
             },
             'onerror': function () {
                 cb(false, '网络错误（检查Base URL与Key）');
@@ -3147,6 +3151,40 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
 //     exam-research/{README.md, answer-page-dom.md, golden-answer-paper.json}（仓库外，不入库）。
 //   · 2026-12-06 静态取证（样式包）：src/tools/exam-probe/exam-css-evidence.md。
 //==================== v1.12.9 考试端（失败原因可见 + 兜底可配）开始 ====================
+//===== v1.12.9：AI 失败原因文案（HTTP 状态码 + 服务端给的文案）=====
+//  面板的「测试连通性」和考试端的 AI 作答**共用这一个函数** ——
+//  二者在同一条构建链、同一个作用域里（面板那段代码写在考试端模块之前，
+//  但它只在用户点按钮时才调用，那时这个函数已经定义好了）。
+//  起因见文件头 H：第 4 轮真机实测那次是 HTTP 429 / 2056「Token Plan 用量上限」，
+//  而日志只有「未能作答」四个字 ⇒ 状态码与服务端文案必须一路透传。
+//  兼容各种 OpenAI 兼容服务的错误体：
+//    MiniMax  {"error":{"type":"rate_limit_error","message":"… (2056)"}}
+//    OpenAI   {"error":{"message":"…","code":"…"}}
+//    其它     {"base_resp":{"status_code":2056,"status_msg":"…"}}
+var aiErrorText = function (status, body) {
+    var s = 'HTTP ' + (status || 0);
+    var msg = '';
+    try {
+        var obj = JSON.parse(String(body || ''));
+        if (obj) {
+            if (obj.error) {
+                msg = String(obj.error.message || obj.error.type || '');
+                if (!msg && obj.error.code) msg = String(obj.error.code);
+            }
+            if (!msg && obj.base_resp) {
+                msg = String(obj.base_resp.status_msg || '');
+                if (!msg && obj.base_resp.status_code) msg = '错误码 ' + obj.base_resp.status_code;
+            }
+            if (!msg && obj.message) msg = String(obj.message);
+        }
+    } catch (e) { }
+    if (!msg) {
+        msg = String(body || '').replace(/\s+/g, ' ').trim();
+    }
+    if (msg.length > 80) msg = msg.slice(0, 80) + '…';
+    return msg ? (s + '：' + msg) : s;
+};
+
 var examDom = {
     //===== 考试/作业页面识别（纯函数，可单测）=====
     //  实测（2026-12-06）超星新版考试系统的三个页面都是 /exam-ans/ 前缀：
@@ -4059,29 +4097,7 @@ var examDom = {
     //    MiniMax  {"error":{"type":"rate_limit_error","message":"… (2056)"}}
     //    OpenAI   {"error":{"message":"…","code":"…"}}
     //    其它     {"base_resp":{"status_code":2056,"status_msg":"…"}}
-    aiErrorText: function (status, body) {
-        var s = 'HTTP ' + (status || 0);
-        var msg = '';
-        try {
-            var obj = JSON.parse(String(body || ''));
-            if (obj) {
-                if (obj.error) {
-                    msg = String(obj.error.message || obj.error.type || '');
-                    if (!msg && obj.error.code) msg = String(obj.error.code);
-                }
-                if (!msg && obj.base_resp) {
-                    msg = String(obj.base_resp.status_msg || '');
-                    if (!msg && obj.base_resp.status_code) msg = '错误码 ' + obj.base_resp.status_code;
-                }
-                if (!msg && obj.message) msg = String(obj.message);
-            }
-        } catch (e) { }
-        if (!msg) {
-            msg = String(body || '').replace(/\s+/g, ' ').trim();
-        }
-        if (msg.length > 80) msg = msg.slice(0, 80) + '…';
-        return msg ? (s + '：' + msg) : s;
-    },
+    aiErrorText: aiErrorText,
     //===== v1.12.9：AI 不可用时的兜底策略（面板可配）=====
     //  'keep'（默认，GM 键 unrivalAiFallback）：**不写任何答案** —— 保留服务端已有的作答。
     //    理由见文件头 I：旧兜底「只选第一项」会覆盖已答对的题，多选还会多勾错项 ⇒ 0 分。
@@ -7120,12 +7136,17 @@ var examDom = {
                     }
                     //v1.12.9：附加功能状态文案**按当前设置回填**
                     //（原来载入时写死「全部关闭」，与实际开关不符 —— 第 4 轮实测发现）
+                    //  第 5 轮真机复核又发现：**清单要和「保存附加功能」时写的那一份完全一致** ——
+                    //  原来载入时漏了「考试页探针 / 阅读助手 / 直播任务点」三项。
                     try {
                         var _on0 = [];
                         if (extras.cfg.paste) _on0.push('复制粘贴');
                         if (extras.cfg.exam) _on0.push('考试端');
-                        if (extras.cfg.keep) _on0.push('任务页保活');
+                        if (extras.cfg.examProbe) _on0.push('考试页探针');
                         if (extras.cfg.examForce) _on0.push('强制重答');
+                        try { if (readAssist.enabled()) _on0.push('阅读助手'); } catch (e0r) { }
+                        if (extras.cfg.keep) _on0.push('任务页保活');
+                        try { if (liveAssist.enabled()) _on0.push('直播任务点'); } catch (e0l) { }
                         var _exSt = _d.getElementById('exStatusText');
                         if (_exSt) _exSt.innerHTML = _on0.length ? ('已开启：' + _on0.join('、')) : '全部关闭';
                     } catch (e0x) { }
