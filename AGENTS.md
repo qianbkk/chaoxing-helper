@@ -244,6 +244,14 @@ chaoxing-helper/
       ⇒ **推 tag 后想让本机/用户立刻拿到新版，装 `cdn.jsdelivr.net` 的 `@vX.Y.Z` 固定路径**
       （`https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.0/dist/chaoxing-helper.user.js`），
       别用镜像的 `@latest` 验「发上去没有」—— 那会得到「已同步」的假结论。
+    - ⚠️ **2026-12-20 实测（推 v1.13.1 tag 后立刻测）**：`cdn.jsdelivr.net` 的固定 tag 路径
+      `https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.1/dist/chaoxing-helper.user.js`
+      → HTTP 200、**795,688 B**、`@version 1.13.1-AI` ✅；
+      `.../v1.13.1/settings.html` → HTTP 200、**2,982 B** ✅。
+      ⚠️ **jsDelivr 把 `.html` 一律按 `Content-Type: text/plain` 发**
+      （外加 `X-Content-Type-Options: nosniff`）—— 它的安全策略，不是我们的问题。
+      ⇒ 装了脚本不受影响（脚本按**网址**匹配，与内容类型无关；脚本会把整页接管成设置中心）；
+      没装脚本时那一页会显示成「HTML 源码文本」而不是排版好的提示页。
     - **别再用单次测速下结论**：单次采样方差能到 5 倍，要 10 轮交错测。
       也别把 `jsd.onmicrosoft.cn` 当成「国内节点」—— 响应头显示它的边缘节点和
       `cdn.jsdelivr.net` **完全一样**（FRA + NRT），只是接入层在国内，
