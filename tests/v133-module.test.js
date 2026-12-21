@@ -55,7 +55,7 @@ t('@license 存在', metaVal('license'), 'GPL-3.0-or-later');
 t('@homepageURL 指向仓库', metaVal('homepageURL'), 'https://github.com/qianbkk/chaoxing-helper');
 t('@supportURL 存在（问题反馈入口）', metaVal('supportURL'), 'https://github.com/qianbkk/chaoxing-helper/issues');
 t('@icon 是自制图标（不再借用超星 favicon）',
-    metaVal('icon'), 'https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/src/assets/icon.png');
+    metaVal('icon'), 'https://fastly.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/src/assets/icon.png');
 t('@icon 不是 http 明文', !String(metaVal('icon')).startsWith('http://'), true);
 t('元数据里没有 pan-yz.chaoxing.com 的 favicon（不借用别人资产）',
     meta.includes('pan-yz.chaoxing.com/favicon.ico'), false);

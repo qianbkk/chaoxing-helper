@@ -46,16 +46,28 @@
 #
 # 【两种变体只差两行元数据】
 #   正式版：@updateURL 与 @downloadURL **是同一个地址** —— jsDelivr 的
-#           gcore.jsdelivr.net 节点上 **@main 分支**的完整脚本（v1.13.5 起；
-#           v1.13.2~v1.13.4 用的是 @latest，实测该别名会滞后，见下）。
+#           **fastly.jsdelivr.net 节点**上 **@main 分支**的完整脚本（v1.13.6 起；
+#           v1.13.5 用的是 gcore + @main，v1.13.2~v1.13.4 用的是 gcore + @latest）。
 #           为什么是 @main 而不是 @latest：
-#             jsDelivr 对**分支（@main）**的文件内容有 GitHub webhook 失效机制
-#             （push 之后该文件被从边缘缓存清掉）⇒ 发版后几分钟内前进；
-#             而 **@latest 是标签别名**，解析结果走另一套边缘缓存、TTL 最长 12 小时，
-#             官方 purge 接口刷不到 gcore / 大陆镜像这两层接入 ⇒ 2026-12-21 实测
-#             gcore@latest 停在 1.13.2、jsd@latest 停在 1.12.6，而
-#             cdn / fastly / testingcf 三个节点已经是 1.13.4。
-#           @main 指向「最新一次提交的构建」，发版时 dist/ 与 tag 同一 commit
+#             **@latest 是标签别名**，解析结果走各边缘的独立缓存、TTL 最长 12 小时，
+#             官方 purge 接口只刷得到 CF / FY 两层 ⇒ 2026-12-21 实测
+#             gcore@latest 停在 1.13.2、jsd@latest 停在 1.12.6（会倒退），
+#             而 cdn / fastly / testingcf 当时是 1.13.4。
+#             **@main 是分支**，发版时 dist/ 与 tag 同一 commit ⇒ 指向最新构建。
+#           为什么节点是 fastly 而不是 gcore：
+#             2026-12-21 17:00~17:20 实测（发 v1.13.5 之后连续三轮）：
+#               节点              @main 实际返回     @v1.13.5（不可变 tag）
+#               fastly           **1.13.5 ✅**        1.13.5 ✅
+#               cdn              1.13.4 ❌           1.13.5 ✅
+#               testingcf        1.13.4 ❌           1.13.5 ✅
+#               gcore            1.13.4 ❌           1.13.5 ✅
+#               jsd(onmicrosoft) 1.13.4 ❌           1.13.5 ✅
+#             五个节点都能取到不可变 tag（区域都同步到了），
+#             差的只是「可变引用 → 具体 commit」这层边缘缓存；
+#             purge 之后**只有 fastly（FY 层）立刻前进** ⇒ 选它。
+#             代价：fastly 直连延迟最高（实测 5 轮平均 7.6 s，jsd 只要 163 ms），
+#             但更新是后台动作，几秒延迟可接受，而「更新停滞」不可接受。
+#           单地址设计仍然保留：@updateURL 与 @downloadURL 指向**同一个**完整脚本，
 #           ⇒「读到的版本号」与「下载到的字节」必然同源，
 #           结构上不可能出现「版本号说是新版、下到的却是旧版」（v1.11.6 踩过的坑）；
 #           全程不依赖 GitHub，国内直连可达；
@@ -129,7 +141,8 @@ Write-Output '==> 构建正式版（更新通道 = jsDelivr gcore 节点 @latest
 & (Join-Path $PSScriptRoot 'patches\patch-v1.13.3.ps1') -Mode official -InPath (Join-Path $buildDir 'chaoxing-helper.v1.13.2.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.v1.13.3.js')
 & (Join-Path $PSScriptRoot 'patches\patch-v1.13.4.ps1') -Mode official -InPath (Join-Path $buildDir 'chaoxing-helper.v1.13.3.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.v1.13.4.js')
 & (Join-Path $PSScriptRoot 'patches\patch-v1.13.5.ps1') -Mode official -InPath (Join-Path $buildDir 'chaoxing-helper.v1.13.4.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.v1.13.5.js')
-Copy-Item -LiteralPath (Join-Path $buildDir 'chaoxing-helper.v1.13.5.js') -Destination (Join-Path $buildDir 'chaoxing-helper.user.js') -Force
+& (Join-Path $PSScriptRoot 'patches\patch-v1.13.6.ps1') -Mode official -InPath (Join-Path $buildDir 'chaoxing-helper.v1.13.5.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.v1.13.6.js')
+Copy-Item -LiteralPath (Join-Path $buildDir 'chaoxing-helper.v1.13.6.js') -Destination (Join-Path $buildDir 'chaoxing-helper.user.js') -Force
 $official = Join-Path $buildDir 'chaoxing-helper.user.js'
 if (-not (Test-Path -LiteralPath $official)) { throw "构建产物缺失: $official" }
 Copy-Item -LiteralPath $official -Destination (Join-Path $distDir 'chaoxing-helper.user.js') -Force
@@ -167,7 +180,8 @@ Write-Output '==> 构建调试变体（更新地址 = 本机接收端 127.0.0.1:
 & (Join-Path $PSScriptRoot 'patches\patch-v1.13.3.ps1') -Mode debug -InPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.2.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.3.js')
 & (Join-Path $PSScriptRoot 'patches\patch-v1.13.4.ps1') -Mode debug -InPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.3.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.4.js')
 & (Join-Path $PSScriptRoot 'patches\patch-v1.13.5.ps1') -Mode debug -InPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.4.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.5.js')
-Copy-Item -LiteralPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.5.js') -Destination (Join-Path $buildDir 'chaoxing-helper.debug.user.js') -Force
+& (Join-Path $PSScriptRoot 'patches\patch-v1.13.6.ps1') -Mode debug -InPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.5.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.6.js')
+Copy-Item -LiteralPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.6.js') -Destination (Join-Path $buildDir 'chaoxing-helper.debug.user.js') -Force
 $debug = Join-Path $buildDir 'chaoxing-helper.debug.user.js'
 if (-not (Test-Path -LiteralPath $debug)) { throw "调试变体缺失: $debug" }
 & node (Join-Path $PSScriptRoot 'tools\make-meta.cjs') $debug (Join-Path $buildDir 'chaoxing-helper.debug.meta.js')

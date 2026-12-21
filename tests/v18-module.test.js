@@ -356,8 +356,8 @@ t('旧的 v1.7 命令通道已整体替换', src.includes('//===================
 // —— 跟随更新：元数据 ——
 // ⚠️ v1.13.5 起 ref 从 @latest 换成 @main（实测 @latest 的解析缓存会滞后），
 // 详见 src/patches/patch-v1.13.5.ps1 顶部注释。
-t('声明了 @updateURL', src.includes('// @updateURL    https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.user.js'), true);
-t('声明了 @downloadURL', src.includes('// @downloadURL  https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.user.js'), true);
+t('声明了 @updateURL', src.includes('// @updateURL    https://fastly.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.user.js'), true);
+t('声明了 @downloadURL', src.includes('// @downloadURL  https://fastly.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.user.js'), true);
 t('授权了 GM_openInTab', src.includes('// @grant        GM_openInTab'), true);
 // —— 跟随更新：脚本侧 ——
 t('newversion 命令兼容对象字段', src.includes('var _v = arg[0] || (c && c.version) || \'?\';'), true);

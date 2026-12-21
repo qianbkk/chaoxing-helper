@@ -34,9 +34,9 @@ const metaFile = path.join(distDir, 'chaoxing-helper.meta.js');
 const debugFile = path.join(root, 'build', 'chaoxing-helper.debug.user.js');
 
 // v1.11.8 起，两个更新地址**合并成同一个**（jsDelivr 的完整脚本）；
-// v1.13.2 起，CDN 节点从「jsd.onmicrosoft.cn（大陆镜像）」换成
-// 「gcore.jsdelivr.net（jsDelivr 自己的节点）」；
-// **v1.13.5 起，ref 从 @latest 换成 @main** —— 下面这段是实测依据，别再改回去：
+// v1.13.2 起，CDN 节点从「jsd.onmicrosoft.cn（大陆镜像）」换成「gcore.jsdelivr.net」；
+// **v1.13.5 起，ref 从 @latest 换成 @main**；
+// **v1.13.6 起，节点从 gcore 换成 fastly.jsdelivr.net** —— 下面两段是实测依据，别再改回去：
 //
 //   【2026-12-21 16:30 实测：@latest 的「版本号会前进」被证伪】
 //     节点                        @latest 实际返回的 @version
@@ -45,11 +45,20 @@ const debugFile = path.join(root, 'build', 'chaoxing-helper.debug.user.js');
 //     testingcf.jsdelivr.net      1.13.4-AI   ✅
 //     gcore.jsdelivr.net          1.13.2-AI   ❌ 停了两版
 //     jsd.onmicrosoft.cn          1.12.6-AI   ❌ 停了三版
-//   机制：jsDelivr 对**分支（@main）**的文件内容有 GitHub webhook 失效机制
-//   （push 之后该文件被从边缘缓存清掉）⇒ 发版后几分钟内前进；
-//   而 **@latest 是标签别名**，解析结果走另一套边缘缓存、TTL 最长 12 小时，
-//   官方 purge 接口**刷不到 gcore / 大陆镜像这两层接入**（见 src/tools/purge-cdn.cjs 顶部注释）
-//   ⇒ 用户点「检查更新」拿回来的是 1.13.2，版本号不前进 ⇒ 永远停在旧版。
+//   机制：**@latest 是标签别名**，解析结果走各边缘的独立缓存、TTL 最长 12 小时，
+//   官方 purge 接口只刷得到 CF / FY 两层 ⇒ 用户点「检查更新」拿回来的是旧版本，
+//   版本号不前进 ⇒ 永远停在旧版。
+//
+//   【2026-12-21 17:00~17:20 实测（发 v1.13.5 之后）：@main 也得挑对节点】
+//     节点              @main 实际返回      @v1.13.5（不可变 tag）
+//     fastly            **1.13.5-AI ✅**     1.13.5-AI ✅
+//     cdn               1.13.4-AI ❌        1.13.5-AI ✅
+//     testingcf         1.13.4-AI ❌        1.13.5-AI ✅
+//     gcore             1.13.4-AI ❌        1.13.5-AI ✅
+//     jsd(onmicrosoft)  1.13.4-AI ❌        1.13.5-AI ✅
+//     五个节点都能取到不可变 tag（区域都同步到了），
+//     差的只是「可变引用 → 具体 commit」这层边缘缓存；
+//     purge 之后**只有 fastly（FY 层）立刻前进** ⇒ 节点选 fastly。
 //
 //   【为什么 @main 这次是安全的（与 v1.11.7 的结论相反）】
 //   v1.11.7 当时判定「@main 不可用」，依据是**分支的 meta.js 与 user.js 刷新不同步**
@@ -58,9 +67,9 @@ const debugFile = path.join(root, 'build', 'chaoxing-helper.debug.user.js');
 //   结构上不可能「版本号说是新版、下到的却是旧版」。
 //
 //   @updateURL   ┐
-//                ├→ https://gcore.jsdelivr.net/gh/…@main/dist/chaoxing-helper.user.js
+//                ├→ https://fastly.jsdelivr.net/gh/…@main/dist/chaoxing-helper.user.js
 //   @downloadURL ┘
-const CDN_BASE = 'https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist';
+const CDN_BASE = 'https://fastly.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist';
 const UPDATE_URL = CDN_BASE + '/chaoxing-helper.user.js';
 const DOWNLOAD_URL = CDN_BASE + '/chaoxing-helper.user.js';
 

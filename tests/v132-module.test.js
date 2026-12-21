@@ -1,7 +1,7 @@
 // =============================================================================
 // v132-module.test.js —— v1.13.2「修更新通道 + 独立设置页下线 + 设置界面重做」断言
 //   ① 版本与构建输入
-//   ② 更新通道：换到 gcore.jsdelivr.net（会前进的那个节点），三条铁律仍然成立
+//   ② 更新通道：换到 fastly.jsdelivr.net（会前进的那个节点），三条铁律仍然成立
 //   ③ 独立设置页下线：@match / 分支 / 模块 API / 静态壳 / 「本页设置」小链接，全部清干净
 //   ④ 面板能力完整性：能力清单里的每个 id、27 个 data-cfg-key、8 个 data-cfg-group 一个都不能少
 //   ⑤ 面板模板串约束：不能出现反引号与 ${}；div 必须配平
@@ -49,7 +49,7 @@ t('能力清单文档在：docs/设置界面能力清单.md',
     fs.existsSync(path.join(root, 'docs', '设置界面能力清单.md')), true);
 
 // =============================================================================
-section('2) 更新通道：换到 gcore.jsdelivr.net');
+section('2) 更新通道：换到 fastly.jsdelivr.net');
 // 背景（2026-12-21 实测，见 src/patches/patch-v1.13.2.ps1 顶部注释）：
 //   jsd.onmicrosoft.cn 的 @latest 是毒化缓存（Age 恒 0、EO-Cache-Status HIT、
 //   同一小时内返回过 1.11.7 与 1.12.6 —— 会倒退），
@@ -61,7 +61,7 @@ section('2) 更新通道：换到 gcore.jsdelivr.net');
 //   官方 purge 刷不到 gcore / 大陆镜像这两层接入 ⇒ 用 @latest 用户永远升不到新版本。
 //   @main（分支）有 GitHub webhook 失效机制 ⇒ push 后几分钟内前进。详见
 //   src/patches/patch-v1.13.5.ps1 顶部注释与 tests/release-meta.test.js。
-const NEW_BASE = 'https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist';
+const NEW_BASE = 'https://fastly.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist';
 const ulLine = (src.split('\n').find((l) => l.includes('@updateURL')) || '');
 const dlLine = (src.split('\n').find((l) => l.includes('@downloadURL')) || '');
 const ulUrl = ulLine.replace(/^\s*\/\/\s*@updateURL\s+/, '').trim();
@@ -87,7 +87,7 @@ t('元数据块里的 @downloadURL 与脚本一致',
 // =============================================================================
 section('3) 独立设置页已下线');
 t('@match 不再覆盖 jsDelivr 上的仓库路径',
-    src.includes('// @match        *://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper*'), false);
+    src.includes('// @match        *://*.jsdelivr.net/gh/qianbkk/chaoxing-helper*'), false);
 // 只认**代码形态**（函数调用 / 函数定义 / 变量声明 / 类名）——
 // 注释里提到这些名字是正常的说明文字，不算残留。
 ['settingsCenter.isStandalonePage', 'settingsCenter.initStandalone',
