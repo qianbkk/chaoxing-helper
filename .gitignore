@@ -9,8 +9,10 @@ logs/
 tmp/
 temp/
 
-# ---- 本机归档（从 temp/tmp/logs 收拢过来的本地产物，不进公开仓库）----
-archive/
+# ---- 本机归档（不可再生的本地产物，不进公开仓库）----
+# 只放行 archive/README.md —— 留存规则本身要进版本库，否则规则会随归档一起丢
+archive/*
+!archive/README.md
 
 # ---- 系统 / 编辑器垃圾 ----
 Thumbs.db

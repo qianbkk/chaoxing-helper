@@ -15,8 +15,20 @@ ScriptCat 会把「安装时的来源地址」记成脚本的来源，之后点�
 把地址里的 `user.js` 换成 `meta.js` 去拉元数据（`deriveMetaUrl = url.replace("user.js","meta.js")`）。
 如果文件名带版本号（`…-v1.8.2.user.js`），升级后那个旧地址就失效了 ⇒ 检查更新报失败。
 
-所以这里用**固定文件名**，发布新版时原地覆盖；更新地址永远是
-`https://github.com/qianbkk/chaoxing-helper/releases/latest/download/chaoxing-helper.{meta,user}.js`。
+所以这里用**固定文件名**，发布新版时原地覆盖。
+
+> 📌 **v1.13.2 起的实际地址**（与本文件旧描述不同，以这里为准）：
+>
+> | 用途 | 地址 |
+> |---|---|
+> | **更新通道**（`@updateURL` = `@downloadURL`，同一个地址） | `https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@latest/dist/chaoxing-helper.user.js` |
+> | **安装地址**（不可变 tag 路径，国内直连最快） | `https://jsd.onmicrosoft.cn/gh/qianbkk/chaoxing-helper@v1.13.2/dist/chaoxing-helper.user.js` |
+> | **备用安装地址**（GitHub，慢） | `https://github.com/qianbkk/chaoxing-helper/releases/latest/download/chaoxing-helper.user.js` |
+>
+> 为什么更新通道不走 GitHub Releases：v1.11.6 起更新走 CDN（**不需要能连 GitHub**）；
+> v1.13.2 把 CDN 节点从 `jsd.onmicrosoft.cn` 换成 `gcore.jsdelivr.net` ——
+> 因为实测前者的 `@latest` 会被**缓存毒化**（版本号会倒退），详见
+> [../docs/安装与自动更新.md](../docs/安装与自动更新.md) §4。
 
 ## 发版步骤
 
