@@ -1558,6 +1558,8 @@ var examDom = {
                     if (good) ok++;
                     self.log(qtag + (good ? ('已答（' + src + '）') : ('没答上（' + (reason || src || '未知原因') + '）')),
                         good ? 'green' : 'orange');
+                    /* v1.15.0：「当前状态」那一行跟着结果走（别停在「正在问 X 家」） */
+                    try { self.setDetail(qtag + (good ? ('已答（' + src + '）') : '没答上')); } catch (e9b) { }
                     /* v1.14.0：考试端也吃「随机抖动 + 每题间隔」 */
                     setTimeout(step, 1200 + self.examExtraDelay());
                 });
@@ -1570,6 +1572,7 @@ var examDom = {
                     (src === '未作答' ? ('没答上（' + (reason || 'AI 用不了') + '），保留原来的答案') :
                         ('没查到答案，随便选了一个（' + (reason || 'AI 用不了') + '）'));
                 self.log(qtag + head, good ? 'green' : 'orange');
+                try { self.setDetail(qtag + (good ? ('已答（' + src + '）') : '没答上')); } catch (e9c) { }
                 /* v1.14.0：考试端也吃「随机抖动 + 每题间隔」（之前只接在刷课/作业上） */
                 setTimeout(step, 1200 + self.examExtraDelay());
             });

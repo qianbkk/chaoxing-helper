@@ -96,9 +96,11 @@
 |---|---|
 | 构建 | `pwsh -File src/build.ps1`（official + debug 双变体）+ `node --check` 两个产物通过 |
 | 断言 | `npm test` = **36 套 / 2583 项 / 0 失败**（新增 `tests/v150-module.test.js` 72 项） |
-| 浏览器实测 | `temp/probe-exam-v150.cjs` = **30 项全过**（假页面，**未访问任何真实考试页**） |
-| 关键用例 | 「第一家超时 ⇒ 自动问第二家 ⇒ 这题答上」「刷新后临时设置还在」「速览在答题页收起」「宿主页滚不动」 |
-| 截图 | `build/shots/v150-brief-entry.png`、`v150-exam-panel.png`、`v150-exam-settings.png`、`v150-settings-ai-chain.png` |
+| 浏览器实测 | `temp/probe-exam-v150.cjs` = **32 项全过**（假页面，**未访问任何真实考试页**） |
+| **iframe 场景实测** | `temp/probe-iframe-v150.cjs` = **7 项全过**（同源父页 + iframe 子页：**父页滚动被锁、父页滚不动**、浮层钉在视口顶端） |
+| 面板截图 | `npm run panel:shoot` 重跑通过：设置项 **36 行**、开关 15 个、导航 8 项、**JS 报错 0 条** |
+| 关键用例 | 「第一家超时 ⇒ 自动问第二家 ⇒ 这题答上」「刷新后临时设置还在」「速览在答题页收起」「宿主页滚不动」「拉取模型填进候选」 |
+| 截图 | `build/shots/v150-brief-entry.png`、`v150-exam-panel.png`、`v150-exam-settings.png`、`v150-settings-ai-chain.png`、`v150-iframe-lock.png` |
 | ⚠️ 未验证 | **真实考场**里的效果（人脸/抓屏等真实页面结构）；本轮全程未访问任何超星考试页 |
 
 ---
