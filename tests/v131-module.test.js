@@ -81,9 +81,11 @@ const examModFiles = fs.readdirSync(path.join(root, 'src', 'modules'))
     .filter(f => /^exam\.v1\.\d+\.\d+\.js$/.test(f))
     .sort();
 const examSrc = fs.readFileSync(path.join(root, 'src', 'modules', examModFiles[examModFiles.length - 1]), 'utf8');
-t('产物里的「[答题] 考试端：」日志条数 == 考试模块源码里的条数（一个字都没改）',
-    countOf(src, '[答题] 考试端：'), countOf(examSrc, '[答题] 考试端：'));
-t('产物里仍有「[答题] 考试端：」这类日志（不是把日志也改名了）', countOf(src, '[答题] 考试端：') > 10, true);
+//v1.13.9：考试端日志**故意**改成了人话（用户原话：日志是一坨，看不懂），
+//  所以这里改成钉住「产物与源码一致」+「旧前缀已经清干净」。
+t('产物里的「[答题] 」日志条数 == 考试模块源码里的条数（模块没被手改）',
+    countOf(sliceModule(src, '考试端'), '[答题] '), countOf(examSrc, '[答题] '));
+t('考试端日志已改成人话（不再有「考试端：」前缀）', countOf(src, '[答题] 考试端：'), 0);
 
 // =============================================================================
 section('3) 面板模板：整页 HTML 只有一份');

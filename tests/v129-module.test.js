@@ -139,7 +139,7 @@ t('下拉里有 keep 选项', src.includes('<option value="keep">'), true);
 t('下拉里有 first 选项', src.includes('<option value="first">'), true);
 t('默认兜底不再写答案（保留原答案）', modCodeNoComment.indexOf("cb(false, '未作答', err || 'AI 不可用');") >= 0, true);
 t('first 分支仍然只选第一项', modCodeNoComment.indexOf('var pick = [0];') >= 0, true);
-t('日志文案写明保留原答案', src.includes('按面板设置**保留原答案**'), true);
+t('日志文案写明保留原答案', src.includes('保留原来的答案'), true);
 
 // ---------------------------------------------------------------- 4) 多供应商
 section('4) 多供应商（多套 Key / 多家服务）');

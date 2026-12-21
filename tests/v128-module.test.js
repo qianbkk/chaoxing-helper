@@ -343,7 +343,7 @@ t('新版答题页 → examNew', examDom.matchExamPage('/exam-ans/exam/test/reVe
 t('旧版答题页 → examOld', examDom.matchExamPage('/exam/test/reVersionTestStartNew', 'https://x/exam/test/reVersionTestStartNew'), 'examOld');
 t('交卷页不识别', examDom.matchExamPage('/exam-ans/exam/test/look', 'https://x/'), '');
 t('试卷详情页不识别', examDom.matchExamPage('/exam-ans/exam/test/reVersionPaperMarkContentNew', 'https://x/'), '');
-t('考试说明页不识别', examDom.matchExamPage('/exam-ans/exam/test/examcode/examnotes', 'https://x/'), '');
+t('考试说明页认 examNotes（v1.13.9 起：进考试之前那一页也要挂上面板，只是不作答）', examDom.matchExamPage('/exam-ans/exam/test/examcode/examnotes', 'https://x/'), 'examNotes');
 
 // =============================================================================
 section('3) 交卷限制读页面实际设置（不写死 10 分钟）');
@@ -407,7 +407,7 @@ t('默认：答案域保持服务端的旧答案 C', sandbox._d.getElementById('
 gmStore['unrivalExExamForce'] = '1';
 logs.length = 0; aiCalled = 0;
 examDom.answerExamPage('examNew');
-t('强制重答：日志里明确说明已开启', logs.join('|').indexOf('强制重答已开启') >= 0, true);
+t('强制重答：日志里明确说明已开启', logs.join('|').indexOf('开了强制重答') >= 0, true);
 t('强制重答：调用了 AI', aiCalled > 0, true);
 t('强制重答：把旧的 C 覆盖成 A', sandbox._d.getElementById('answer886439067').value, 'A');
 delete gmStore['unrivalExExamForce'];
@@ -431,7 +431,7 @@ logs.length = 0; aiCalled = 0;
 examDom.answerExamPage('examNew');
 t('兜底默认策略：不再覆盖已有的正确答案 C', sandbox._d.getElementById('answer886439067').value, 'C');
 t('兜底默认策略：日志写明失败原因', logs.join('|').indexOf('AI返回无法解析') >= 0, true);
-t('兜底默认策略：日志写明保留原答案', logs.join('|').indexOf('保留原答案') >= 0, true);
+t('兜底默认策略：日志写明保留原答案', logs.join('|').indexOf('保留原来的答案') >= 0, true);
 gmStore['unrivalAiFallback'] = 'first';
 logs.length = 0; aiCalled = 0;
 examDom.answerExamPage('examNew');

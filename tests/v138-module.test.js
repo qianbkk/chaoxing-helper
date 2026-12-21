@@ -39,6 +39,10 @@ function sliceModule(name) {
 }
 const setCode = sliceModule('设置中心');
 const examCode = sliceModule('考试端');
+//v1.13.9 起：考试端拆成四层 —— 状态 / 设置 / 面板 / 业务
+const stateCode = sliceModule('考试状态');
+const cfgLayerCode = sliceModule('考场临时设置');
+const panelCode = sliceModule('考场面板');
 
 /* 取某个函数（含方法）的源码片段 */
 function fnSrc(code, header) {
@@ -53,7 +57,7 @@ function fnSrc(code, header) {
 // =============================================================================
 section('1) 版本与构建输入');
 t('@version 不低于 1.13.8', cmpVersion(versionOf(src), [1, 13, 8]) >= 0, true);
-t('@version 当前值', /@version\s+(\S+)/.exec(src)[1], '1.13.8-AI');
+t('@version 当前值', /@version\s+(\S+)/.exec(src)[1], '1.13.9-AI');
 ['src/modules/settings.v1.13.8.js', 'src/modules/panel.v1.13.8.html', 'src/modules/exam.v1.13.8.js',
     'src/patches/patch-v1.13.8.ps1'].forEach(f =>
     t('构建输入存在：' + f, fs.existsSync(path.join(root, f.replace(/\//g, path.sep))), true));
@@ -105,15 +109,15 @@ t('关掉设置页前会问一句「有未保存的改动」', setCode.includes(
 
 // =============================================================================
 section('4) 考试端：可拖动 / 开始暂停 / 不自动开始 / 临时设置');
-t('面板有标题条（拖手）', examCode.includes('unrivalExamLogHd'), true);
-t('标题条绑定 mousedown（拖动）', examCode.includes('hd.onmousedown'), true);
-t('位置会写进 GM 键 unrivalExamPanelPos', examCode.includes('unrivalExamPanelPos'), true);
-t('位置会从 GM 键还原', examCode.includes('_restorePos'), true);
-t('有「开始」按钮', examCode.includes('unrivalExamStart'), true);
-t('有「暂停」按钮', examCode.includes('unrivalExamPause'), true);
-t('有「考试设置」按钮', examCode.includes('unrivalExamCfgBtn'), true);
-t('有临时设置区', examCode.includes('unrivalExamCfgBox'), true);
-t('暂停状态记在 sessionStorage（考试页每题整页刷新）', examCode.includes('unrivalExamPaused'), true);
+t('面板有标题条（拖手）', panelCode.includes('unrivalExamLogHd'), true);
+t('标题条绑定 mousedown（拖动）', panelCode.includes('hd.onmousedown'), true);
+t('位置会写进 GM 键 unrivalExamPanelPos', panelCode.includes('unrivalExamPanelPos'), true);
+t('位置会从 GM 键还原', panelCode.includes('_restorePos'), true);
+t('有「开始」按钮', panelCode.includes('unrivalExamStart'), true);
+t('有「暂停」按钮', panelCode.includes('unrivalExamPause'), true);
+t('有「考试设置」按钮', panelCode.includes('unrivalExamCfgBtn'), true);
+t('有临时设置区', panelCode.includes('unrivalExamCfgBox'), true);
+t('暂停状态记在 sessionStorage（考试页每题整页刷新）', stateCode.includes('unrivalExamPaused'), true);
 t('有 setOverride()（临时设置只对本次页面生效）', examCode.includes('setOverride: function'), true);
 t('有 effectiveMode()（按当前开关算探针/作答模式）', examCode.includes('effectiveMode: function'), true);
 t('临时设置覆盖全局：强制重答先看 override', /forceReAnswerEnabled: function\s*\(\s*\)[\s\S]{0,400}examForce/.test(examCode), true);
@@ -125,7 +129,7 @@ t('start() 里不直接调 startAnswer（不自动开始）', startFn.includes('
 t('start() 里写明「默认不自动开始」', startFn.includes('默认不自动开始'), true);
 t('start() 里只把状态设成就绪', startFn.includes("'就绪 · 未开始'"), true);
 const beginFn = fnSrc(examCode, 'begin: function ()');
-t('begin() 里才会启动作答流程', beginFn.includes('this.startAnswer(kind)'), true);
+t('begin() 里才会启动作答流程', beginFn.includes('this.runAuto(kind, mode'), true);
 t('begin() 里先看「自动作答」有没有开', beginFn.includes('this.examEnabled()'), true);
 const pauseFn = fnSrc(examCode, 'pause: function ()');
 t('pause() 会记下暂停状态', pauseFn.includes('this.setPaused(true)'), true);

@@ -380,7 +380,7 @@ t('答题页式策略的选项行选择器', examDom.answerPageStrategy.optRow, 
 section('2) 页面识别：三个只读页仍然不识别');
 t('交卷成功页不识别', examDom.matchExamPage('/exam-ans/exam/test/look', 'https://x/look'), '');
 t('试卷详情页不识别', examDom.matchExamPage('/exam-ans/exam/test/reVersionPaperMarkContentNew', 'https://x/d'), '');
-t('考试说明页不识别', examDom.matchExamPage('/exam-ans/exam/test/examcode/examnotes', 'https://x/n'), '');
+t('考试说明页认 examNotes（v1.13.9 起：进考试之前那一页也要挂上面板，只是不作答）', examDom.matchExamPage('/exam-ans/exam/test/examcode/examnotes', 'https://x/n'), 'examNotes');
 t('真实答题页判 examNew', examDom.matchExamPage('/exam-ans/exam/test/reVersionTestStartNew', 'https://x/s'), 'examNew');
 
 // =============================================================================

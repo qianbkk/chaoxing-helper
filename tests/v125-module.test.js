@@ -395,7 +395,7 @@ t('v1.12.4 的考试端模块已被整段替换',
 section('2) 页面识别：三个只读页仍然不识别');
 t('交卷成功页不识别', examDom.matchExamPage('/exam-ans/exam/test/look', 'https://mooc1.chaoxing.com/exam-ans/exam/test/look'), '');
 t('试卷详情页不识别', examDom.matchExamPage('/exam-ans/exam/test/reVersionPaperMarkContentNew', 'https://x/reVersionPaperMarkContentNew'), '');
-t('考试说明页不识别', examDom.matchExamPage('/exam-ans/exam/test/examcode/examnotes', 'https://x/examnotes'), '');
+t('考试说明页认 examNotes（v1.13.9 起：进考试之前那一页也要挂上面板，只是不作答）', examDom.matchExamPage('/exam-ans/exam/test/examcode/examnotes', 'https://x/examnotes'), 'examNotes');
 t('新版答题页判 examNew', examDom.matchExamPage('/exam-ans/exam/test/reVersionTestStartNew', 'https://x/reVersionTestStartNew'), 'examNew');
 t('旧路径答题页判 examOld', examDom.matchExamPage('/exam/test/reVersionTestStartNew', 'https://x/reVersionTestStartNew'), 'examOld');
 t('新版作业页判 workNew', examDom.matchExamPage('/mooc2/work/dowork', 'https://x/dowork'), 'workNew');
@@ -604,7 +604,7 @@ t('整个探针链路（probeExamDom → runProbe）里没有 click 与请求接
 section('11) 探针开关与模式');
 t('cfg 里有 examProbe 且默认关闭', /examProbe: GM_getValue\('unrivalExExamProbe', '0'\) == '1'/.test(src), true);
 t('面板有探针开关', src.includes('id="unrivalExExamProbe"'), true);
-t('面板开关文案写明只读', src.indexOf('考试页 DOM 探针（只读，不作答）') >= 0, true);
+t('面板开关文案写明只读', src.indexOf('考试页结构探针（开发用，只读）') >= 0, true);
 t('init 分支支持三种模式',
     /examMode = this\.cfg\.examProbe \? \(this\.cfg\.exam \? 'both' : 'probe'\) : 'answer'/.test(src), true);
 // v1.13.8：考试页**一律**接管（不再被 cfg.exam / cfg.examProbe 门控）——
@@ -669,7 +669,7 @@ t('面板项仍写明「不自动交卷」', src.includes('网页考试/作业�
 t('extras.init 里调的是 examDom.matchExamPage', src.includes('var kind = examDom.matchExamPage(_l.pathname, _l.href);'), true);
 t('extras.init 里调的是 examDom.start', src.includes('examDom.start(kind, examMode);'), true);
 t('旧的 extras.matchExamPage 调用已消失', src.includes('this.matchExamPage(_l.pathname, _l.href)'), false);
-t('有最小日志面板', modCodeNoComment.indexOf('unrivalExamLog') >= 0, true);
+t('有最小日志面板（v1.13.9 起面板搬进 exampanel 层）', sliceModule(src, '考场面板').indexOf('unrivalExamLog') >= 0, true);
 t('等 DOM 就绪（轮询等待）', /tries < 15/.test(modCodeNoComment), true);
 t('提示切屏会被强制收卷', modCodeNoComment.indexOf('强制收卷') >= 0, true);
 
