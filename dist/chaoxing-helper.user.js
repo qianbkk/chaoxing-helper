@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name          超星学习通小助手（AI 版）
 // @namespace    https://github.com/qianbkk/chaoxing-helper
-// @version      1.13.3-AI
+// @version      1.13.4-AI
 // @description  超星学习通小助手（AI 版）：自动刷视频/文档，自动做章节测验与作业。章节测验先用免费题库作答（多源并发 + 打分匹配），查不到再自动降级到 AI（任何 OpenAI 兼容接口）；超星加密字体自动解密，题干与选项都能正常识别。完全免费开源：无广告、无挖矿、不上传任何数据，API Key 只存在你自己的浏览器里。全部设置在本页浮层，改完即生效。
 // @name:en      Chaoxing Learning Assistant (AI Edition)
 // @description:en  Auto-play videos/documents and auto-answer chapter quizzes and assignments on Chaoxing. Quizzes are answered by free question banks first (multi-source with similarity scoring) and fall back to AI (any OpenAI-compatible endpoint); Chaoxing encrypted fonts are decoded automatically. Free and open source: no ads, no mining, nothing is uploaded, and your API key never leaves your browser. Every setting lives in an in-page panel and applies instantly.
@@ -45,6 +45,452 @@
 //安全网址请填写在上方空白区域
 // ==/UserScript==
 (() => {
+//==================== v1.13.4 防检测与稳健性（纯逻辑）开始 ====================
+/* v1.13.4：「防检测与稳健性」的**纯逻辑部分**。
+ *
+ * 【这个文件是什么】
+ *   规格见 docs/防检测与稳健性设计.md。它把那套能力拆成两档：
+ *     · A 档 = 稳健性常备项（默认开，不给用户开关）：统一风控识别（A1）、
+ *       统一指数退避（A2）等；
+ *     · B 档 = 拟人化与限速开关（放在设置页，**默认全关**）：随机延迟、每题间隔、
+ *       每日时长上限、故意答错率、1:1 时长模拟。
+ *   本文件只负责「**算什么、读什么、返回什么**」，
+ *   具体「什么时候停、怎么提示、要不要重试」由调用方（进度上报 / 题库 / AI 三处）
+ *   自己决定 —— 所以这里没有定时器、没有 DOM、没有网络请求，好单测。
+ *
+ * 【红线：不做验证码识别与绕过】
+ *   isRiskText() 只回答「这个响应是不是风控/异常」，**只认明确信号，不猜**。
+ *   识别出来之后的处置（停手、提示人工）是调用方的事，本文件里
+ *   **没有**任何「自动填验证码」「自动重试到成功」的逻辑 ——
+ *   人机验证是平台明确的人工环节，绕过它不在本项目立场内。
+ *
+ * 【为什么 B 档默认全关】
+ *   默认全关时，本模块对运行时行为的影响必须是**零**：
+ *   随机延迟区间 [0,0]、每题间隔 0、每日上限 0（不限）、故意答错率 0、
+ *   1:1 模拟关 —— 调用方拿到的全是「不等待 / 不限制 / 不改答案」，
+ *   行为与 v1.13.3 逐字等价（这是设计文档里的验收硬指标）。
+ *
+ * 【环境约定】
+ *   · 只用浏览器原生 API；不 import、不 require、不依赖仓库里任何其它模块；
+ *   · GM_getValue / GM_setValue 在用户脚本环境里是全局的；
+ *     但本文件也可能在普通网页环境（没有 GM）被加载 ⇒ 全部包 try/catch，
+ *     并用内存对象兜底，**GM 不存在时不能崩**。
+ *   · 文件里**不能出现反引号**（会破坏产物里的模板串，补丁脚本会硬性检查）。
+ */
+(function () {
+    'use strict';
+
+    var VERSION = '1.13.4';
+
+    /* ================= 存储层：GM 优先，没有 GM 就用内存兜底 ================= */
+
+    /* 内存兜底：普通网页环境（无 GM）下也能跑，行为退化成「本次会话内有效」 */
+    var memStore = {};
+
+    function hasOwn(obj, key) {
+        return Object.prototype.hasOwnProperty.call(obj, key);
+    }
+
+    /* 读一个 GM 键；取不到 / 非法一律交给调用方回落默认值 */
+    function gmGet(key, def) {
+        try {
+            if (typeof GM_getValue === 'function') {
+                var v = GM_getValue(key, undefined);
+                if (v !== undefined && v !== null) return v;
+                return def;
+            }
+        } catch (e) { }
+        return hasOwn(memStore, key) ? memStore[key] : def;
+    }
+
+    /* 写一个 GM 键；没有 GM 时只写内存，不抛异常（GM 不存在不崩） */
+    function gmSet(key, val) {
+        memStore[key] = val;
+        try {
+            if (typeof GM_setValue === 'function') GM_setValue(key, val);
+        } catch (e) { }
+    }
+
+    /* ================= 小工具：取值 / 钳制 / 日期 ================= */
+
+    /* 宽松转数字：支持数字与数字字符串；空串、NaN、Infinity 一律回落默认值 */
+    function toNum(v, def) {
+        if (typeof v === 'number') return isFinite(v) ? v : def;
+        if (typeof v === 'string') {
+            var s = v.trim();
+            if (s === '') return def;
+            var n = Number(s);
+            return isFinite(n) ? n : def;
+        }
+        return def;
+    }
+
+    function clampNum(v, min, max) {
+        if (v < min) return min;
+        if (v > max) return max;
+        return v;
+    }
+
+    /* 本地日期 YYYY-MM-DD（本地时区：跨天以用户所在时区为准，不做 UTC 换算） */
+    function todayKey() {
+        var d = new Date();
+        var y = d.getFullYear();
+        var m = ('0' + (d.getMonth() + 1)).slice(-2);
+        var dd = ('0' + d.getDate()).slice(-2);
+        return y + '-' + m + '-' + dd;
+    }
+
+    /* ================= A1 统一的风控识别 ================= */
+
+    /* 只认明确信号，不猜：
+     *   · 「验证码」「操作异常」「9010」是超星接口的风控返回；
+     *   · 「captcha」「verify」是英文站/接口的风控返回。
+     * 命中与否只做判断，**处置交给调用方**（停手 + 提示人工），本模块不绕过。 */
+    var RISK_PATTERNS = ['验证码', '操作异常', '9010', 'captcha', 'verify'];
+
+    function isRiskText(text) {
+        if (text === null || text === undefined) return false;
+        var s = String(text);
+        if (s === '') return false;
+        var low = s.toLowerCase();
+        for (var i = 0; i < RISK_PATTERNS.length; i++) {
+            if (low.indexOf(RISK_PATTERNS[i]) >= 0) return true;
+        }
+        return false;
+    }
+
+    /* HTTP 状态分类：
+     *   429 → 'rate'（被限速，退避重试）
+     *   401/403 → 'auth'（登录态/权限问题，退避没用，交给调用方处理）
+     *   >=500 → 'server'（平台侧故障，退避重试）
+     *   其余（含无法判断）→ ''（正常或未知，按正常处理） */
+    function classifyStatus(status) {
+        var code = toNum(status, NaN);
+        if (!isFinite(code)) return '';
+        if (code === 429) return 'rate';
+        if (code === 401 || code === 403) return 'auth';
+        if (code >= 500) return 'server';
+        return '';
+    }
+
+    /* ================= A2 统一退避 ================= */
+
+    /* 最多重试 5 次；退避封顶 16 秒 */
+    var MAX_ATTEMPTS = 5;
+    var MAX_BACKOFF_MS = 16000;
+    var BASE_BACKOFF_MS = 1000;
+
+    /* attempt 从 1 开始：1→1000, 2→2000, 3→4000, 4→8000, 5→16000, >5→16000（毫秒）
+     * 超过 5 次还返回 16 秒，是为了让调用方「按自己的重试上限」停下来，
+     * 而不是让本模块替它决定停不停 —— 停止条件属于调用方的策略。 */
+    function backoffDelay(attempt) {
+        var n = Math.floor(toNum(attempt, 1));
+        if (!isFinite(n) || n < 1) n = 1;
+        if (n > MAX_ATTEMPTS) return MAX_BACKOFF_MS;
+        return BASE_BACKOFF_MS * Math.pow(2, n - 1);
+    }
+
+    /* ================= B 档设置项 ================= */
+
+    /* GM 键名（与 docs/防检测与稳健性设计.md §3 的 schema 表一致，
+     * 一个字都不能改：改了用户在设置页看到的值就存不下来了） */
+    var SETTINGS = {
+        randomDelay: 'unrivalGuardRandomDelay',
+        perQDelay: 'unrivalGuardPerQDelay',
+        dailyLimit: 'unrivalGuardDailyLimit',
+        wrongRate: 'unrivalGuardWrongRate',
+        realTime: 'unrivalGuardRealTime'
+    };
+
+    /* 默认值：**全部关 / 全部 0**。
+     * 默认全关 ⇒ 随机延迟 [0,0]、每题间隔 0、每日上限不限、故意答错率 0、
+     * 1:1 模拟关 ⇒ 对运行时行为影响为零。 */
+    var DEFAULT_SETTINGS = {
+        randomDelay: 'off',
+        perQDelay: 0,
+        dailyLimit: 0,
+        wrongRate: 0,
+        realTime: false
+    };
+
+    /* 随机延迟档位 → 毫秒区间 */
+    var DELAY_LEVELS = {
+        off: [0, 0],
+        low: [1000, 3000],
+        mid: [3000, 8000],
+        high: [8000, 20000]
+    };
+
+    /* 数值项的取值边界（非法值一律钳到边界内） */
+    var PER_Q_LIMIT = [0, 120];      /* 秒 */
+    var DAILY_LIMIT = [0, 1440];     /* 分钟 */
+    var WRONG_RATE_LIMIT = [0, 30];  /* 百分比 */
+
+    /* 读全部 B 档设置；GM 键不存在或非法 ⇒ 用默认值 */
+    function getSettings() {
+        /* 档位只认 off/low/mid/high 四个合法值，非法值当 off */
+        var lvl = String(gmGet(SETTINGS.randomDelay, DEFAULT_SETTINGS.randomDelay));
+        lvl = lvl.toLowerCase();
+        if (!hasOwn(DELAY_LEVELS, lvl)) lvl = DEFAULT_SETTINGS.randomDelay;
+
+        var perQ = clampNum(toNum(gmGet(SETTINGS.perQDelay, DEFAULT_SETTINGS.perQDelay), DEFAULT_SETTINGS.perQDelay),
+            PER_Q_LIMIT[0], PER_Q_LIMIT[1]);
+        var daily = clampNum(toNum(gmGet(SETTINGS.dailyLimit, DEFAULT_SETTINGS.dailyLimit), DEFAULT_SETTINGS.dailyLimit),
+            DAILY_LIMIT[0], DAILY_LIMIT[1]);
+        var wrong = clampNum(toNum(gmGet(SETTINGS.wrongRate, DEFAULT_SETTINGS.wrongRate), DEFAULT_SETTINGS.wrongRate),
+            WRONG_RATE_LIMIT[0], WRONG_RATE_LIMIT[1]);
+
+        /* 开关存的是 '0' / '1' 字符串 */
+        var rt = gmGet(SETTINGS.realTime, '0');
+        var realTime = (rt === true) || (String(rt) === '1');
+
+        return {
+            randomDelay: lvl,
+            perQDelay: perQ,
+            dailyLimit: daily,
+            wrongRate: wrong,
+            realTime: realTime
+        };
+    }
+
+    /* ================= B1 随机延迟 ================= */
+
+    /* 档位 → [min,max] 毫秒；非法档位当 off */
+    function randomDelayRange(level) {
+        var lvl = String(level === null || level === undefined ? '' : level).toLowerCase();
+        if (!hasOwn(DELAY_LEVELS, lvl)) lvl = 'off';
+        var r = DELAY_LEVELS[lvl];
+        return [r[0], r[1]];
+    }
+
+    /* 在当前档位的区间内随机取一个整数毫秒；off ⇒ 恒为 0（不等待） */
+    function randomDelayMs() {
+        var r = randomDelayRange(getSettings().randomDelay);
+        var min = r[0], max = r[1];
+        if (max <= min) return min;
+        return min + Math.floor(Math.random() * (max - min + 1));
+    }
+
+    /* ================= B2 每题间隔 ================= */
+
+    /* 每题间隔（毫秒）；0 ⇒ 0（不等待） */
+    function perQDelayMs() {
+        return getSettings().perQDelay * 1000;
+    }
+
+    /* ================= B3 每日时长上限 ================= */
+
+    /* 每日时长上限（毫秒）；0 ⇒ 0（不限） */
+    function dailyLimitMs() {
+        return getSettings().dailyLimit * 60000;
+    }
+
+    /* 当天已用时长的存储键：存「日期|毫秒数」，跨天自动清零 */
+    var DAILY_USED_KEY = 'unrivalGuardDailyUsed';
+
+    /* 当天已用时长（毫秒）：读 GM 键，日期不是今天 ⇒ 视为 0（跨天自动清零） */
+    function dailyUsedMs() {
+        var raw = gmGet(DAILY_USED_KEY, '');
+        if (raw === null || raw === undefined) return 0;
+        var s = String(raw);
+        var p = s.indexOf('|');
+        if (p < 0) return 0;
+        var date = s.slice(0, p);
+        var ms = toNum(s.slice(p + 1), 0);
+        if (date !== todayKey()) return 0;
+        if (ms < 0) return 0;
+        return ms;
+    }
+
+    /* 剩余可用时长（毫秒）；不限时返回 0；已超限时也返回 0（不再给负数） */
+    function dailyRemainingMs() {
+        var limit = dailyLimitMs();
+        if (limit <= 0) return 0;
+        var left = limit - dailyUsedMs();
+        return left > 0 ? left : 0;
+    }
+
+    /* 是否已到/超过每日上限 ⇒ true（调用方据此暂停任务）。
+     * 用 >= 而不是 >：到达上限就该停，不该多跑一分钟。 */
+    function dailyExceeded() {
+        var limit = dailyLimitMs();
+        if (limit <= 0) return false;
+        return dailyUsedMs() >= limit;
+    }
+
+    /* 累加当天已用时长（毫秒）；跨天时从 0 起算 */
+    function addDailyUsed(ms) {
+        var add = toNum(ms, 0);
+        if (add < 0) add = 0;
+        var cur = dailyUsedMs();
+        gmSet(DAILY_USED_KEY, todayKey() + '|' + (cur + add));
+        return cur + add;
+    }
+
+    /* ================= B4 故意答错率 ================= */
+
+    /* 故意答错率：0~30（百分比）→ 0~0.3 的概率 */
+    function wrongRate() {
+        return getSettings().wrongRate / 100;
+    }
+
+    /* 按概率决定这一题是否故意答错；概率为 0 ⇒ 恒 false（默认关） */
+    function shouldBeWrong() {
+        var r = wrongRate();
+        if (r <= 0) return false;
+        if (r >= 1) return true;
+        return Math.random() < r;
+    }
+
+    /* ================= B5 1:1 时长模拟 ================= */
+
+    /* 1:1 时长模拟开关；默认关 */
+    function realTime() {
+        return getSettings().realTime === true;
+    }
+
+    /* ================= 对外接口 ================= */
+
+    var api = {
+        VERSION: VERSION,
+
+        /* A1 风控识别 */
+        isRiskText: isRiskText,
+        classifyStatus: classifyStatus,
+
+        /* A2 统一退避 */
+        MAX_ATTEMPTS: MAX_ATTEMPTS,
+        backoffDelay: backoffDelay,
+
+        /* B 档设置读取（默认全关 / 全 0） */
+        SETTINGS: SETTINGS,
+        getSettings: getSettings,
+
+        /* B1 随机延迟 */
+        randomDelayRange: randomDelayRange,
+        randomDelayMs: randomDelayMs,
+
+        /* B2 每题间隔 */
+        perQDelayMs: perQDelayMs,
+
+        /* B3 每日时长上限 */
+        dailyLimitMs: dailyLimitMs,
+        dailyUsedMs: dailyUsedMs,
+        dailyRemainingMs: dailyRemainingMs,
+        dailyExceeded: dailyExceeded,
+        addDailyUsed: addDailyUsed,
+
+        /* B4 故意答错率 */
+        wrongRate: wrongRate,
+        shouldBeWrong: shouldBeWrong,
+
+        /* B5 1:1 时长模拟 */
+        realTime: realTime
+    };
+
+    if (typeof window !== 'undefined') {
+        window.unrivalGuard = api;
+    } else if (typeof globalThis !== 'undefined') {
+        globalThis.unrivalGuard = api;
+    }
+})();
+//==================== v1.13.4 防检测与稳健性（纯逻辑）结束 ====================
+//==================== v1.13.4 风控挂钩开始 ====================
+/* v1.13.4：把「风控与节奏」模块（guard.v1.13.4.js）接到运行时的几个点上。
+ *
+ * 【为什么要单独一个文件】
+ *   guard.v1.13.4.js 是**纯逻辑**（算延迟、判风控、掷概率），不碰运行时；
+ *   这个文件是**挂钩层**：它知道运行时怎么用 guard，但自己也不直接改页面。
+ *   分成两个是为了各自能单测 —— 逻辑层可独立测，挂钩层可用假对象测。
+ *
+ * 【铁律：默认配置下影响必须是零】
+ *   B 档（随机延迟 / 每题间隔 / 每日上限 / 故意答错 / 1:1）**默认全是关 / 0**；
+ *   关着时下面每个函数要么返回原值、要么返回 0、要么原样返回入参
+ *   ⇒ 产物在默认配置下与 v1.13.3 **逐字等价**（由 tests/v134-module.test.js 断言）。
+ *
+ * 【红线】
+ *   · 不自动绕过验证码 —— 这里只**识别**风控信号，识别到就交给调用方停手；
+ *   · 不用 guard.isRiskText 的宽泛判据（它含 captcha / verify 子串，可能误判），
+ *     这里只用**三个明确的中文/数字信号**；
+ *   · 故意答错只作用于**单选题**，且必须由调用方在日志里写明。
+ */
+(function () {
+    'use strict';
+
+    function G() {
+        return (typeof window !== 'undefined' && window.unrivalGuard) ? window.unrivalGuard : null;
+    }
+
+    /* ---- ① 1:1：开启时把视频倍速强制为 1（不快进） ---- */
+    function forceRealTime(v) {
+        var g = G();
+        try {
+            if (g && g.realTime && g.realTime()) return '1';
+        } catch (e) { }
+        return v;
+    }
+
+    /* ---- ② 每题调度追加的延迟（毫秒）：随机延迟 + 每题间隔 ---- */
+    function extraDelay() {
+        var g = G();
+        if (!g) return 0;
+        var d = 0;
+        try { d += g.randomDelayMs() || 0; } catch (e) { }
+        try { d += g.perQDelayMs() || 0; } catch (e) { }
+        d = Math.floor(d);
+        return d > 0 ? d : 0;
+    }
+
+    /* ---- ③ 故意答错（只对单选题；入参 idxs 原样返回 = 不改任何行为） ----
+     * idxs 是 1 起的选项序号数组（与 applyByIndex 的约定一致）。
+     * opts 是该题的选项数组（长度 = 选项数）。
+     */
+    function maybeWrong(qu, idxs, opts) {
+        var g = G();
+        if (!g || !idxs || !idxs.length || !opts || opts.length < 2) return idxs;
+        try {
+            if (String(qu && qu['type']) !== '单选题') return idxs;
+            if (!g.wrongRate || g.wrongRate() <= 0) return idxs;
+            if (!g.shouldBeWrong()) return idxs;
+            var right = Number(idxs[0]);
+            if (!right || right < 1) return idxs;
+            var cand = [];
+            for (var i = 1; i <= opts.length; i++) {
+                if (i !== right) cand.push(i);
+            }
+            if (!cand.length) return idxs;
+            return [cand[Math.floor(Math.random() * cand.length)]];
+        } catch (e) {
+            return idxs;
+        }
+    }
+
+    /* ---- ④ 风控识别：只认三个明确信号（不用 guard.isRiskText 的宽泛判据） ---- */
+    function isRisk(text) {
+        if (!text) return false;
+        var t = String(text);
+        return t.indexOf('验证码') >= 0 || t.indexOf('操作异常') >= 0 || t.indexOf('9010') >= 0;
+    }
+
+    /* ---- ⑤ 每日时长上限是否已用尽 ---- */
+    function dailyHit() {
+        var g = G();
+        if (!g) return false;
+        try { return !!g.dailyExceeded(); } catch (e) { return false; }
+    }
+
+    if (typeof window !== 'undefined') {
+        window.unrivalGuardHooks = {
+            forceRealTime: forceRealTime,
+            extraDelay: extraDelay,
+            maybeWrong: maybeWrong,
+            isRisk: isRisk,
+            dailyHit: dailyHit
+        };
+    }
+})();
+//==================== v1.13.4 风控挂钩结束 ====================
+
 //==================== v1.11.3 多源免费题库开始 ====================
     // 【这一版为什么做】
     //   v1.11.2 之前，题库只有一条路：POST https://cx.icodef.com/wyn-nb?v=4。
@@ -2093,7 +2539,7 @@ try { livePlayer.init(); } catch (e) { console.log(e); }
         ctFailLimit = 3, //题库连续失败多少次后，本轮不再请求题库
         ctFailCooldown = 10 * 60 * 1000; //题库熔断时长(毫秒)，默认10分钟
     //-----------------------------------------------------------------------------------------------------
-    var rate = GM_getValue('unrivalrate', '1'),
+    var rate = (typeof window !== 'undefined' && window.unrivalGuardHooks) ? window.unrivalGuardHooks.forceRealTime(GM_getValue('unrivalrate', '1')) : GM_getValue('unrivalrate', '1'),
         ctUrl = 'https://cx.icodef.com/wyn-nb?v=4',
         getQueryVariable = (variable) => {
             let q = _l.search.substring(1),
@@ -2474,6 +2920,10 @@ try { livePlayer.init(); } catch (e) { console.log(e); }
     var applyByIndex = function (qu, idxs) {
         var opts = collectOptions(qu);
         if (opts.length == 0) return false;
+        //v1.13.4：可选的「故意答错」（仅单选题；默认关 → 原样返回，行为不变）
+        if (typeof window !== 'undefined' && window.unrivalGuardHooks) {
+            idxs = window.unrivalGuardHooks.maybeWrong(qu, idxs, opts);
+        }
         var clicked = 0;
         for (var i = 0; i < idxs.length; i++) {
             var k = idxs[i] - 1;
@@ -4700,7 +5150,12 @@ var examDom = {
 //==================== v1.12.9 考试端（失败原因可见 + 兜底可配）结束 ====================
 
     //==================== v1.13.1 统一配置存储（设置与取值的唯一真相源）====================
-//==================== v1.13.1 统一配置存储开始 ====================
+//==================== v1.13.4 统一配置存储开始 ====================
+/* v1.13.4：= v1.13.1 的 schema **原样不动** + 末尾追加 5 项「风控与节奏」可选开关。
+ *   旧 27 项的 key / gm / id / def / group / saver **逐字未变**（加项不是改项），
+ *   老用户升级后这 27 项设置原样还在。
+ *   新增的 5 项**默认全是关 / 0** —— 默认关时对运行时行为的影响必须是零。
+ */
 /* v1.13.1：把「用户设置」从「散落在 30 多个 GM 键 + 7 个面板 + 5 个保存按钮里」
  * 收敛成「一份 schema + 一个门面 + 一个设置中心」。
  *
@@ -4914,6 +5369,52 @@ var cfgStore = (function () {
             key: 'dbgSink', gm: 'unrivalDbgSink', id: 'unrivalDbgSink', type: 'text',
             def: 'http://127.0.0.1:8124', group: 'dev', saver: 'saveDbgButton', label: '接收端地址',
             desc: 'log-sink 的监听地址（默认本机 8124 端口）。'
+        },
+
+        /* ---------- v1.13.4：风控与节奏（B 档，默认全关）----------
+         * 这一组是**可选的拟人化/限速**开关，**默认全是关 / 0** ——
+         * 默认关时对运行时行为的影响必须是零（硬验收标准，见
+         * docs/防检测与稳健性设计.md §5）。
+         * ⚠️ 「故意答错率」会真实拉低作业分数，但**不影响提交判定** ——
+         *    提交看的是「答完了没有」（DOM 上有没有选中），不是答得对不对，
+         *    所以故意答错的题**照样算已答**，提交不会被卡住（实测代码后更正，
+         *    原设计以为要改分母，那是错的 —— 见 docs/防检测与稳健性设计.md §B4）。
+         *    src/modules/guard.v1.13.4.js。
+         * ⚠️ 落盘沿用既有处理器 saveAiButton（不新增保存按钮）。
+         */
+        {
+            key: 'guardRandomDelay', gm: 'unrivalGuardRandomDelay', id: 'unrivalGuardRandomDelaySel',
+            type: 'enum', def: 'off', group: 'dev', saver: 'saveAiButton', label: '随机延迟',
+            options: [
+                { v: 'off', t: '关（不额外等待）' },
+                { v: 'low', t: '低（每次操作前等 1~3 秒）' },
+                { v: 'mid', t: '中（3~8 秒）' },
+                { v: 'high', t: '高（8~20 秒）' }
+            ],
+            desc: '翻章、切页、点选项之前随机等一会儿，让操作节奏不那么规律。会拖慢整体流程。'
+        },
+        {
+            key: 'guardPerQDelay', gm: 'unrivalGuardPerQDelay', id: 'unrivalGuardPerQDelay',
+            type: 'number', def: 0, store: 'num', min: 0, max: 120,
+            group: 'dev', saver: 'saveAiButton', label: '每题间隔', unit: ' 秒',
+            desc: '每答一题之间至少等这么久。0 = 不等待。一份几十道题的测验会明显变慢。'
+        },
+        {
+            key: 'guardDailyLimit', gm: 'unrivalGuardDailyLimit', id: 'unrivalGuardDailyLimit',
+            type: 'number', def: 0, store: 'num', min: 0, max: 1440,
+            group: 'dev', saver: 'saveAiButton', label: '每日时长上限', unit: ' 分钟',
+            desc: '当天累计运行超过这个分钟数就自动暂停，次日恢复。0 = 不限。注意可能停在半路。'
+        },
+        {
+            key: 'guardWrongRate', gm: 'unrivalGuardWrongRate', id: 'unrivalGuardWrongRate',
+            type: 'number', def: 0, store: 'num', min: 0, max: 30,
+            group: 'dev', saver: 'saveAiButton', label: '故意答错率', unit: ' %',
+            desc: '脚本自己作答的题里，有多少比例故意选一个错项。会真实拉低作业分数；但不影响「答完了没有」的判定，提交不会被卡住。0 = 不故意答错。'
+        },
+        {
+            key: 'guardRealTime', gm: 'unrivalGuardRealTime', id: 'unrivalGuardRealTime',
+            type: 'bool', def: false, group: 'dev', saver: 'saveAiButton', label: '1:1 时长模拟',
+            desc: '视频进度按真实时间推进（不加速），让观看时长与进度对齐。会很慢，且可能影响任务点判定。实验性。'
         }
     ];
 
@@ -5127,7 +5628,8 @@ var cfgStore = (function () {
         watchRemoteChanges: watchRemoteChanges
     };
 })();
-//==================== v1.13.1 统一配置存储结束 ====================
+//==================== v1.13.4 统一配置存储结束 ====================
+
 //==================== v1.13.1 设置中心（独立的设置页面）====================
 //==================== v1.13.2 设置中心开始 ====================
 /* v1.13.2：设置中心**只在学习通页面内的浮层里**做，不再有独立的浏览器页面。
@@ -6637,6 +7139,65 @@ var UNRIVAL_PANEL_HTML = `
          </div>
          <div class="unrival-row-ctl">
           <input type="text" id="unrivalDbgSink" class="unrival-input unrival-input-text" autocomplete="off">
+         </div>
+        </div>
+
+        <!--v1.13.4：风控与节奏（可选，默认全关；默认关时行为与上一版逐字等价）-->
+        <div class="unrival-row" data-cfg-key="guardRandomDelay">
+         <div class="unrival-row-main">
+          <span class="unrival-cfg-title"></span>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <select id="unrivalGuardRandomDelaySel" class="unrival-select">
+           <option value="off">关（不额外等待）</option>
+           <option value="low">低（1~3 秒）</option>
+           <option value="mid">中（3~8 秒）</option>
+           <option value="high">高（8~20 秒）</option>
+          </select>
+         </div>
+        </div>
+
+        <div class="unrival-row" data-cfg-key="guardPerQDelay">
+         <div class="unrival-row-main">
+          <span class="unrival-cfg-title"></span>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <input type="number" id="unrivalGuardPerQDelay" class="unrival-input unrival-input-num" min="0" max="120" step="1">
+         </div>
+        </div>
+
+        <div class="unrival-row" data-cfg-key="guardDailyLimit">
+         <div class="unrival-row-main">
+          <span class="unrival-cfg-title"></span>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <input type="number" id="unrivalGuardDailyLimit" class="unrival-input unrival-input-num" min="0" max="1440" step="1">
+         </div>
+        </div>
+
+        <div class="unrival-row" data-cfg-key="guardWrongRate">
+         <div class="unrival-row-main">
+          <span class="unrival-cfg-title"></span>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <input type="number" id="unrivalGuardWrongRate" class="unrival-input unrival-input-num" min="0" max="30" step="1">
+         </div>
+        </div>
+
+        <div class="unrival-row unrival-row-switch" data-cfg-key="guardRealTime">
+         <div class="unrival-row-main">
+          <label class="unrival-cfg-title" for="unrivalGuardRealTime"></label>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <span class="unrival-switch">
+           <input type="checkbox" id="unrivalGuardRealTime">
+           <span class="unrival-switch-track"><span class="unrival-switch-knob"></span></span>
+          </span>
          </div>
         </div>
 
@@ -9482,8 +10043,7 @@ var extras = {
                                             }
                                         } catch (e) {
                                             console.log(e);
-                                            if (res.responseText.indexOf('验证码') >=
-                                                0) {
+                                            if ((typeof window !== 'undefined' && window.unrivalGuardHooks) ? window.unrivalGuardHooks.isRisk(res.responseText) : (res.responseText.indexOf('验证码') >= 0)) {
                                                 logs.addLog('[系统] 已被超星风控，请 <a href="' +
                                                     reportsUrl +
                                                     '" target="_blank">点我处理</a>，60秒后自动刷新页面',
@@ -10227,6 +10787,8 @@ var ctCode = parseInt(ctResult['code'], 10);
             }
         for (let i = 0, l = questionList.length; i < l; i++) {
             nowTime += parseInt(Math.random() * 2000 + 2500, 10);
+            //v1.13.4：可选的节奏控制（默认关 → 追加 0，行为与上一版逐字等价）
+            nowTime += (typeof window !== 'undefined' && window.unrivalGuardHooks) ? window.unrivalGuardHooks.extraDelay() : 0;
             setTimeout(function () {
                 //v1.1：用块级变量保存当前题，避免异步回调读到被后续题目覆盖的共享 qu
                 let quItem = questionList[i];
@@ -10309,6 +10871,15 @@ var ctCode = parseInt(ctResult['code'], 10);
             } catch (e) { }
         };
         var workInterval = setInterval(function () {
+            //v1.13.4：可选的「每日时长上限」——超过上限就停下并提示（默认关 → 不影响）
+            if ((typeof window !== 'undefined' && window.unrivalGuardHooks) && window.unrivalGuardHooks.dailyHit()) {
+                clearInterval(workInterval);
+                try {
+                    _w.top.unrivalWorkInfo = '已达成今日运行时长上限，自动停止本章节测验（设置里可调整）';
+                    logs.addLog('[系统] 已达成今日运行时长上限，自动停止', 'red');
+                } catch (e) { }
+                return;
+            }
             //v1.8.1：放宽成 > 0 —— 万一 busyThread 被重复扣成负数，不会永久卡住
             if (busyThread > 0) {
                 return;

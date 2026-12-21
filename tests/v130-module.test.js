@@ -85,7 +85,15 @@ let m;
 while ((m = gmRe.exec(cfgCode)) !== null) {
     if (m[2]) schemaGm.push(m[2]);
 }
-t('schema 覆盖了改动前的全部设置键（不多不少）', schemaGm.slice().sort(), LEGACY_KEYS.slice().sort());
+// v1.13.4 起：schema **有意**新增了 5 个风控键（默认全关）。
+//   断言的保护意图不变：① 改动前那 27 个键**一个不少**；
+//   ② 新增的键**恰好**是那 5 个（以后再加项会被这条抓住）。
+t('schema 覆盖了改动前的全部设置键（旧键一个不少）',
+    LEGACY_KEYS.every(k => schemaGm.includes(k)), true);
+t('schema 新增的键恰好是 v1.13.4 的 5 个风控键',
+    schemaGm.filter(k => LEGACY_KEYS.indexOf(k) < 0).sort(),
+    ['unrivalGuardDailyLimit', 'unrivalGuardPerQDelay', 'unrivalGuardRandomDelay',
+        'unrivalGuardRealTime', 'unrivalGuardWrongRate']);
 t('schema 没把运行时状态/缓存键收进来', schemaGm.some(k => /unrivalCt(Cache|BankFail|BankOffUntil)|unrivalLiveTabAt|unrivalLiveBeatAt|unrivalDbgCmdSeq|unrivalPaused|unrivaltimelong|unrivalExKeepSec/.test(k)), false);
 t('快照键单独一个，不与运行时键混用', cfgCode.includes("'unrivalCfg.v2'"), true);
 t('schema 里有分组定义（8 组）', (cfgCode.match(/\{ id: '(play|bank|ai|quiz|live|read|exam|dev)', title:/g) || []).length, 8);
@@ -95,7 +103,18 @@ section('3) 设置页结构：每一项都有行、控件 id 沿用旧的');
 const dataKeyRe = /data-cfg-key="([^"]+)"/g;
 const rowKeys = [];
 while ((m = dataKeyRe.exec(panelHtml)) !== null) rowKeys.push(m[1]);
-t('设置页里有 27 行设置项', rowKeys.length, 27);
+// 旧 27 行的 data-cfg-key（v1.13.4 之前的全部设置项；新增 5 行不许动这 27 个）
+const LEGACY_ROW_KEYS = [
+    'rate', 'review', 'autoRun', 'doWork', 'autoSubmit', 'autoSave', 'workAuto', 'workSubmit',
+    'ctToken', 'accuracy', 'jumpType', 'aiProviderName', 'aiBaseUrl', 'aiModel', 'aiKey', 'aiFallback',
+    'liveAssist', 'liveRatio', 'liveMode', 'readAssist', 'readSpeed', 'exExam', 'exExamProbe',
+    'exExamForce', 'exPaste', 'dbgEnabled', 'dbgSink'
+];
+// v1.13.4：27 → 32 行（新增 5 个风控开关，默认全关）；
+//   断言的保护意图：旧 27 行的 key 逐字仍在，且新行都是那 5 个。
+t('设置页里有 32 行设置项', rowKeys.length, 32);
+t('旧 27 行的 key 逐字仍在',
+    LEGACY_ROW_KEYS.every(k => rowKeys.indexOf(k) >= 0), true);
 t('每一项都唯一', rowKeys.length, new Set(rowKeys).size);
 const KEY_RE = /key:\s*'([^']+)',\s*gm:/g;
 const schemaKeys = [];

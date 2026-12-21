@@ -95,16 +95,19 @@ t('描述里声明了无挖矿（正向声明）', desc.includes('挖矿') || de
 t('中文描述不超过 200 字', (metaVal('description') || '').length <= 200, true);
 
 // =============================================================================
-section('6) 零运行时改动（这一版只动元数据）');
-// 去掉元数据块后，产物应与 v1.13.2 的产物**逐字相同** ——
-// 这是「v1.13.3 不改任何运行时逻辑」最硬的证据。
+section('6) 零运行时改动（v1.13.3 只动元数据）');
+// v1.13.3 的核心主张：**只动元数据**。
+//   ⇒ 比对的是 **v1.13.3 的产物 vs v1.13.2 的产物**（不是当前 dist —— 当前 dist 已经
+//   是 v1.13.4，运行时按设计变了）。去掉元数据块后，两者必须逐字相同。
+const v133 = path.join(root, 'build', 'chaoxing-helper.v1.13.3.js');
 const prev = path.join(root, 'build', 'chaoxing-helper.v1.13.2.js');
-if (fs.existsSync(prev)) {
-    const prevSrc = fs.readFileSync(prev, 'utf8');
-    t('去掉元数据块后与 v1.13.2 产物逐字相同',
-        src.replace(metaOf(src), ''), prevSrc.replace(metaOf(prevSrc), ''));
+if (fs.existsSync(v133) && fs.existsSync(prev)) {
+    const a = fs.readFileSync(v133, 'utf8');
+    const b = fs.readFileSync(prev, 'utf8');
+    t('v1.13.3 去掉元数据块后与 v1.13.2 产物逐字相同',
+        a.replace(metaOf(a), ''), b.replace(metaOf(b), ''));
 } else {
-    console.log('  [SKIP] 没有 build/chaoxing-helper.v1.13.2.js（先跑 src/build.ps1 生成）');
+    console.log('  [SKIP] 没有 build/chaoxing-helper.v1.13.{2,3}.js（先跑 src/build.ps1 生成）');
 }
 
 // =============================================================================

@@ -413,8 +413,9 @@ section('10) 沙箱：跨标签页同步（只处理 remote=true）');
 {
     const h = buildSandbox({});
     h.mod.settingsCenter.init();
-    /* 27 项里有一项（供应商名称）没有自己的 GM 键 —— 所以是 26 个监听 */
-    t('给每个有 GM 键的设置项都挂了监听', Object.keys(h.listeners).length, 26);
+    /* 32 项里有一项（供应商名称）没有自己的 GM 键 —— 所以是 31 个监听
+     * （v1.13.4 新增 5 个风控项，各带一个 GM 键 ⇒ 26 + 5 = 31） */
+    t('给每个有 GM 键的设置项都挂了监听', Object.keys(h.listeners).length, 31);
     t('没有 GM 键的那一项不监听', 'aiProviderName' in h.listeners, false);
     t('倍速的键在监听名单里', 'unrivalrate' in h.listeners, true);
     // 本页自己写的变更（remote=false）→ 不处理

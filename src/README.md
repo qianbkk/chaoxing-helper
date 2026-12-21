@@ -200,11 +200,11 @@ src/baseline/chaoxing-helper.base.js
 6. **重建 + 全测**：
    ```powershell
    pwsh -File src\build.ps1
-   npm test              # = node scripts/run-tests.cjs（27 套 / 1997 项断言）
+   npm test              # = node scripts/run-tests.cjs（29 套 / 2133 项断言）
    npm run test:json     # 机器可读统计：文档里的数字引用它，别手数
    ```
-   （`tests/` 里 27 个测试文件、共 1997 项断言，全部指向 `dist/chaoxing-helper.user.js`。
-   v1.13.2 起的实测：**改动前 26 个文件 / 1846 项**，改动后 **27 个文件 / 1997 项**
+   （`tests/` 里 29 个测试文件、共 2133 项断言，全部指向 `dist/chaoxing-helper.user.js`。
+   v1.13.4 起的实测：**29 个文件 / 2133 项**（v1.13.3 是 28 / 2039，v1.13.2 是 27 / 1997）
    （新增 `tests/v132-module.test.js` 171 项）。
    ⚠️ 测基线时要把调试变体放进 `build/chaoxing-helper.debug.user.js` ——
    `release-meta.test.js` 里有 5 条断言是条件执行的，缺文件会得到偏小的假数。）
