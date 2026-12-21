@@ -48,9 +48,11 @@ let panel = panelM[1];
 panel = panel.replace(/\s*<\/body>\s*<\/html>\s*$/, '');
 
 // ③ 两个模块的源码（模块版本号会随版本走，按标记正则取，免得每发一版都要改这里）
+//   v1.15.0：正则原来写死 `v1\.13\.\d+` ⇒ v1.14.0 起模块标记换了版本号就**抽不出来**
+//   （预览页直接报错退出）。现在改成**版本号通配**（v<任意版本> + 模块名）。
 function sliceModule(prefix) {
-    const s = new RegExp('/\\/=+ v1\\.13\\.\\d+ ' + prefix + ' ?开始 =+').exec(src);
-    const e = new RegExp('/\\/=+ v1\\.13\\.\\d+ ' + prefix + ' ?结束 =+').exec(src);
+    const s = new RegExp('/\\/=+ v[\\d.]+ ' + prefix + ' ?开始 =+').exec(src);
+    const e = new RegExp('/\\/=+ v[\\d.]+ ' + prefix + ' ?结束 =+').exec(src);
     if (!s || !e) { console.error('抽不出模块: ' + prefix); process.exit(1); }
     return src.slice(s.index, e.index + e[0].length);
 }

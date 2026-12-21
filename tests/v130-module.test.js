@@ -86,13 +86,16 @@ while ((m = gmRe.exec(cfgCode)) !== null) {
     if (m[2]) schemaGm.push(m[2]);
 }
 // v1.13.4 起：schema **有意**新增了 5 个风控键（默认全关）。
+//   v1.15.0 起：又新增 4 个（1 个超时 + 3 个考试来源/熔断的全局项）。
 //   断言的保护意图不变：① 改动前那 27 个键**一个不少**；
-//   ② 新增的键**恰好**是那 5 个（以后再加项会被这条抓住）。
+//   ② 新增的键**恰好**是那 9 个（以后再加项会被这条抓住）。
 t('schema 覆盖了改动前的全部设置键（旧键一个不少）',
     LEGACY_KEYS.every(k => schemaGm.includes(k)), true);
-t('schema 新增的键恰好是 v1.13.4 的 5 个风控键',
+t('schema 新增的键 = v1.13.4 的 5 个风控键 + v1.15.0 的 4 个新项',
     schemaGm.filter(k => LEGACY_KEYS.indexOf(k) < 0).sort(),
-    ['unrivalGuardDailyLimit', 'unrivalGuardPerQDelay', 'unrivalGuardRandomDelay',
+    ['unrivalAiTimeout',
+        'unrivalExExamSource', 'unrivalExExamSourceBreak', 'unrivalExExamSourceFail',
+        'unrivalGuardDailyLimit', 'unrivalGuardPerQDelay', 'unrivalGuardRandomDelay',
         'unrivalGuardRealTime', 'unrivalGuardWrongRate']);
 t('schema 没把运行时状态/缓存键收进来', schemaGm.some(k => /unrivalCt(Cache|BankFail|BankOffUntil)|unrivalLiveTabAt|unrivalLiveBeatAt|unrivalDbgCmdSeq|unrivalPaused|unrivaltimelong|unrivalExKeepSec/.test(k)), false);
 t('快照键单独一个，不与运行时键混用', cfgCode.includes("'unrivalCfg.v2'"), true);
@@ -112,7 +115,7 @@ const LEGACY_ROW_KEYS = [
 ];
 // v1.13.4：27 → 32 行（新增 5 个风控开关，默认全关）；
 //   断言的保护意图：旧 27 行的 key 逐字仍在，且新行都是那 5 个。
-t('设置页里有 32 行设置项', rowKeys.length, 32);
+t('设置页里有 36 行设置项（v1.15.0：+aiTimeout +examSource +examSourceFail +examSourceBreak）', rowKeys.length, 36);
 t('旧 27 行的 key 逐字仍在',
     LEGACY_ROW_KEYS.every(k => rowKeys.indexOf(k) >= 0), true);
 t('每一项都唯一', rowKeys.length, new Set(rowKeys).size);

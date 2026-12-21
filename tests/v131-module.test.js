@@ -405,7 +405,7 @@ section('9) 沙箱：AI 供应商（多供应商那套状态机照样能用）')
     });
     h.mod.settingsCenter.init();
     t('下拉里列出了已有供应商', h.els.unrivalAiProviderSel.children.length, 1);
-    t('下拉里是那一套', h.els.unrivalAiProviderSel.children[0].textContent, '旧的一套');
+    t('下拉里是那一套（v1.15.0 起带上链的序号）', h.els.unrivalAiProviderSel.children[0].textContent, '1. 旧的一套');
     t('Base URL 回填成当前供应商的值', h.els.unrivalAiBaseUrl.value, 'https://old.example/v1');
     // 改 Base URL ⇒ 点「保存设置」之后，供应商列表 + 三个兼容老键都要更新
     h.els.unrivalAiBaseUrl.value = 'https://new.example/v1';
@@ -435,7 +435,7 @@ section('10) 沙箱：跨标签页同步（只处理 remote=true）');
     h.mod.settingsCenter.init();
     /* 32 项里有一项（供应商名称）没有自己的 GM 键 —— 所以是 31 个监听
      * （v1.13.4 新增 5 个风控项，各带一个 GM 键 ⇒ 26 + 5 = 31） */
-    t('给每个有 GM 键的设置项都挂了监听', Object.keys(h.listeners).length, 31);
+    t('给每个有 GM 键的设置项都挂了监听（v1.15.0：36 项里 35 项有 GM 键）', Object.keys(h.listeners).length, 35);
     t('没有 GM 键的那一项不监听', 'aiProviderName' in h.listeners, false);
     t('倍速的键在监听名单里', 'unrivalrate' in h.listeners, true);
     // 本页自己写的变更（remote=false）→ 不处理
