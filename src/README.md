@@ -260,3 +260,4 @@ src/baseline/chaoxing-helper.base.js
 | `tools/shoot-baseline-panel.cjs` | **前后对照（v1.13.0 起）**：把**改动前的发布件**（默认 `build/chaoxing-helper.v1.12.9.js`，可用 `--dist` 换别的历史版本）用**与上面完全相同的量法**渲染并截图，产出 `build/shots/00-改动前-运行面板.png` 与 `report-baseline.json` —— 两组数字直接可比 |
 | `tools/verify-cdn.cjs` | **发布件字节校验**：把 CDN 上某个 ref（`--ref vX.Y.Z`）的 `user.js` 与本地 `dist/` 逐字节比对（只看 `@version` 会得到假结论）。v1.13.2 起默认主机是 `gcore.jsdelivr.net`（更新通道节点） |
 | `../scripts/run-tests.cjs` | **统一测试 runner**（v1.13.2 起）：跑 `tests/*.test.js` 全部测试，兼容 3 种汇总行语序，输出总套数 / 断言数；`--json` 出机器可读统计。**文档里的测试数字一律引用它，别手数** |
+| `tools/page-probe/page-probe.js` | **真机只读取证（v1.13.2 起）**：在真实超星章节测验页的控制台整段粘入运行，一次采齐 ① 面板实测数字（可见面板 / 按钮 / 设置项 / 开关 / 导航 / 摘要）② 本页题型分布 ③ **填空题 DOM 结构**（input 的 name/id/class/路径、表单 action、附近按钮）。**只读**：不点击、不填写、不提交、不发请求；不用于考试页 |

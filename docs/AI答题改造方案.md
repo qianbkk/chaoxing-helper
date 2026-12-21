@@ -133,6 +133,27 @@
 - 需要先在真实页面上确认填空题的 DOM 结构（`answer` 系列 input 的 name/id 规则）；
 - P1 完成后，正确率分母从"三选一"扩展为"三选一 + 填空"。
 
+> 📌 **接入点已定位（v1.13.2 读代码取证，行号对基线 `src/baseline/chaoxing-helper.base.js`）**：
+>
+> | 位置 | 现状 | P1 要改什么 |
+> |---|---|---|
+> | `parseQuestions()` 约 820~866 行 | 只收 `ul.Zy_ulTop li` 里的 radio/checkbox；题型取 `input[name^=answertype]` 的 value，**只认 0/1/3** | 让它**认 value=2（填空）**，并把填空题的空（input）收进题目对象 |
+> | 同上 862~863 行 | `if (!type) continue; //填空/简答暂不支持` | 填空题不再被丢弃（**简答仍跳过**：它没有可自动作答的形态） |
+> | `clickOptions()` 约 873~898 行 | 只有勾选/取消 radio、checkbox | 填空的写入是**另一条路径**（设 value + 派发 input/change），不是 click |
+> | 正确率分母（约 4098 行 `autoQuestionNum`） | 分母 = 单选/多选/判断的可自动作答题数 | 计入填空题 |
+> | `collectExamQuestions()` 约 1177~1213 行 | 考试/作业页的**另一套**解析器，同样 862 行那句 `continue` 跳填空 | 同一处改造，**但考试页只读探针红线不变** |
+>
+> ⚠️ **两个未决前提**（都靠真机取证，不能猜）：
+> ① 章节测验页填空的 input 选择器与 name 规则（用
+> [../src/tools/page-probe/page-probe.js](../src/tools/page-probe/page-probe.js) 在真实页采）；
+> ② 填空题**是否计入自动提交**（作业提交前是否要等填空写完）。
+>
+> 💡 **可复用的现成实现**：**考试端模块 `src/modules/exam.v1.12.9.js` 已经实现了填空题/简答题**
+> —— 用页面自己的 UEditor 实例写入（`answerEditor<题号><空号>`），
+> 并且 AI 提示词已经区分「填空题：每个空给一个尽量简短的答案」。
+> 但那是**考试页的 UEditor 结构**，与章节测验页的普通 input **不是一回事**，
+> 代码可借鉴（提示词与失败兜底），**DOM 不可照抄**。
+
 ### P2 — 视觉兜底（再迭代）
 
 - 触发条件：DOM 解析不出题目（`questionList` 为空）或题型无法自动作答；
