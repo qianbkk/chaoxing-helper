@@ -9,7 +9,7 @@
 #     2026-12-21 17:00~17:20 实测（发 v1.13.5 之后连续三轮）：
 #
 #       节点                        @main 实际返回的 @version      @v1.13.5（不可变 tag）
-#       fastly.jsdelivr.net         **1.13.5-AI ✅（purge 后立刻前进）**  1.13.5-AI ✅
+#       fastly.jsdelivr.net         **1.13.5-AI ✅（purge 后最先跟上）**  1.13.5-AI ✅
 #       cdn.jsdelivr.net            1.13.4-AI ❌（purge 后 age 归零，解析仍给旧 commit）
 #       testingcf.jsdelivr.net      1.13.4-AI ❌
 #       gcore.jsdelivr.net          1.13.4-AI ❌（连发 6 轮 × 25 s，age 一直涨 → 边缘不刷新）
@@ -18,9 +18,9 @@
 #     关键观察：**五个节点都已经能取到不可变的 @v1.13.5**（说明各区域都同步到了新 tag），
 #     差的只是「可变引用（@main / @latest）→ 具体 commit」这一步在各边缘缓存里滞后，
 #     而且官方 purge 接口**只能刷 CF 与 FY 两层**（见 src/tools/purge-cdn.cjs 顶部注释）：
-#       · purge 之后 **fastly（FY）立刻前进** ⇒ 它既被 purge 覆盖、解析缓存也肯刷新；
+#       · purge 之后 **fastly（FY）最先跟上** ⇒ 它既被 purge 覆盖、解析缓存也肯刷新；
 #       · cdn（CF）purge 后 age 归零（确实被刷了），但解析仍指向旧 commit ⇒ 刷不到「引用→commit」那层。
-#     ⇒ 唯一被实测证明「发版 + purge ⇒ 立刻前进」的节点是 **fastly.jsdelivr.net**。
+#     ⇒ 唯一被实测证明「发版 + purge ⇒ 最先跟上」的节点是 **fastly.jsdelivr.net**。
 #
 #   【节点选择依据（2026-12-21 直连实测，各 5 轮）】
 #     节点                        成功率      平均延迟
@@ -29,8 +29,14 @@
 #     testingcf.jsdelivr.net      5/5       1,989 ms
 #     gcore.jsdelivr.net          5/5       3,741 ms
 #     fastly.jsdelivr.net         5/5       7,558 ms（含一次 20.5 s 离群值）
-#     fastly 延迟最高，但它是**唯一**能在发版后立刻把新版本送到用户手里的节点；
+#     fastly 延迟最高，但它是**实测最先跟上**的节点；
 #     更新是后台动作，几秒延迟可接受，而「更新停滞」是不可接受的。
+#
+#   【⚠️ 补充实测（2026-12-21 17:00~17:30）：「最先跟上」≠「秒级到达」】
+#     边缘缓存是**按 POP 分**的 —— 发完 v1.13.6 后连续 15 分钟观测 fastly@main，
+#     某个 POP 仍返回上一版（Age 一路涨到 1,600 s 以上）。
+#     ⇒ 实测的更新滞后是**「几十分钟」量级，不是秒级**；
+#     想立刻拿到最新版，用安装地址的不可变 tag 路径重装一次。
 #
 #   【这一版只动元数据的三个 URL】
 #     gcore.jsdelivr.net → fastly.jsdelivr.net（ref 仍是 @main，路径不变）

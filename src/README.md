@@ -76,7 +76,7 @@ src/baseline/chaoxing-helper.base.js
   同样不跟着 push 走（2026-12-21 17:00~17:20 发完 v1.13.5 连测三轮：fastly 的 `@main` 返回
   1.13.5-AI ✅，而 `cdn` / `testingcf` / `gcore` / `jsd` 全停在 1.13.4-AI ❌；五个节点都取得到
   不可变的 `@v1.13.5`，差的只是「可变引用 → 具体 commit」这层边缘缓存，官方 purge 只刷得到
-  CF / FY 两层 ⇒ **purge 之后只有 fastly 立刻前进**）。
+  CF / FY 两层 ⇒ **purge 之后只有 fastly 最先跟上**）。
   **安装地址不走这里** —— 用 `gcore` 的**不可变 tag 路径**
   （`https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.6/dist/chaoxing-helper.user.js`）——
   **安装地址与更新通道是两个角色**（安装要「内容确定」，更新要「会前进」）；
@@ -255,7 +255,7 @@ src/baseline/chaoxing-helper.base.js
    `jsd.onmicrosoft.cn@latest` 停在 **1.12.6**（2026-12-21 16:30 逐节点实测）—— `@latest` 是
    **标签别名**，解析结果走另一套边缘缓存（TTL 最长 12 小时），官方 purge 刷不到 gcore / 大陆镜像
    两层接入 ⇒ 用户会**永远升不到新版本**。详见 README §3 与 `docs/安装与自动更新.md` §4。
-   ⚠️ **节点必须是 `fastly`**（v1.13.6 起）：实测只有 fastly 的 `@main` 在 purge 后**立刻前进**，
+   ⚠️ **节点必须是 `fastly`**（v1.13.6 起）：实测只有 fastly 的 `@main` 在 purge 后**最先跟上**，
    `gcore` / `cdn` / `testingcf` / 大陆镜像的 `@main` 实测仍停在上一版。
    **安装地址**走 `gcore` 的不可变 tag 路径（`@vX.Y.Z`，内容确定，不会装到上一版）——
    ⚠️ **安装地址与更新通道是两个角色**，别写成同一个。

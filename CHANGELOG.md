@@ -25,7 +25,7 @@ v1.13.5 把 ref 从 `@latest` 换成 `@main`，治好了「标签别名解析缓
 
    | 节点 | `@main` 实际返回的 `@version` | `@v1.13.5`（不可变 tag） |
    |---|---|---|
-   | **`fastly.jsdelivr.net`** | **1.13.5-AI ✅**（purge 后立刻前进） | 1.13.5-AI ✅ |
+   | **`fastly.jsdelivr.net`** | **1.13.5-AI ✅**（purge 后最先跟上） | 1.13.5-AI ✅ |
    | `cdn.jsdelivr.net` | 1.13.4-AI ❌（purge 后 age 归零，解析仍给旧 commit） | 1.13.5-AI ✅ |
    | `testingcf.jsdelivr.net` | 1.13.4-AI ❌ | 1.13.5-AI ✅ |
    | `gcore.jsdelivr.net` | 1.13.4-AI ❌（连发 6 轮 × 25 s，age 一直涨 → 边缘不刷新） | 1.13.5-AI ✅ |
@@ -33,9 +33,9 @@ v1.13.5 把 ref 从 `@latest` 换成 `@main`，治好了「标签别名解析缓
 
    **关键观察**：**五个节点都已经能取到不可变的 `@v1.13.5`**（说明各区域都同步到了新 tag），
    差的只是「**可变引用（`@main` / `@latest`）→ 具体 commit**」这一步在各边缘缓存里滞后；
-   而官方 purge 接口**只能刷到 CF 与 FY 两层** ⇒ purge 之后**只有 fastly 立刻前进**
+   而官方 purge 接口**只能刷到 CF 与 FY 两层** ⇒ purge 之后**只有 fastly 最先跟上**
    （它既被 purge 覆盖、解析缓存也肯刷新；cdn 被 purge 后 age 归零，但解析仍指向旧 commit）。
-   ⇒ **唯一被实测证明「发版 + purge ⇒ 立刻前进」的节点是 `fastly.jsdelivr.net`**。
+   ⇒ **唯一被实测证明「发版 + purge ⇒ 最先跟上」的节点是 `fastly.jsdelivr.net`**。
 3. **节点选择依据（2026-12-21 直连实测，各 5 轮）**
 
    | 节点 | 成功率 | 平均延迟 | 说明 |
@@ -46,8 +46,13 @@ v1.13.5 把 ref 从 `@latest` 换成 `@main`，治好了「标签别名解析缓
    | `gcore.jsdelivr.net` | 5/5 | 3,741 ms | v1.13.5 用的节点，`@main` 实测不前进 |
    | **`fastly.jsdelivr.net`** | 5/5 | **7,558 ms**（含一次 20.5 s 离群值） | ✅ **当前更新通道节点** |
 
-   ⇒ fastly 延迟最高，但它是**唯一**能在发版后立刻把新版本送到用户手里的节点；
+   ⇒ fastly 延迟最高，但它是**实测最先跟上**的节点；
    **更新是后台动作，几秒延迟可接受，而「更新停滞」不可接受**。
+   ⚠️ **但「最先跟上」不等于「秒级到达」**（2026-12-21 17:00~17:30 补充实测）：
+   边缘缓存是**按 POP 分**的 —— 发完 v1.13.6 后连续 15 分钟观测 `fastly@main`，
+   某个 POP 仍返回上一版（`Age` 一路涨到 1,600 s 以上）。
+   ⇒ 实测的更新滞后是**「几十分钟」量级，不是秒级**；
+   想立刻拿到最新版，用安装地址的不可变 tag 路径重装一次。
 4. **安装地址不变**：仍是 `gcore` 的**不可变 tag 路径**
    `https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.6/dist/chaoxing-helper.user.js`
    —— ⚠️ **安装地址与更新通道是两个角色，别混为一谈**：
@@ -135,7 +140,7 @@ v1.13.2 把更新通道换到了 `gcore.jsdelivr.net`，当时的判断是「`gc
 > ⚠️ **更正（v1.13.6）**：本版「换成 `@main` 就会前进」的结论**只对了一半** ——
 > **`@main` 能不能前进还取决于节点**。2026-12-21 17:00~17:20 发完 v1.13.5 连测三轮：
 > `gcore` 的 `@main` 停在 **1.13.4-AI**（与 `cdn` / `testingcf` / `jsd` 一样），
-> 只有 **`fastly` 的 `@main` 返回 1.13.5-AI**（purge 后立刻前进）
+> 只有 **`fastly` 的 `@main` 返回 1.13.5-AI**（purge 后最先跟上）
 > ⇒ **v1.13.6 把更新通道的节点换成了 `fastly`**。
 > 本版以下的原始描述**原样保留**（历史记录），未被改写。
 
@@ -572,7 +577,7 @@ v1.13.2 把更新通道换到了 `gcore.jsdelivr.net`，当时的判断是「`gc
     `node src/tools/purge-cdn.cjs` 也刷不到它（那个工具只覆盖 Cloudflare + Fastly）。
   - ⇒ **推 tag 之后想立刻拿到新版，装 `cdn.jsdelivr.net` 的 `@vX.Y.Z` 固定路径**
     （`https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.0/dist/chaoxing-helper.user.js`），
-    别指望镜像的 `@latest` 立刻前进。
+    别指望镜像的 `@latest` 最先跟上。
 
 **⚠️ 未验证（必须说清楚）**
 
