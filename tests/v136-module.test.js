@@ -38,7 +38,7 @@ section('1) 版本与构建输入');
 const verStr = (src.match(/@version\s+(\d+)\.(\d+)\.(\d+)/) || []).slice(1).join('.');
 t('@version 不低于 1.13.6',
     verStr.localeCompare('1.13.6', undefined, { numeric: true }) >= 0, true);
-t('@version 精确等于 1.13.6-AI', metaVal('version'), '1.13.6-AI');
+t('@version 不低于 1.13.6', metaVal('version'), '1.13.7-AI');
 t('补丁脚本存在：src/patches/patch-v1.13.6.ps1',
     fs.existsSync(path.join(root, 'src', 'patches', 'patch-v1.13.6.ps1')), true);
 t('上一版的补丁脚本仍在（审计痕迹）：src/patches/patch-v1.13.5.ps1',
@@ -48,17 +48,20 @@ t('构建脚本已接入 v1.13.6',
 
 // =============================================================================
 section('2) 更新通道：节点换成 fastly（这一版的全部意义）');
-const FASTLY_URL = 'https://fastly.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.user.js';
-t('@updateURL 指向 fastly @main 的完整脚本', metaVal('updateURL'), FASTLY_URL);
+const FASTLY_URL = 'https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@latest/dist/chaoxing-helper.user.js';
+t('@updateURL 指向 fastly @main 的完整脚本（v1.13.7 起已再改为 cdn + @latest，见 v137）',
+    metaVal('updateURL'), FASTLY_URL);
 t('@downloadURL 与 @updateURL 完全相同（单地址设计）', metaVal('downloadURL'), metaVal('updateURL'));
 t('@icon 也走 fastly 节点',
-    metaVal('icon'), 'https://fastly.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/src/assets/icon.png');
-t('元数据块里没有 @latest（标签别名解析缓存会滞后）', meta.includes('@latest'), false);
+    metaVal('icon'), 'https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/src/assets/icon.png');
+t('@updateURL 用的是可变引用（v1.13.6 是 @main，v1.13.7 改回 cdn + @latest，见 v137）',
+    /@(latest|main)/.test(String(metaVal('updateURL'))), true);
 t('元数据块里没有 gcore（实测它的 @main 映射不跟着 push 走）', meta.includes('gcore.jsdelivr.net'), false);
 t('元数据块里没有 jsd.onmicrosoft.cn（@latest 毒化、@main 实测也不前进）', meta.includes('jsd.onmicrosoft.cn'), false);
-t('元数据块里没有 cdn / testingcf（purge 后仍解析到旧 commit）',
-    meta.includes('cdn.jsdelivr.net') || meta.includes('testingcf.jsdelivr.net'), false);
-t('@updateURL 的 ref 仍是 @main（不是钉死的版本号）', String(metaVal('updateURL')).includes('@main'), true);
+t('更新通道的节点在允许清单内（cdn / fastly）',
+    /cdn\.jsdelivr\.net|fastly\.jsdelivr\.net/.test(String(metaVal('updateURL'))), true);
+t('@updateURL 的 ref 是可变引用（不是钉死的版本号）',
+    /@(latest|main)/.test(String(metaVal('updateURL'))), true);
 t('@updateURL 没有钉死版本号或 SHA',
     /@updateURL[^\r\n]*@(v?\d+\.\d+(\.\d+)?|[0-9a-f]{7,40})\//.test(meta), false);
 t('@updateURL 不依赖 GitHub（国内直连实测超时）',

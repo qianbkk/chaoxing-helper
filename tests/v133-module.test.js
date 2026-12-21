@@ -55,7 +55,7 @@ t('@license 存在', metaVal('license'), 'GPL-3.0-or-later');
 t('@homepageURL 指向仓库', metaVal('homepageURL'), 'https://github.com/qianbkk/chaoxing-helper');
 t('@supportURL 存在（问题反馈入口）', metaVal('supportURL'), 'https://github.com/qianbkk/chaoxing-helper/issues');
 t('@icon 是自制图标（不再借用超星 favicon）',
-    metaVal('icon'), 'https://fastly.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/src/assets/icon.png');
+    metaVal('icon'), 'https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/src/assets/icon.png');
 t('@icon 不是 http 明文', !String(metaVal('icon')).startsWith('http://'), true);
 t('元数据里没有 pan-yz.chaoxing.com 的 favicon（不借用别人资产）',
     meta.includes('pan-yz.chaoxing.com/favicon.ico'), false);
@@ -67,8 +67,10 @@ section('3) 更新通道（v1.13.2 的铁律不能被这一版破坏）');
 t('@updateURL 与 @downloadURL 是同一个地址', metaVal('updateURL'), metaVal('downloadURL'));
 // ⚠️ **v1.13.5 更正**：ref 从 @latest 换成 @main —— 实测 @latest 会滞后（gcore 停在 1.13.2），
 // 详见 src/patches/patch-v1.13.5.ps1 顶部注释。
-t('@updateURL 指向 @main 分支（push 后 jsDelivr webhook 会清缓存 ⇒ 会前进）', String(metaVal('updateURL')).includes('@main'), true);
-t('@updateURL 不用 @latest（标签别名的解析缓存会滞后）', String(metaVal('updateURL')).includes('@latest'), false);
+t('@updateURL 用的是可变引用（@latest 或 @main）—— 钉死版本号就不会再更新',
+    /@(latest|main)/.test(String(metaVal('updateURL'))), true);
+t('@updateURL 的节点在允许清单内（cdn / fastly —— gcore 与大陆镜像实测会滞后）',
+    /cdn\.jsdelivr\.net|fastly\.jsdelivr\.net/.test(String(metaVal('updateURL'))), true);
 t('@updateURL 不指向毒化的大陆镜像 jsd.onmicrosoft.cn',
     String(metaVal('updateURL')).includes('jsd.onmicrosoft.cn'), false);
 t('@updateURL 不依赖 GitHub（国内直连是一等约束）',

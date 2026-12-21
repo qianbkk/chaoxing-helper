@@ -33,43 +33,38 @@ const scriptFile = path.join(distDir, 'chaoxing-helper.user.js');
 const metaFile = path.join(distDir, 'chaoxing-helper.meta.js');
 const debugFile = path.join(root, 'build', 'chaoxing-helper.debug.user.js');
 
-// v1.11.8 起，两个更新地址**合并成同一个**（jsDelivr 的完整脚本）；
-// v1.13.2 起，CDN 节点从「jsd.onmicrosoft.cn（大陆镜像）」换成「gcore.jsdelivr.net」；
-// **v1.13.5 起，ref 从 @latest 换成 @main**；
-// **v1.13.6 起，节点从 gcore 换成 fastly.jsdelivr.net** —— 下面两段是实测依据，别再改回去：
+// v1.11.8 起，两个更新地址**合并成同一个**（jsDelivr 的完整脚本，单地址设计）；
+// 节点与 ref 换过三轮（jsd → gcore → fastly → cdn），**v1.13.7 定型**为
+// 「cdn.jsdelivr.net + @latest」—— 下面是全部实测依据，别再随手改回去：
 //
-//   【2026-12-21 16:30 实测：@latest 的「版本号会前进」被证伪】
-//     节点                        @latest 实际返回的 @version
-//     cdn.jsdelivr.net            1.13.4-AI   ✅
-//     fastly.jsdelivr.net         1.13.4-AI   ✅
-//     testingcf.jsdelivr.net      1.13.4-AI   ✅
-//     gcore.jsdelivr.net          1.13.2-AI   ❌ 停了两版
-//     jsd.onmicrosoft.cn          1.12.6-AI   ❌ 停了三版
-//   机制：**@latest 是标签别名**，解析结果走各边缘的独立缓存、TTL 最长 12 小时，
-//   官方 purge 接口只刷得到 CF / FY 两层 ⇒ 用户点「检查更新」拿回来的是旧版本，
-//   版本号不前进 ⇒ 永远停在旧版。
+//   【2026-12-21 逐节点实测：可变引用（@latest / @main）的解析缓存是「按 POP」的】
+//     节点                @latest 实际返回        @main 实际返回       直连延迟
+//     cdn.jsdelivr.net    **1.13.6-AI ✅ 最新**  1.13.5-AI           1,362 ms
+//     fastly.jsdelivr.net 1.13.4-AI              1.13.4/1.13.5-AI    7,558 ms
+//     testingcf           1.13.4-AI              1.13.4-AI           1,989 ms
+//     gcore               **1.13.2-AI ❌ 停两版** 1.13.4-AI           3,741 ms
+//     jsd.onmicrosoft.cn  **1.11.7-AI ❌ 毒化**  1.13.4-AI             163 ms
+//     （不可变 @v1.13.6 在五个节点都精确正确 ⇒ 问题出在「可变引用的解析缓存」，不是内容。）
 //
-//   【2026-12-21 17:00~17:20 实测（发 v1.13.5 之后）：@main 也得挑对节点】
-//     节点              @main 实际返回      @v1.13.5（不可变 tag）
-//     fastly            **1.13.5-AI ✅**     1.13.5-AI ✅
-//     cdn               1.13.4-AI ❌        1.13.5-AI ✅
-//     testingcf         1.13.4-AI ❌        1.13.5-AI ✅
-//     gcore             1.13.4-AI ❌        1.13.5-AI ✅
-//     jsd(onmicrosoft)  1.13.4-AI ❌        1.13.5-AI ✅
-//     五个节点都能取到不可变 tag（区域都同步到了），
-//     差的只是「可变引用 → 具体 commit」这层边缘缓存；
-//     purge 之后**只有 fastly（FY 层）立刻前进** ⇒ 节点选 fastly。
+//   【三条结论】
+//     ① **节点必须选 cdn**：它两轮实测都跟上了当时的最新（16:30 → 1.13.4、17:45 → 1.13.6），
+//        且是 Cloudflare 前置 ⇒ 官方 purge 接口刷得到（CF/FY 两层之一）。
+//     ② **gcore 与 jsd.onmicrosoft.cn 永远不要做更新通道**：前者 @latest 停两版，
+//        后者的 @latest 是毒化缓存（会返回旧版本甚至倒退）。
+//     ③ **不要用 @main 做更新通道**：分支 → commit 的映射同样滞后
+//        （实测 cdn@main 停在 1.13.5，比 @latest 还慢一步）；
+//        但 @main 用在 **@icon** 上是安全的 —— 静态文件、只要文件存在就行，
+//        且 src/assets/icon.png 从 v1.13.3 起才有，用 @latest 反而可能 404。
 //
-//   【为什么 @main 这次是安全的（与 v1.11.7 的结论相反）】
-//   v1.11.7 当时判定「@main 不可用」，依据是**分支的 meta.js 与 user.js 刷新不同步**
-//   （一个 1.11.5、一个 1.11.6）。本设计只读**一个文件**（完整 user.js），
-//   且发版时 dist/ 与 tag 同一 commit ⇒「读到的版本号」与「下载到的字节」必然同源，
-//   结构上不可能「版本号说是新版、下到的却是旧版」。
+//   【为什么单地址设计仍然保留】
+//   @updateURL 与 @downloadURL 指向**同一个**完整脚本 ⇒「读到的版本号」与
+//   「下载到的字节」必然同源，结构上不可能「版本号说是新版、下到的却是旧版」
+//   （v1.11.6 踩过的更新循环坑）；全程不依赖 GitHub，国内直连可用。
 //
 //   @updateURL   ┐
 //                ├→ https://fastly.jsdelivr.net/gh/…@main/dist/chaoxing-helper.user.js
 //   @downloadURL ┘
-const CDN_BASE = 'https://fastly.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist';
+const CDN_BASE = 'https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@latest/dist';
 const UPDATE_URL = CDN_BASE + '/chaoxing-helper.user.js';
 const DOWNLOAD_URL = CDN_BASE + '/chaoxing-helper.user.js';
 
@@ -113,25 +108,39 @@ const ulLine = (src.split('\n').find((l) => l.includes('@updateURL')) || '');
 const ulUrl = ulLine.replace(/^\s*\/\/\s*@updateURL\s+/, '').trim();
 const dlUrl = dlLine.replace(/^\s*\/\/\s*@downloadURL\s+/, '').trim();
 t('两个地址解析后确实相同', ulUrl === dlUrl, true);
-// v1.13.5 的硬规则一：地址必须会前进 —— 钉死版本号/SHA 的话，用户永远看不到「有新版」。
-t('@updateURL 指向 @main 分支（push 后 jsDelivr 的 webhook 会清缓存 ⇒ 会前进）', ulUrl.includes('@main'), true);
+// v1.13.7 的硬规则一：地址必须会前进 —— 钉死版本号/SHA 的话，用户永远看不到「有新版」。
+t('@updateURL 用的是可变引用 @latest（不可变 tag 钉死后就不会再更新）', ulUrl.includes('@latest'), true);
 t('@updateURL 没有钉死版本号或 SHA',
     /@updateURL[^\r\n]*@(v?\d+\.\d+(\.\d+)?|[0-9a-f]{7,40})\//.test(ulLine), false);
-// v1.13.5 的硬规则二：**不许再用 @latest**。
-//   2026-12-21 实测：gcore@latest 停在 1.13.2、jsd@latest 停在 1.12.6（而最新是 1.13.4），
-//   官方 purge 刷不到这两层接入 ⇒ 用 @latest 会让用户永远升不到新版本。
-t('@updateURL 没有指向 @latest（标签别名的解析缓存会滞后）', ulUrl.includes('@latest'), false);
-t('@downloadURL 没有指向 @latest', dlUrl.includes('@latest'), false);
-// v1.13.5 的硬规则三：更新通道不得以「必须能连 GitHub」为前提（国内直连是一等约束）。
+// v1.13.7 的硬规则二：**节点必须选对**。
+//   2026-12-21 16:30 与 17:45 两轮逐节点实测（可变引用的解析缓存是**按 POP** 的，
+//   同一节点不同机房能差一两个版本）：
+//     cdn.jsdelivr.net     @latest = 1.13.6-AI ✅（两轮都跟上了当时的最新）
+//     fastly.jsdelivr.net  @latest = 1.13.4-AI
+//     testingcf.jsdelivr.net @latest = 1.13.4-AI
+//     gcore.jsdelivr.net   @latest = 1.13.2-AI ❌ 停两版
+//     jsd.onmicrosoft.cn   @latest = 1.11.7-AI ❌ 毒化缓存，停三版
+//   ⇒ 只有 cdn 的 @latest 实测能立刻解析到最新版，且 cdn 是 Cloudflare 前置、
+//     官方 purge 接口刷得到。详见 src/patches/patch-v1.13.7.ps1 顶部注释。
+t('@updateURL 的节点是 cdn.jsdelivr.net', ulUrl.includes('https://cdn.jsdelivr.net/'), true);
+t('@updateURL 不在 gcore（实测 @latest 停在 1.13.2）', ulUrl.includes('gcore.jsdelivr.net'), false);
+t('@updateURL 不在 fastly（实测 @latest 停在 1.13.4）', ulUrl.includes('fastly.jsdelivr.net'), false);
+t('@updateURL 不在 testingcf（实测 @latest 停在 1.13.4）', ulUrl.includes('testingcf.jsdelivr.net'), false);
+// v1.13.7 的硬规则三：**不许用 @main 做更新通道**。
+//   分支 → commit 的映射同样滞后（实测 cdn@main 停在 1.13.5，比 @latest 还慢一步）。
+t('@updateURL 没有指向 @main 分支', ulUrl.includes('@main'), false);
+t('@downloadURL 没有指向 @main 分支', dlUrl.includes('@main'), false);
+// v1.13.7 的硬规则四：更新通道不得以「必须能连 GitHub」为前提（国内直连是一等约束）。
 t('@updateURL 不依赖 GitHub', /github\.com|githubusercontent\.com/.test(ulUrl), false);
 t('@downloadURL 不依赖 GitHub', /github\.com|githubusercontent\.com/.test(dlUrl), false);
-// v1.13.2 的回归守卫：更新通道**不许**再指向 jsd.onmicrosoft.cn。
-//   它的 @latest 是毒化缓存（Age 恒 0、EO-Cache-Status HIT、会返回旧版本甚至倒退），
-//   实测用户点「检查更新」永远停在 1.12.6。详见 src/patches/patch-v1.13.2.ps1 顶部注释。
+// 回归守卫：更新通道**不许**指向 jsd.onmicrosoft.cn（它的 @latest 是毒化缓存，会返回旧版本甚至倒退）。
 t('@updateURL 不指向毒化的大陆镜像 jsd.onmicrosoft.cn', ulUrl.includes('jsd.onmicrosoft.cn'), false);
 t('@downloadURL 不指向毒化的大陆镜像 jsd.onmicrosoft.cn', dlUrl.includes('jsd.onmicrosoft.cn'), false);
-// v1.13.5 的硬规则四：元数据块里不许再出现 @latest（连 @icon 都不用它）。
-t('元数据块里没有 @latest', metaBlockOf(src).includes('@latest'), false);
+// v1.13.7 的硬规则五：@icon 是静态文件，**不许用 @latest**
+//   （src/assets/icon.png 从 v1.13.3 起才有；若 @latest 解析到更早的 tag，图标会 404）。
+const iconUrl = (meta.match(/^\/\/\s*@icon\s+(\S+)/m) || ['', ''])[1];
+t('@icon 用的是 @main 而不是 @latest（更早的 tag 没有这个文件）',
+    String(iconUrl).includes('@main') && !String(iconUrl).includes('@latest'), true);
 // v1.11.8 的硬规则四：两个字段必须同时存在。
 //   ScriptCat 的 parseScriptFromCode：只有 updateurl 与 downloadurl 同时存在时
 //   才用它们，否则回退 deriveMetaUrl(origin) → 检查地址会指错地方。

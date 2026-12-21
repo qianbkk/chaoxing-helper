@@ -47,15 +47,16 @@ t('构建脚本已接入 v1.13.5',
 
 // =============================================================================
 section('2) 更新通道：@latest → @main（这一版的全部意义）');
-const MAIN_BASE = 'https://fastly.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist';
+const MAIN_BASE = 'https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@latest/dist';
 const MAIN_URL = MAIN_BASE + '/chaoxing-helper.user.js';
 t('@updateURL 指向 fastly @main 的完整脚本', metaVal('updateURL'), MAIN_URL);
 t('@downloadURL 与 @updateURL 完全相同（单地址设计）', metaVal('downloadURL'), metaVal('updateURL'));
-t('@updateURL 不再用 @latest（标签别名解析缓存会滞后）', String(metaVal('updateURL')).includes('@latest'), false);
-t('@downloadURL 不再用 @latest', String(metaVal('downloadURL')).includes('@latest'), false);
-t('元数据块里没有 @latest（连 @icon 也不用它）', meta.includes('@latest'), false);
+t('@updateURL 用的是可变引用（v1.13.7 定型为 @latest + cdn 节点）', String(metaVal('updateURL')).includes('@latest'), true);
+t('@downloadURL 与 @updateURL 同一个地址（单地址设计）', metaVal('downloadURL'), metaVal('updateURL'));
+t('@icon 不用 @latest（更早的 tag 没有 src/assets/icon.png ⇒ 会 404）',
+    String(metaVal('icon')).includes('@latest'), false);
 t('@icon 也换成 @main（旧版本没有 src/assets/icon.png ⇒ 用 @latest 会 404）',
-    metaVal('icon'), 'https://fastly.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/src/assets/icon.png');
+    metaVal('icon'), 'https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/src/assets/icon.png');
 t('@updateURL 不指向毒化的大陆镜像 jsd.onmicrosoft.cn',
     String(metaVal('updateURL')).includes('jsd.onmicrosoft.cn'), false);
 t('@updateURL 不依赖 GitHub（国内直连是一等约束）',

@@ -49,7 +49,7 @@ t('能力清单文档在：docs/设置界面能力清单.md',
     fs.existsSync(path.join(root, 'docs', '设置界面能力清单.md')), true);
 
 // =============================================================================
-section('2) 更新通道：换到 fastly.jsdelivr.net');
+section('2) 更新通道：换到 cdn.jsdelivr.net + @latest（v1.13.7 定型）');
 // 背景（2026-12-21 实测，见 src/patches/patch-v1.13.2.ps1 顶部注释）：
 //   jsd.onmicrosoft.cn 的 @latest 是毒化缓存（Age 恒 0、EO-Cache-Status HIT、
 //   同一小时内返回过 1.11.7 与 1.12.6 —— 会倒退），
@@ -61,19 +61,19 @@ section('2) 更新通道：换到 fastly.jsdelivr.net');
 //   官方 purge 刷不到 gcore / 大陆镜像这两层接入 ⇒ 用 @latest 用户永远升不到新版本。
 //   @main（分支）有 GitHub webhook 失效机制 ⇒ push 后几分钟内前进。详见
 //   src/patches/patch-v1.13.5.ps1 顶部注释与 tests/release-meta.test.js。
-const NEW_BASE = 'https://fastly.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist';
+const NEW_BASE = 'https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@latest/dist';
 const ulLine = (src.split('\n').find((l) => l.includes('@updateURL')) || '');
 const dlLine = (src.split('\n').find((l) => l.includes('@downloadURL')) || '');
 const ulUrl = ulLine.replace(/^\s*\/\/\s*@updateURL\s+/, '').trim();
 const dlUrl = dlLine.replace(/^\s*\/\/\s*@downloadURL\s+/, '').trim();
 
-t('@updateURL 指向 fastly 的 @main 完整脚本', ulUrl, NEW_BASE + '/chaoxing-helper.user.js');
+t('@updateURL 指向 cdn 的 @latest 完整脚本', ulUrl, NEW_BASE + '/chaoxing-helper.user.js');
 t('@downloadURL 指向同一个地址（铁律一：单地址，检查与下载不可能错配）', dlUrl, ulUrl);
 t('两个字段都存在', !!(ulLine && dlLine), true);
 // 铁律二：地址必须会前进
-t('用的是 @main（push 后 jsDelivr webhook 会清缓存 ⇒ 会前进）', ulUrl.includes('@main'), true);
+t('用的是 @latest（可变引用 ⇒ 会前进；不可变 tag 钉死后就不再更新）', ulUrl.includes('@latest'), true);
 t('没有钉死版本号或 SHA', /@(v?\d+\.\d+(\.\d+)?|[0-9a-f]{7,40})\//.test(ulUrl), false);
-t('不再用 @latest（标签别名解析缓存会滞后，实测停在旧版）', ulUrl.includes('@latest'), false);
+t('不用 @main（分支→commit 映射同样滞后，实测 cdn@main 停在 1.13.5）', ulUrl.includes('@main'), false);
 // 铁律三：不以「必须能连 GitHub」为前提
 t('不依赖 GitHub', /github\.com|githubusercontent\.com/.test(ulUrl), false);
 // 回归守卫：不许再指向毒化的大陆镜像
