@@ -8,7 +8,7 @@
 // =============================================================================
 const fs = require('fs');
 const path = require('path');
-const { versionOf, cmpVersion, panelHtmlOf, blockIndex, blockCount, blockHtml, hasId } = require('./helpers/panel');
+const { versionOf, cmpVersion, panelHtmlOf, blockIndex, blockCount, blockHtml, hasId, sliceModule } = require('./helpers/panel');
 
 const root = path.join(__dirname, '..');
 const file = path.join(root, 'dist', 'chaoxing-helper.user.js');
@@ -78,14 +78,22 @@ t('主按钮样式写成 .btn.unrival-primary（压得住 bootstrap）', /\.btn\
 // 直播/阅读/考试/高级与调试）
 t('设置中心 8 个分组各有一句说明', (panelHtml.match(/unrival-group-note/g) || []).length >= 8, true);
 // v1.13.0：改成「改动即时保存」，所以界面上要写明这一点 —— 不能笼统说「不用点保存」
-t('界面上写明改动即时保存', panelHtml.includes('即时保存'), true);
-t('引导句不再说「倍速要另外点保存」（已经改成即时保存）', panelHtml.includes('倍速要另外点「保存倍速」'), false);
+// v1.13.8：又改回**显式保存**（改完点「保存设置」才生效）⇒ 这一条跟着改
+t('界面上写明改动要点「保存设置」才生效', panelHtml.includes('保存设置'), true);
+t('界面上不再说「即时保存」（v1.13.8 起是显式保存）', panelHtml.includes('即时保存'), false);
+t('引导句不再说「倍速要另外点保存」', panelHtml.includes('倍速要另外点「保存倍速」'), false);
 t('开关说明出现多次（每个设置项都有一句说明）',
     (panelHtml.match(/unrival-cfg-desc/g) || []).length >= 27, true);
 // v1.13.2：可见主按钮**每个区块最多一个**（运行视图 1 个 = 进入设置；
 // 设置中心 1 个 = 导入并应用）—— v1.12.6 的约定「每个面板最多一个」保持
-t('可见主按钮每个区块最多一个', (panelHtml.match(/class="[^"]*\bbtn\b[^"]*unrival-primary/g) || []).length <= 2, true);
-t('旧保存按钮 6 个仍在 DOM 里（作为即时保存的兼容层）',
+// v1.13.8：设置栏多了「保存设置」这个主按钮（**另一个区块**）⇒ 共 3 个
+t('可见主按钮每个区块最多一个（运行视图「设置」/ 设置栏「保存设置」/ 备份区「导入并应用」）',
+    (panelHtml.match(/class="[^"]*\bbtn\b[^"]*unrival-primary/g) || []).length, 3);
+['unrivalOpenSettings', 'unrivalCfgSave', 'unrivalCfgDoImport'].forEach(id =>
+    t('主按钮各自只出现一次：' + id,
+        (panelHtml.match(new RegExp('id="' + id + '"[^>]*class="[^"]*unrival-primary', 'g')) || []).length
+        + (panelHtml.match(new RegExp('class="[^"]*unrival-primary[^"]*"[^>]*id="' + id + '"', 'g')) || []).length, 1));
+t('旧保存按钮 6 个仍在 DOM 里（作为显式保存的兼容层）',
     ['updateRateButton', 'saveCtButton', 'saveAiButton', 'saveWorkAutoButton', 'saveExButton', 'saveDbgButton']
         .every(id => panelHtml.includes("id=\"" + id + "\"") || panelHtml.includes("id='" + id + "'")), true);
 t('旧保存按钮所在的兼容层是隐藏的', /\.unrival-compat\s*\{[^}]*display:\s*none/.test(panelHtml), true);

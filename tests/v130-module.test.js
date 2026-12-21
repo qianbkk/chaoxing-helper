@@ -203,6 +203,9 @@ function buildSandbox(store) {
     els.unrivalCfgSavedAt = saved; els.unrivalCfgSummary = summary;
     els.unrivalOpenSettings = openBtn; els.unrivalCloseSettings = closeBtn;
     els.unrivalCfgIo = io; els.unrivalCfgText = ta;
+    // v1.13.8：显式保存模型 —— 顶栏那个「保存设置」按钮
+    const saveBtn = new El('a'); saveBtn.id = 'unrivalCfgSave';
+    els.unrivalCfgSave = saveBtn;
     ['unrivalCfgExport', 'unrivalCfgImport', 'unrivalCfgDoImport', 'unrivalCfgCopy', 'unrivalCfgIoClose', 'unrivalCfgReset']
         .forEach(id => { const e = new El('a'); e.id = id; els[id] = e; });
 
@@ -328,25 +331,33 @@ function buildSandbox(store) {
     t('摘要条渲染出来了', h.els.unrivalCfgSummary.children.length >= 9, true);
 }
 
-// 4.3 即时保存：改一个开关 → 触发旧保存处理器 → 写盘
+// 4.3 v1.13.8：改一个开关 → **不落盘**（显式保存模型）；点「保存设置」才落盘
 {
     const h = buildSandbox({});
     h.mod.settingsCenter.init();
     h.els.unrivalLiveAssist.checked = true;
     h.els.unrivalLiveAssist.dispatch('change');
-    t('改直播开关触发了旧保存处理器（saveExButton）', h.saverCalls.includes('saveExButton'), true);
-    t('直播开关已写盘', h.st.unrivalLiveAssist, '1');
-    t('顶栏出现「已保存」', h.els.unrivalCfgSavedAt.innerHTML.indexOf('已保存') === 0, true);
+    t('改动阶段不落盘（还没点保存）', h.st.unrivalLiveAssist, undefined);
+    t('改动阶段不触发旧保存处理器', h.saverCalls.includes('saveExButton'), false);
+    t('顶栏提示「有未保存的改动」', h.els.unrivalCfgSavedAt.innerHTML.indexOf('未保存') >= 0, true);
+    // 点「保存设置」
+    h.els.unrivalCfgSave.onclick({ preventDefault: () => { } });
+    t('点保存后触发了旧保存处理器（saveExButton）', h.saverCalls.includes('saveExButton'), true);
+    t('点保存后直播开关写盘了', h.st.unrivalLiveAssist, '1');
+    t('点保存后顶栏出现「已保存」', h.els.unrivalCfgSavedAt.innerHTML.indexOf('已保存') === 0, true);
 }
-// 4.4 即时保存：题库组改门槛 → 触发 saveCtButton
+// 4.4 v1.13.8：题库组改门槛 → 同样要点保存
 {
     const h = buildSandbox({});
     h.mod.settingsCenter.init();
     h.els.unrivalAccuracy.value = '90';
     h.els.unrivalAccuracy.dispatch('change');
-    t('改门槛触发了 saveCtButton', h.saverCalls.includes('saveCtButton'), true);
+    t('改动门槛不触发 saveCtButton', h.saverCalls.includes('saveCtButton'), false);
+    h.els.unrivalCfgSave.onclick({ preventDefault: () => { } });
+    t('点保存后触发了 saveCtButton', h.saverCalls.includes('saveCtButton'), true);
+    t('门槛写进了 unrivalaccuracy', h.st.unrivalaccuracy, 90);
 }
-// 4.5 即时保存：调试组 → saveDbgButton；作业组 → saveWorkAutoButton
+// 4.5 v1.13.8：调试组 → saveDbgButton；作业组 → saveWorkAutoButton
 {
     const h = buildSandbox({});
     h.mod.settingsCenter.init();
@@ -354,8 +365,33 @@ function buildSandbox(store) {
     h.els.unrivalDbgEnabled.dispatch('change');
     h.els.unrivalWorkAuto.checked = false;
     h.els.unrivalWorkAuto.dispatch('change');
-    t('改调试开关触发 saveDbgButton', h.saverCalls.includes('saveDbgButton'), true);
-    t('改作业自动作答触发 saveWorkAutoButton', h.saverCalls.includes('saveWorkAutoButton'), true);
+    t('改动阶段两个处理器都没被触发',
+        h.saverCalls.includes('saveDbgButton') || h.saverCalls.includes('saveWorkAutoButton'), false);
+    h.els.unrivalCfgSave.onclick({ preventDefault: () => { } });
+    t('点保存后触发 saveDbgButton', h.saverCalls.includes('saveDbgButton'), true);
+    t('点保存后触发 saveWorkAutoButton', h.saverCalls.includes('saveWorkAutoButton'), true);
+}
+// 4.6 v1.13.8：**风控五项必须真的落盘**（旧模型下它们改了等于白改 ——
+//     schema 里的 saver 是 saveAiButton，而那个处理器根本不写这五个键）
+{
+    const h = buildSandbox({});
+    h.mod.settingsCenter.init();
+    h.els.unrivalGuardRandomDelaySel.value = 'mid';
+    h.els.unrivalGuardPerQDelay.value = '7';
+    h.els.unrivalGuardDailyLimit.value = '30';
+    h.els.unrivalGuardWrongRate.value = '5';
+    h.els.unrivalGuardRealTime.checked = true;
+    h.els.unrivalGuardRandomDelaySel.dispatch('change');
+    h.els.unrivalGuardPerQDelay.dispatch('change');
+    h.els.unrivalGuardDailyLimit.dispatch('change');
+    h.els.unrivalGuardWrongRate.dispatch('change');
+    h.els.unrivalGuardRealTime.dispatch('change');
+    h.els.unrivalCfgSave.onclick({ preventDefault: () => { } });
+    t('随机延迟落盘了', h.st.unrivalGuardRandomDelay, 'mid');
+    t('每题间隔落盘了', h.st.unrivalGuardPerQDelay, 7);
+    t('每日时长上限落盘了', h.st.unrivalGuardDailyLimit, 30);
+    t('故意答错率落盘了', h.st.unrivalGuardWrongRate, 5);
+    t('1:1 时长模拟落盘了', h.st.unrivalGuardRealTime, '1');
 }
 
 // =============================================================================
@@ -412,7 +448,11 @@ t('一次性操作按钮（学习进度 / 激活挂机）都还在',
 t('设置中心有导入导出与恢复默认', ['unrivalCfgExport', 'unrivalCfgImport', 'unrivalCfgReset']
     .every(id => panelHtml.includes('id="' + id + '"')), true);
 t('设置中心带路由锚点（#/settings）', setCode.includes('#/settings'), true);
-t('设置中心写明「即时保存」', setCode.includes('即时保存'), true);
+// v1.13.8：模型从「即时保存」改回「显式保存」⇒ 界面与代码都要写明这一点
+t('设置中心写明「保存设置」按钮', setCode.includes('unrivalCfgSave'), true);
+t('设置中心对外提供 saveAll()（显式保存的入口）',
+    typeof buildSandbox({}).mod.settingsCenter.saveAll, 'function');
+t('设置中心不再调用 scrollIntoView（会连带滚动背后的页面）', setCode.includes('.scrollIntoView('), false);
 
 console.log('\n----------------------------------------');
 console.log(`结果: 通过 ${pass} 项，失败 ${fail} 项`);

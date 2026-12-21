@@ -5,8 +5,8 @@
 
 | | |
 |---|---|
-| 当前版本 | **v1.13.7-AI**（✅ 已打 tag `v1.13.7` / GitHub Release 已创建）｜v1.13.5 / v1.13.6 也已发布（更新通道反复定型的过渡版本，见 [§7](#7-版本历史)） |
-| 安装地址 | https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.7/dist/chaoxing-helper.user.js |
+| 当前版本 | **v1.13.8-AI**（✅ 已打 tag `v1.13.8` / GitHub Release 已创建）｜v1.13.5 / v1.13.6 / v1.13.7 也已发布（更新通道反复定型的过渡版本，见 [§7](#7-版本历史)） |
+| 安装地址 | https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.8/dist/chaoxing-helper.user.js |
 | 设置界面 | **本页浮层**（v1.13.2 起不再有独立设置页，见 [§1](#1-它做什么)） |
 | 更新方式 | 脚本已声明更新地址，在脚本管理器里点「检查更新」即可（版本号与下载用**同一个 CDN 地址**，全程走 CDN；**v1.13.7 起该地址是 `cdn` + `@latest`**，见 [§3](#3-自动更新怎么工作)） |
 | 脚本管理器 | **ScriptCat（脚本猫）**，见 [§2](#2-安装) |
@@ -82,12 +82,12 @@ isCat = GM_info.scriptHandler == 'ScriptCat';
 浏览器打开下面这个地址，脚本猫会接管 `.user.js` 并弹出安装页，点「安装」：
 
 ```
-https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.7/dist/chaoxing-helper.user.js
+https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.8/dist/chaoxing-helper.user.js
 ```
 
 > 必须通过 http(s) 打开才会触发安装；用 `file://` 打开只会被当成纯文本渲染。
 
-> 📌 **为什么安装地址用不可变 tag 路径（`@v1.13.7`），而不是 `@main` 也不是 `@latest`**：
+> 📌 **为什么安装地址用不可变 tag 路径（`@v1.13.8`），而不是 `@main` 也不是 `@latest`**：
 > - **`@main` 是可变引用** —— 它跟着 `main` 分支的 HEAD 走。
 >   新用户装脚本时按的是「当前这一刻 main 上是什么」，一旦你正在改 `main`、产物是半成品，
 >   用户就会装到半成品 ⇒ **安装地址必须钉死在某个已发布的 tag 上**。
@@ -100,7 +100,7 @@ https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.7/dist/chaoxing-help
 > 每个版本的 tag 安装地址见 [§7 版本历史](#7-版本历史) 与 Release 页。
 >
 > 📌 **两个地址角色不同，别混为一谈**（v1.13.7 起）：
-> - **安装地址** = `gcore` + **不可变 tag** `@v1.13.7` ⇒ 内容确定，与别名缓存无关；
+> - **安装地址** = `gcore` + **不可变 tag** `@v1.13.8` ⇒ 内容确定，与别名缓存无关；
 > - **更新通道** = `cdn` + **`@latest`** ⇒ 会前进（见 [§3](#3-自动更新怎么工作)）。
 >
 > 备用（永远指向当前正式版，但国内直连慢）：
@@ -228,7 +228,7 @@ curl 'http://127.0.0.1:8124/__log?tail=50'
 > 「节点选 `fastly`」与「ref 用 `@main`」都不再成立，**更新通道最终定型为
 > `cdn.jsdelivr.net` + `@latest`**（见下面 v1.13.7 那段）。本段原文保留作历史记录。
 >
-> **安装地址没换**：仍是 `gcore` 的**不可变 tag 路径**（v1.13.7 起是 `@v1.13.7`，
+> **安装地址没换**：仍是 `gcore` 的**不可变 tag 路径**（v1.13.8 起是 `@v1.13.8`，
 > 见 [§2.2](#22-装脚本)）—— 不可变路径既不受别名缓存滞后影响，也不受分支 HEAD 波动影响，
 > **与更新通道是两个角色**。
 >
@@ -259,7 +259,7 @@ curl 'http://127.0.0.1:8124/__log?tail=50'
 > ⚠️ **「两轮都跟得上」不等于「秒级到达」**：边缘缓存按 POP 分配，同一节点不同机房会差一两个版本，
 > 实测滞后仍是**「几十分钟」量级**。想立刻拿到最新版：用安装地址 `@v1.13.7` 重装一次。
 >
-> **安装地址没换**：仍是 `gcore` 的**不可变 tag 路径** `@v1.13.7`（见 [§2.2](#22-装脚本)）。
+> **安装地址没换**：仍是 `gcore` 的**不可变 tag 路径** `@v1.13.8`（见 [§2.2](#22-装脚本)）。
 
 ### 为什么两个字段用同一个地址
 
@@ -332,7 +332,7 @@ curl 'http://127.0.0.1:8124/__log?tail=50'
 > 单地址设计下两个字段指向同一个 URL，这种情况**结构上不会出现**。
 
 **安装地址**用 CDN 的**不可变版本号路径**（首次安装更快、且不会装到上一版）：
-`https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.7/dist/chaoxing-helper.user.js`
+`https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.8/dist/chaoxing-helper.user.js`
 备用是 GitHub Releases：
 `https://github.com/qianbkk/chaoxing-helper/releases/latest/download/chaoxing-helper.user.js`
 
@@ -391,7 +391,8 @@ chaoxing-helper/
 │   │   ├── patch-v1.13.4.ps1        ← v1.13.4：防检测与稳健性（A 档常备 + B 档 5 项可选开关）+ 设置项扩到 32 项
 │   │   ├── patch-v1.13.5.ps1        ← v1.13.5：更新通道 ref 换 @main（修 @latest 别名滞后）
 │   │   ├── patch-v1.13.6.ps1        ← v1.13.6：更新通道节点换 fastly（实测只有它 purge 后会最先跟上）
-│   │   └── patch-v1.13.7.ps1        ← v1.13.7：更新通道最终定型为 cdn.jsdelivr.net + @latest（只动元数据）
+│   │   ├── patch-v1.13.7.ps1        ← v1.13.7：更新通道最终定型为 cdn.jsdelivr.net + @latest（只动元数据）
+│   │   └── patch-v1.13.8.ps1        ← v1.13.8：设置中心显式保存 + 三个 bug 修复 + 考试端可拖动/开始暂停
 │   ├── modules/                     ← 整块注入脚本的独立模块源码（分「活源码」「历史快照」两组）
 │   │   ├── loghist.v1.10.js         ← 【活】运行日志按标签页会话化（patch-v1.10.0 读入）
 │   │   ├── autorun.v1.11.js         ← 【活】全程托管模式（patch-v1.11.0 读入）
@@ -483,6 +484,7 @@ chaoxing-helper/
 │   ├── v135-module.test.js          ← v1.13.5：更新通道 ref 换 @main / 元数据里不许再出现 @latest（32 断言）
 │   ├── v136-module.test.js          ← v1.13.6：更新通道节点换 fastly / 去掉元数据块后与 v1.13.5 逐字相同（34 断言）
 │   ├── v137-module.test.js          ← v1.13.7：更新通道定型为 cdn + @latest / 去掉元数据块后与 v1.13.6 产物逐字相同（35 断言）
+│   ├── v138-module.test.js          ← v1.13.8：显式保存模型 / 开关可点 / 考试组收起 / 考试端可拖动+开始暂停（63 断言）
 │   ├── helpers/                     ← 测试公用 helper（面板区块定位、版本比较）
 │   │   └── panel.js                 ← 按标题文字定位面板区块 + 版本比较（版本断言改成「不低于」，发版不再要改十几个文件）
 │   ├── workauto-module.test.js      ← 字体解密 + 自动作答（44 断言）
@@ -644,6 +646,7 @@ gh release create vX.Y.Z --title "vX.Y.Z" --notes "……" `
 | **v1.12.7-AI** | **2026-12-20** | **考试端按实测的真实答题页重做** —— 详情页和答题页是**两套题面 DOM**（根容器 class 相同、内部完全不同），旧策略「一道题都认不到」；新增 answerPage 策略（题块 `.questionLi[data=qid]`、选项行 `.stem_answer .answerBg` + 字母 `span[data]` + 正文 `.answer_p`）、填空/简答走页面 UEditor、翻页只点「下一题」（「下一步」是整卷预览，不点）、判「已选」只看字母 span 自己的 class（页面的 `aria-checked` 是服务端旧值）、点完回读 `#answer<qid>`。⚠️ **未单独发版** |
 | **v1.12.8-AI** | **2026-12-20** | **考试端「按实际情况处理」** —— 面板可控：**强制重答开关**（默认关；重考时服务端会带回上次答案，默认会整卷跳过）、**交卷限制读页面实际值**（`submitLimitTime` → `groupMinLimitTime`，不再写死 10 分钟）、**整卷预览页单独识别并停手**（不再误判「页面结构可能又变了」）。✅ 三个新特性已在真机（ScriptCat 真脚本）上验证生效。⚠️ **未单独发版** |
 | **v1.12.9-AI** | **2026-12-20** | **AI 不通时看得见 + 兜底可配 + 多供应商** —— ① **AI 失败原因进日志**：HTTP 状态码 + 服务端文案（起因：实测 MiniMax 返回 HTTP 429 / 2056「Token Plan 用量上限」，而日志只有「未能作答」四个字）；② **兜底策略面板可配**：默认「保留原答案、不作答」（旧行为「只选第一项」会覆盖已答对的题，多选还会多勾错项 ⇒ 0 分）；③ **多供应商**：面板可保存多套 Base URL / 模型 / Key，下拉切换当前生效的那一套（老的三个存储键继续读写，兼容老用户）。✅ 面板交互已在真机（ScriptCat 真脚本）上逐项验证：多供应商增删切换、兜底策略下拉落盘（刷新后仍在）、状态文案回填、「测试连通性」带出服务端原因（HTTP 429 + 2056 Token Plan 用量上限）。⚠️ 考试端的失败原因日志未能在真机答题页上再跑一遍（那场自建测试卷已被系统按限时收卷），该路径由单测覆盖 |
+| **v1.13.8-AI** | **2026-12-21** | **设置中心显式保存 + 三个 bug 修复 + 考试端交互改造** —— ① **显式保存**：顶栏加「保存设置」按钮，改动只标记「有未保存的改动」，点保存才落盘；落盘改成**按 schema 逐项写各自的 GM 键** ⇒ 修掉「改了没生效」（**风控五项**的 saver 写着 `saveAiButton`，而那个处理器**根本不写这五个键** ⇒ 旧模型下改它们等于白改）；旧面板 6 个保存处理器仍被触发（负责运行时全局 + 日志），触发时机从「每改一项」变成「点保存时按改动到的项触发、去重」；旧面板绑在 5 个开关上的 `onchange` 在初始化时摘下来、保存时原样调回去；② **修「往下滑自动向上」**：真正根因是导航项 `<a data-cfg-group>` 与分组区块 `<section data-cfg-group>` **同名属性**、导航排在 DOM 前面 ⇒ 旧代码选中的是**导航链接** ⇒ `scrollIntoView` 把设置页**滚回顶部**（还会连带滚动背后的页面）；修法 = 按 class 认分组区块 + 只滚浮层自己 + `overscroll-behavior:contain` + 重建 DOM 前后记住并还原滚动位置 + 关掉再打开还原上次位置；③ **修「开关点了没反应」**：根因在 CSS —— 开关的 `input` 是 `absolute+opacity:0`、轨道是 `relative`，`z-index` 都是 `auto` 时**轨道画在 input 之上** ⇒ 点滑块命中的是轨道而不是 checkbox；修法 = 把透明 input 抬到轨道之上（DOM 结构没动，`input:checked + .unrival-switch-track` 仍成立）；④ **考试端**：日志面板**可拖动**（位置存 GM 键）、加「**开始/暂停**」按钮且**进场不自动开始**（暂停态存 sessionStorage，因考试页每题整页刷新）、考试页面可点开「**考试设置**」**临时更改**（仅本次考试页面生效、不写全局）、考试页一律挂上面板；⑤ 设置页「**考试**」组**默认收起**（可点开）。✅ **33 套 / 2329 项断言全绿**（新增 `tests/v138-module.test.js` 63 项）；`node --check` 两个产物均通过。✅ **Playwright + Edge 真机实测 30 + 16 项全过**（12 个开关点可见滑块全部可切、显式保存落盘、风控五项落盘、滚动位置三次都不跳、点导航不再回顶部、考试面板可拖动/开始/暂停/临时设置可用）。⚠️ **未访问任何超星考试页**（只在本地假考试页上验） |
 | **v1.13.7-AI** | **2026-12-21** | **更新通道最终定型 —— `cdn.jsdelivr.net` + `@latest`** —— 只动元数据的**三个 URL**，**运行时代码零改动**：① `@updateURL` / `@downloadURL` 改成 `https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@latest/dist/chaoxing-helper.user.js`（**仍是同一个地址**，单地址设计保留），`@icon` 改成 `https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/src/assets/icon.png`（静态文件用 `@main`；`src/assets/icon.png` 从 v1.13.3 起才有，用 `@latest` 可能 404）；② **依据**：2026-12-21 两轮逐节点实测（16:30 与 17:45）—— `cdn@latest` **1.13.6-AI ✅（两轮都跟上了当时的最新）**、`fastly` 1.13.4、`testingcf` 1.13.4、**`gcore` 1.13.2 ❌ 停两版**、**`jsd.onmicrosoft.cn` 1.11.7 ❌ 毒化缓存停三版**；不可变的 `@v1.13.6` 在五个节点都精确正确 ⇒ 问题出在「**可变引用 → 具体 commit**」这层**边缘缓存（按 POP 分配，同一节点不同机房能差一两个版本）**，不是内容问题；三条结论：节点必须选 **cdn**（两轮都跟得上，且 Cloudflare 前置 ⇒ 官方 purge 刷得到；实测 purge 后 `cdn@latest` 立刻 = 1.13.7 且与本地逐字节一致）、**gcore 与 jsd.onmicrosoft.cn 永远不要做更新通道**、**不要用 `@main` 做更新通道**（`@main` 只用于静态 `@icon`）；③ **安装地址不变角色**：`gcore` + 不可变 tag `@v1.13.7`；④ **发版流程要点**：tag 推上去之后要跑 `node src/tools/purge-cdn.cjs --ref latest`（默认 ref 是 main，要显式传 latest），否则边缘可能还指着上一个 tag；⑤ **市场页**：脚本猫已上架（<https://scriptcat.org/zh-CN/script-show-page/9781>，**3 个版本、最新 1.13.7-AI**，且**已开启「源代码同步 → 自动同步」**，v1.13.7 是**系统自动同步更新**上去的），**Greasy Fork 正在提交中**（还没完成）。✅ **32 套 / 2240 项断言全绿**（新增 `tests/v137-module.test.js` 35 项，含「去掉元数据块后与 v1.13.6 产物逐字相同」）；`node --check` 两个产物均通过。产物 **818,613 → 818,608 B**（−5 B：两个更新地址的主机名各短 3 B、`@main`→`@latest` 各长 2 B；`@icon` 主机名短 3 B）。✅ **已打 tag `v1.13.7` 并推送、GitHub Release 已创建** |
 | **v1.13.6-AI** | **2026-12-21** | **更新通道换节点 `gcore` → `fastly`** —— 只动元数据的**三个 URL 的主机名**，**运行时代码零改动**：① `@updateURL` / `@downloadURL` / `@icon` 的主机名由 `gcore.jsdelivr.net` 换成 `fastly.jsdelivr.net`（ref 仍是 `@main`，路径不变；两个更新地址**仍是同一个**地址，单地址设计保留）；② 起因是 v1.13.5 治好了 ref 的病（`@latest` → `@main`）但**节点选错了** —— `gcore` 这层的 `@main` 映射同样不跟着 push 走。2026-12-21 17:00~17:20 发完 v1.13.5 后连测三轮：**fastly 的 `@main` 返回 1.13.5-AI ✅（purge 后最先跟上）**，而 `cdn` / `testingcf` / `gcore` / `jsd` 的 `@main` **全都还停在 1.13.4-AI ❌**；关键观察是**五个节点都已经能取到不可变的 `@v1.13.5`**（说明各区域都同步到了新 tag），差的只是「**可变引用 → 具体 commit**」这层边缘缓存，而官方 purge 接口**只能刷到 CF 与 FY 两层** ⇒ purge 之后**只有 fastly 最先跟上**；③ **节点选择依据**（2026-12-21 直连实测，各 5 轮）：jsd 163 ms / cdn 1,362 ms / testingcf 1,989 ms / gcore 3,741 ms / **fastly 7,558 ms**（含一次 20.5 s 离群值）—— fastly 延迟最高，但更新是**后台动作**，几秒延迟可接受，而「**更新停滞**」不可接受；④ **安装地址不变**：仍是 `gcore` 的**不可变 tag 路径** `@v1.13.6`（内容确定、与别名缓存无关）—— **安装地址与更新通道是两个角色**，别混为一谈；⑤ 更正 `tests/` 里所有写死 `gcore` 的旧 URL 断言。✅ **31 套 / 2201 项断言全绿**（新增 `tests/v136-module.test.js` 34 项，含「去掉元数据块后与 v1.13.5 产物逐字相同」）；`node --check` 两个产物均通过。产物 **818,610 → 818,613 B**（+3 B：三个主机名各长 1 字节）。✅ **已打 tag `v1.13.6` 并推送、GitHub Release 已创建**。⚠️ **更正（v1.13.7）**：本版的更新通道口径（**节点 `fastly` + ref `@main`**）**已被新一轮实测取代** —— 可变引用的解析缓存是**按 POP 分配**的，v1.13.6 的结论只建立在**一轮**观测上；2026-12-21 两轮逐节点实测（16:30 / 17:45）显示 `cdn@latest` **两轮都跟上了当时的最新**（1.13.4 → 1.13.6），而 `cdn@main` 停在 1.13.5、`gcore@latest` 停在 1.13.2、`jsd.onmicrosoft.cn@latest` 停在 1.11.7 ⇒ **v1.13.7 把更新通道最终定型为 `cdn.jsdelivr.net` + `@latest`**（`@main` 只留给静态的 `@icon`）。本版其余内容原样保留（历史记录），未被改写 |
 | **v1.13.5-AI** | **2026-12-21** | **修好更新通道 —— ref 从 `@latest` 换成 `@main`** —— 只动元数据，**运行时代码零改动**：① `@updateURL` / `@downloadURL` / `@icon` 的 ref 全部由 `@latest` 换成 `@main`（两个更新地址仍是**同一个**地址，单地址设计不变）；② 起因是 2026-12-21 16:30 逐节点实测**打脸了 v1.13.2 的判断「gcore 的 `@latest` 会前进」** —— `cdn` / `fastly` / `testingcf` 的 `@latest` 已是 1.13.4-AI，而 **`gcore@latest` 停在 1.13.2-AI（停两版）**、**`jsd.onmicrosoft.cn@latest` 停在 1.12.6-AI（停三版）**；机制是 `@latest` 是**标签别名**，解析结果走另一套边缘缓存（TTL 最长 12 小时），官方 `purge.jsdelivr.net` 刷不到 gcore / 大陆镜像两层接入 ⇒ 用 `@latest` 会让用户**永远升不到新版本**；`@main` 是**分支**，jsDelivr 对分支文件有 **GitHub webhook 失效机制**（push 后清缓存）⇒ 会前进；③ `@icon` 一并换成 `@main`（旧版本根本没有 `src/assets/icon.png`，用 `@latest` 会 404）；④ **安装地址改用 gcore 的不可变 tag 路径** `https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.5/dist/chaoxing-helper.user.js`；⑤ 更正 `tests/release-meta.test.js`：删掉「不许指向 `@main`」这条被实测证伪的硬规则，换成「**不许再用 `@latest`**」。✅ **30 套 / 2168 项断言全绿**（新增 `tests/v135-module.test.js` 33 项，含「去掉元数据块后与 v1.13.4 产物逐字相同」）；`node --check` 两个产物均通过。✅ **已打 tag `v1.13.5` 并推送、GitHub Release 已创建**。⚠️ **更正（v1.13.6）**：本版的更新通道节点 `gcore` 实测**同样不前进**（它的 `@main` 停在 1.13.4-AI）⇒ **v1.13.6 把节点换成了 `fastly`**（实测只有 fastly 在 purge 后最先跟上）。⚠️ **更正（v1.13.7）**：本版「ref 用 `@main`」的结论**也被取代** —— `@main`（分支→commit 映射）同样滞后（实测 `cdn@main` 停在 1.13.5-AI）⇒ **v1.13.7 最终定型为 `cdn.jsdelivr.net` + `@latest`**，而 `@main` 只用于静态的 `@icon`。本版其余内容原样保留（历史记录），未被改写 |

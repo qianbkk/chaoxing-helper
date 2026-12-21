@@ -26,7 +26,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { versionOf, cmpVersion, panelHtmlOf, blockIndex, blockCount, blockHtml, hasId } = require('./helpers/panel');
+const { versionOf, cmpVersion, panelHtmlOf, blockIndex, blockCount, blockHtml, hasId, sliceModule } = require('./helpers/panel');
 
 const root = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(root, 'dist', 'chaoxing-helper.user.js'), 'utf8');
@@ -41,11 +41,8 @@ function t(name, actual, expect) {
 function section(t2) { console.log('\n=== ' + t2 + ' ==='); }
 
 // ---------------------------------------------------------------- 载入考试端模块
-const START = '//==================== v1.12.9 考试端（失败原因可见 + 兜底可配）开始 ====================';
-const END = '//==================== v1.12.9 考试端（失败原因可见 + 兜底可配）结束 ====================';
-const s = src.indexOf(START), e = src.indexOf(END);
-if (s < 0 || e < 0) throw new Error('未找到 v1.12.9 考试端模块标记');
-const modCode = src.slice(s, e);
+// v1.13.8 起：模块标记里的版本号会随发布变 ⇒ 按「模块名」切片，不写死整行标记
+const modCode = sliceModule(src, '考试端');
 function stripComments(text) {
     return text.replace(/\/\*[\s\S]*?\*\//g, '')
         .split('\n').filter(line => !/^\s*\/\//.test(line)).join('\n');

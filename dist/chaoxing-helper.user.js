@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name          超星学习通小助手（AI 版）
 // @namespace    https://github.com/qianbkk/chaoxing-helper
-// @version      1.13.7-AI
+// @version      1.13.8-AI
 // @description  超星学习通小助手（AI 版）：自动刷视频/文档，自动做章节测验与作业。章节测验先用免费题库作答（多源并发 + 打分匹配），查不到再自动降级到 AI（任何 OpenAI 兼容接口）；超星加密字体自动解密，题干与选项都能正常识别。完全免费开源：无广告、无挖矿、不上传任何数据，API Key 只存在你自己的浏览器里。全部设置在本页浮层，改完即生效。
 // @name:en      Chaoxing Learning Assistant (AI Edition)
 // @description:en  Auto-play videos/documents and auto-answer chapter quizzes and assignments on Chaoxing. Quizzes are answered by free question banks first (multi-source with similarity scoring) and fall back to AI (any OpenAI-compatible endpoint); Chaoxing encrypted fonts are decoded automatically. Free and open source: no ads, no mining, nothing is uploaded, and your API key never leaves your browser. Every setting lives in an in-page panel and applies instantly.
@@ -3517,7 +3517,7 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
     //   ① 强制复制粘贴：解除 paste/contextmenu/selectstart/copy/cut 限制 + user-select:text。
     //   ② 考试/作业端自动作答：题库 → AI → 随机兜底；只作答+翻页，不自动交卷。
     //   ③ 阅读/图书任务保活 + 自定义任务页（直播等）保活。
-//==================== v1.12.9 考试端（失败原因可见 + 兜底可配）开始 ====================
+//==================== v1.13.8 考试端（可拖动 + 开始/暂停 + 临时设置）开始 ====================
 // 【这一版为什么做】
 //   v1.12.5 之前，考试端的所有选择器都来自**试卷详情页**（.questionLi / span.qtContent /
 //   ul.mark_letter>li），而 2026-12-20 终于在用户自建的测试卷里**进了一次真实答题页**，
@@ -3603,7 +3603,7 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
 //   · 2026-12-20 实测原始 DOM / 交互语义 / 交卷规则：工作区
 //     exam-research/{README.md, answer-page-dom.md, golden-answer-paper.json}（仓库外，不入库）。
 //   · 2026-12-06 静态取证（样式包）：src/tools/exam-probe/exam-css-evidence.md。
-//==================== v1.12.9 考试端（失败原因可见 + 兜底可配）开始 ====================
+//==================== v1.13.8 考试端（可拖动 + 开始/暂停 + 临时设置）开始 ====================
 //===== v1.12.9：AI 失败原因文案（HTTP 状态码 + 服务端给的文案）=====
 //  面板的「测试连通性」和考试端的 AI 作答**共用这一个函数** ——
 //  二者在同一条构建链、同一个作用域里（面板那段代码写在考试端模块之前，
@@ -4557,7 +4557,13 @@ var examDom = {
     //  'first'（v1.12.8 及以前的写法）：只选第一项。
     fallbackMode: function () {
         var m = 'keep';
-        try { m = String(GM_getValue('unrivalAiFallback', 'keep') || 'keep'); } catch (e) { }
+        /* v1.13.8：考试页的临时设置优先于全局设置 */
+        var ov = this._ov ? this._ov('aiFallback') : null;
+        if (ov !== null && ov !== undefined && ov !== '') {
+            m = String(ov);
+        } else {
+            try { m = String(GM_getValue('unrivalAiFallback', 'keep') || 'keep'); } catch (e) { }
+        }
         return (m === 'first') ? 'first' : 'keep';
     },
     //===== AI 作答（复用 AI 模块的 aiState / parseAnswerIndex）=====
@@ -4693,6 +4699,9 @@ var examDom = {
     //  为什么需要：重考时服务端会把上一次的作答带回来（见上面 E 条），
     //  「已作答就跳过」会把整卷跳掉，用户看着像脚本没干活。
     forceReAnswerEnabled: function () {
+        /* v1.13.8：考试页的临时设置优先于全局设置 */
+        var ov = this._ov ? this._ov('examForce') : null;
+        if (ov !== null && ov !== undefined) return !!ov;
         try { return GM_getValue('unrivalExExamForce', '0') == '1'; } catch (e) { return false; }
     },
     //===== 整页作答 =====
@@ -4701,6 +4710,11 @@ var examDom = {
     //  已作答的题直接跳过（服务端会回渲染选中态），避免重复作答/重复翻页。
     answerExamPage: function (kind) {
         var self = this;
+        /* v1.13.8：暂停中 —— 这一页一个字都不动 */
+        if (this.isPaused()) {
+            this.log('[答题] 考试端：已暂停 —— 本页不作答（点「开始」继续）', 'orange');
+            return;
+        }
         //v1.12.8：强制重答开关（默认关）—— 开启后已作答的题也重新作答并覆盖
         this.forceReAnswer = this.forceReAnswerEnabled();
         if (this.forceReAnswer) {
@@ -5003,7 +5017,9 @@ var examDom = {
         this.log('[答题] 考试端：DOM 探针完成（只读，未作答）—— 结果见面板，可用「复制探针结果」取走', 'green');
         return rep;
     },
-    //===== 考试页最小日志面板（v1.12.4 起，v1.12.5 加了文本块与复制按钮）=====
+    //===== 考试页日志面板 =====
+    //  v1.12.4 起：最小日志面板；v1.12.5 加了文本块与复制按钮；
+    //  v1.13.8：**可拖动**（不再死钉在右下角挡视线）+ 开始/暂停按钮 + 临时设置。
     panel: {
         id: 'unrivalExamLog',
         lines: [],
@@ -5011,19 +5027,213 @@ var examDom = {
         init: function () {
             if (this._done) return;
             try {
-                if (_d.getElementById(this.id)) { this._done = true; return; }
+                var exist = _d.getElementById(this.id);
+                if (exist) {
+                    this._done = true;
+                    this._box = exist;
+                    this._body = _d.getElementById('unrivalExamLogBody');
+                    this._bind();
+                    this.render();
+                    return;
+                }
                 var box = _d.createElement('div');
                 box.id = this.id;
-                box.style.cssText = 'position:fixed;right:8px;bottom:8px;z-index:2147483000;width:340px;max-height:220px;overflow:auto;background:rgba(255,255,255,.96);border:1px solid #c9dcf0;border-radius:6px;font:12px/1.6 "Microsoft YaHei",sans-serif;color:#333;padding:8px;box-shadow:0 2px 10px rgba(0,0,0,.18)';
+                box.style.cssText = 'position:fixed;right:8px;bottom:8px;z-index:2147483000;width:340px;max-height:calc(100vh - 16px);display:flex;flex-direction:column;overflow:hidden;background:rgba(255,255,255,.96);border:1px solid #c9dcf0;border-radius:6px;font:12px/1.6 "Microsoft YaHei",sans-serif;color:#333;padding:6px;box-shadow:0 2px 10px rgba(0,0,0,.18)';
+                /* 标题条：拖我 = 移动面板 */
+                var hd = _d.createElement('div');
+                hd.id = 'unrivalExamLogHd';
+                hd.style.cssText = 'display:flex;align-items:center;gap:6px;cursor:move;user-select:none;-webkit-user-select:none;padding:1px 2px 5px;border-bottom:1px solid #e3eef9;font-weight:600;color:#1b2b3a';
+                hd.innerHTML = '<span>超星考试助手</span>' +
+                    '<span id="unrivalExamState" style="font-weight:400;color:#6b7a8c"></span>' +
+                    '<span id="unrivalExamDragTip" style="margin-left:auto;font-weight:400;color:#9aa6b3;font-size:11px">按住这里可拖动</span>';
+                /* 工具条：开始 / 暂停 / 考试设置 */
+                var bar = _d.createElement('div');
+                bar.id = 'unrivalExamBar';
+                bar.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 2px';
+                var bs = 'font:12px/1.4 "Microsoft YaHei",sans-serif;cursor:pointer;padding:3px 10px;border:1px solid #c9dcf0;border-radius:4px;background:#fff;color:#33475c';
+                var bsOk = bs + ';background:#2f9e63;border-color:#2f9e63;color:#fff';
+                var bsStop = bs + ';background:#d0483c;border-color:#d0483c;color:#fff';
+                bar.innerHTML = '<button type="button" id="unrivalExamStart" style="' + bsOk + '">开始</button>' +
+                    '<button type="button" id="unrivalExamPause" style="' + bsStop + '">暂停</button>' +
+                    '<button type="button" id="unrivalExamCfgBtn" style="' + bs + '">考试设置</button>';
+                /* 日志正文 */
+                var body = _d.createElement('div');
+                body.id = 'unrivalExamLogBody';
+                body.style.cssText = 'flex:1 1 auto;min-height:60px;max-height:180px;overflow:auto;padding:0 2px';
+                /* 临时设置区（默认收起） */
+                var cfg = _d.createElement('div');
+                cfg.id = 'unrivalExamCfgBox';
+                cfg.style.cssText = 'display:none;border-top:1px solid #e3eef9;margin-top:6px;padding-top:6px;flex:0 0 auto;max-height:240px;overflow:auto';
+                cfg.innerHTML = '<div style="font-weight:600;margin-bottom:4px;color:#33475c">考试设置（<b>仅本次考试页面生效</b>，不写入全局设置）</div>' +
+                    '<label style="display:block;margin:2px 0"><input type="checkbox" id="unrivalExamCfgExam"> 自动作答（开始后才动题目）</label>' +
+                    '<label style="display:block;margin:2px 0"><input type="checkbox" id="unrivalExamCfgProbe"> DOM 探针（只读，不作答）</label>' +
+                    '<label style="display:block;margin:2px 0"><input type="checkbox" id="unrivalExamCfgForce"> 强制重答（覆盖本场已有答案）</label>' +
+                    '<label style="display:block;margin:2px 0"><input type="checkbox" id="unrivalExamCfgPaste"> 强制启用复制粘贴</label>' +
+                    '<label style="display:block;margin:2px 0">AI 兜底 <select id="unrivalExamCfgFallback" style="font:12px/1.4 sans-serif;margin-left:4px">' +
+                    '<option value="keep">保留原答案（默认）</option><option value="first">只选第一项</option></select></label>';
+                box.appendChild(hd);
+                box.appendChild(bar);
+                box.appendChild(body);
+                box.appendChild(cfg);
                 _d.body.appendChild(box);
                 this._box = box;
+                this._body = body;
                 this._done = true;
+                this._restorePos();
+                this._bind();
                 this.render();
+            } catch (e) { }
+        },
+        //===== v1.13.8：绑定按钮 + 拖动 =====
+        _bind: function () {
+            var self = this;
+            try {
+                var bStart = _d.getElementById('unrivalExamStart');
+                if (bStart) {
+                    bStart.onclick = function () {
+                        try { if (typeof examDom.begin === 'function') examDom.begin(); } catch (e) { }
+                    };
+                }
+                var bPause = _d.getElementById('unrivalExamPause');
+                if (bPause) {
+                    bPause.onclick = function () {
+                        try { if (typeof examDom.pause === 'function') examDom.pause(); } catch (e) { }
+                    };
+                }
+                var bCfg = _d.getElementById('unrivalExamCfgBtn');
+                if (bCfg) {
+                    bCfg.onclick = function () {
+                        try { self.toggleCfgBox(); } catch (e) { }
+                    };
+                }
+                /* 临时设置：四个开关 + AI 兜底 */
+                var bindSw = function (id, key, after) {
+                    var el = _d.getElementById(id);
+                    if (!el) return;
+                    el.onchange = function () {
+                        try { examDom.setOverride(key, !!el.checked); } catch (e) { }
+                        try { if (after) after(!!el.checked); } catch (e2) { }
+                    };
+                };
+                bindSw('unrivalExamCfgExam', 'exam');
+                bindSw('unrivalExamCfgProbe', 'examProbe');
+                bindSw('unrivalExamCfgForce', 'examForce');
+                bindSw('unrivalExamCfgPaste', 'examPaste', function (on) {
+                    if (on) { try { if (typeof extras !== 'undefined' && extras && extras.paste) extras.paste.init(); } catch (e) { } }
+                });
+                var fb = _d.getElementById('unrivalExamCfgFallback');
+                if (fb) {
+                    fb.onchange = function () {
+                        try { examDom.setOverride('aiFallback', String(this.value || 'keep')); } catch (e) { }
+                    };
+                }
+            } catch (e) { }
+            this._bindDrag();
+        },
+        //===== v1.13.8：拖动（标题条 = 拖手）=====
+        _bindDrag: function () {
+            var self = this;
+            try {
+                var hd = _d.getElementById('unrivalExamLogHd');
+                if (!hd || !this._box) return;
+                var dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
+                hd.onmousedown = function (e) {
+                    try {
+                        if (!e) return;
+                        dragging = true;
+                        sx = e.clientX; sy = e.clientY;
+                        var r = self._box.getBoundingClientRect();
+                        ox = r.left; oy = r.top;
+                        self._box.style.right = 'auto';
+                        self._box.style.bottom = 'auto';
+                        self._box.style.left = ox + 'px';
+                        self._box.style.top = oy + 'px';
+                        if (e.preventDefault) e.preventDefault();
+                    } catch (e1) { }
+                };
+                _d.addEventListener('mousemove', function (e) {
+                    if (!dragging || !e) return;
+                    try {
+                        var nx = ox + (e.clientX - sx);
+                        var ny = oy + (e.clientY - sy);
+                        if (nx < 0) nx = 0;
+                        if (ny < 0) ny = 0;
+                        /* 别把面板拖出屏幕：标题条必须一直留在可视区里 */
+                        try {
+                            var vw = _w.innerWidth || 1280;
+                            var vh = _w.innerHeight || 800;
+                            if (nx > vw - 80) nx = vw - 80;
+                            if (ny > vh - 80) ny = vh - 80;
+                        } catch (e3) { }
+                        self._box.style.left = nx + 'px';
+                        self._box.style.top = ny + 'px';
+                    } catch (e2) { }
+                }, false);
+                _d.addEventListener('mouseup', function () {
+                    if (!dragging) return;
+                    dragging = false;
+                    self._savePos();
+                }, false);
+            } catch (e) { }
+        },
+        _savePos: function () {
+            try {
+                if (!this._box) return;
+                var r = this._box.getBoundingClientRect();
+                if (!r) return;
+                GM_setValue('unrivalExamPanelPos', JSON.stringify({ l: Math.round(r.left), t: Math.round(r.top) }));
+            } catch (e) { }
+        },
+        _restorePos: function () {
+            try {
+                var raw = GM_getValue('unrivalExamPanelPos', '');
+                if (!raw) return;
+                var p = JSON.parse(String(raw));
+                if (!p) return;
+                if (typeof p.l !== 'number' || typeof p.t !== 'number') return;
+                this._box.style.right = 'auto';
+                this._box.style.bottom = 'auto';
+                this._box.style.left = p.l + 'px';
+                this._box.style.top = p.t + 'px';
+            } catch (e) { }
+        },
+        //===== v1.13.8：临时设置区 =====
+        toggleCfgBox: function () {
+            try {
+                var box = _d.getElementById('unrivalExamCfgBox');
+                if (!box) return;
+                var on = box.style.display === 'none' || !box.style.display;
+                box.style.display = on ? 'block' : 'none';
+                if (on) this.fillCfgBox();
+            } catch (e) { }
+        },
+        fillCfgBox: function () {
+            try {
+                var setSw = function (id, v) {
+                    var el = _d.getElementById(id);
+                    if (el) el.checked = !!v;
+                };
+                setSw('unrivalExamCfgExam', examDom.examEnabled());
+                setSw('unrivalExamCfgProbe', examDom.probeEnabled());
+                setSw('unrivalExamCfgForce', examDom.forceReAnswerEnabled());
+                setSw('unrivalExamCfgPaste', examDom.pasteEnabled());
+                var fb = _d.getElementById('unrivalExamCfgFallback');
+                if (fb) fb.value = examDom.fallbackMode();
+            } catch (e) { }
+        },
+        //===== v1.13.8：状态文字 =====
+        setState: function (txt) {
+            try {
+                var el = _d.getElementById('unrivalExamState');
+                if (el) el.innerHTML = String(txt || '');
             } catch (e) { }
         },
         render: function () {
             try {
-                if (!this._box) return;
+                /* v1.13.8：正文写进 _body（_box 里还有标题条 / 工具条 / 设置区，
+                   整块重写会把它们连同拖动手柄一起冲掉） */
+                var target = this._body || this._box;
+                if (!target) return;
                 var html = this.lines.join('<br>');
                 if (this.texts.length) {
                     html += '<div style="margin-top:6px;border-top:1px solid #c9dcf0;padding-top:6px">' +
@@ -5033,8 +5243,8 @@ var examDom = {
                                 String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</pre>';
                         }).join('') + '</div>';
                 }
-                this._box.innerHTML = html;
-                this._box.scrollTop = this._box.scrollHeight;
+                target.innerHTML = html;
+                target.scrollTop = target.scrollHeight;
                 var btn = _d.getElementById('unrivalExamProbeCopy');
                 if (btn) {
                     btn.onclick = function () {
@@ -5078,26 +5288,70 @@ var examDom = {
         try { this.panel.add('<span style="color:' + c + '">' + msg + '</span>'); } catch (e) { }
         try { _w.top.unrivalWorkInfo = msg; } catch (e1) { }
     },
-    //===== 入口（v1.12.5）：mode = 'probe'（只读）/ 'answer'（作答）/ 'both'（先探针再作答）=====
+    //===== 入口（v1.13.8）：**不自动开始**，等用户点「开始」=====
+    //  用户原话：「增加开始暂停按钮，不自动开始」
+    //  v1.12.5~v1.12.9 是「进页面就自动开始作答」⇒ 一进考场就自动动题目，
+    //  万一还没准备好就被点了（考试页有时限，切屏还可能强制收卷）⇒ 风险太大。
+    //  v1.13.8 起：进场只把面板挂上、状态标成「就绪 · 未开始」，
+    //  **必须由用户点「开始」**才进入探针 / 作答流程；「暂停」随时能停住。
     start: function (kind, mode) {
         var self = this;
         mode = mode || 'answer';
+        this._kind = kind;
+        this._mode = mode;
         this.panel.init();
         //v1.12.8：整卷预览页 —— 上面是全部题目，但不是答题页（拿不到答案域、也不该在这里作答）。
-        //直接停手：不做题、不探针、不等超时。
         if (kind === 'examPreview') {
             this.log('[答题] 考试端：当前是**整卷预览页**（不是答题页），这里不作答；请回到答题页继续', 'orange');
+            try { this.panel.setState('整卷预览页 · 不作答'); } catch (e0) { }
             return;
         }
+        this._state = 'ready';
+        if (this.isPaused()) {
+            this._state = 'paused';
+            try { this.panel.setState('已暂停'); } catch (e1) { }
+            this.log('[答题] 考试端：**处于暂停状态**（上一次点过暂停）—— 点「开始」继续', 'orange');
+            return;
+        }
+        try { this.panel.setState('就绪 · 未开始'); } catch (e2) { }
+        this.log('[答题] 考试端：已就绪（' + kind + '）—— 点面板上的「**开始**」才会作答；**默认不自动开始**', 'green');
+    },
+    //===== 点「开始」=====
+    begin: function () {
+        var self = this;
+        var kind = this._kind;
+        if (!kind) return;
+        if (kind === 'examPreview') {
+            this.log('[答题] 考试端：整卷预览页不作答', 'orange');
+            return;
+        }
+        if (this._state === 'running') {
+            this.log('[答题] 考试端：已经在跑了，无需重复开始', 'gray');
+            return;
+        }
+        var mode = this.effectiveMode();
+        if (mode === 'answer' && !this.examEnabled()) {
+            this.log('[答题] 考试端：**自动作答没开** —— 点「考试设置」可以临时打开，或去设置中心保存', 'orange');
+            try { this.panel.setState('未开启自动作答'); } catch (e3) { }
+            return;
+        }
+        this._state = 'running';
+        this.setPaused(false);
+        try { this.panel.setState('运行中'); } catch (e4) { }
         if (mode === 'probe' || mode === 'both') {
             //只读探针：等页面渲染一会儿再读，然后什么都不点
             this.log('[答题] 考试端：DOM 探针模式（只读）—— **不点任何选项、不作答**', 'green');
             var pt = 0;
             var pwait = function () {
+                if (self.isPaused()) { setTimeout(pwait, 1000); return; }
                 pt++;
                 if (pt >= 6) {
                     try { self.runProbe(kind); } catch (e) { }
-                    if (mode === 'probe') return;   //纯探针：到此为止
+                    if (mode === 'probe') {
+                        self._state = 'done';
+                        try { self.panel.setState('探针完成'); } catch (e5) { }
+                        return;
+                    }
                     self.startAnswer(kind);          //both：探针完了再作答
                     return;
                 }
@@ -5108,6 +5362,68 @@ var examDom = {
         }
         this.startAnswer(kind);
     },
+    //===== 点「暂停」=====
+    pause: function () {
+        this.setPaused(true);
+        this._state = 'paused';
+        try { this.panel.setState('已暂停'); } catch (e) { }
+        this.log('[答题] 考试端：**已暂停** —— 不再自动作答；点「开始」继续', 'orange');
+    },
+    //===== 暂停状态（存 sessionStorage：考试页每题整页刷新，内存变量会丢）=====
+    setPaused: function (on) {
+        this._paused = !!on;
+        try {
+            if (typeof sessionStorage !== 'undefined' && sessionStorage) {
+                sessionStorage.setItem('unrivalExamPaused', on ? '1' : '0');
+            }
+        } catch (e) { }
+    },
+    isPaused: function () {
+        if (this._paused) return true;
+        try {
+            if (typeof sessionStorage !== 'undefined' && sessionStorage) {
+                return sessionStorage.getItem('unrivalExamPaused') === '1';
+            }
+        } catch (e) { }
+        return false;
+    },
+    //===== v1.13.8：考试页的临时设置（只对本次考试页面生效，不写全局）=====
+    overrides: {},
+    setOverride: function (k, v) {
+        try {
+            this.overrides[k] = v;
+            this.log('[答题] 考试端：临时设置「' + k + '」= ' + v + '（**仅本次考试页面生效**）', 'black');
+        } catch (e) { }
+    },
+    _ov: function (k) {
+        try {
+            if (this.overrides && Object.prototype.hasOwnProperty.call(this.overrides, k)) return this.overrides[k];
+        } catch (e) { }
+        return null;
+    },
+    examEnabled: function () {
+        var v = this._ov('exam');
+        if (v !== null) return !!v;
+        try { return GM_getValue('unrivalExExam', '0') == '1'; } catch (e) { return false; }
+    },
+    probeEnabled: function () {
+        var v = this._ov('examProbe');
+        if (v !== null) return !!v;
+        try { return GM_getValue('unrivalExExamProbe', '0') == '1'; } catch (e) { return false; }
+    },
+    pasteEnabled: function () {
+        var v = this._ov('examPaste');
+        if (v !== null) return !!v;
+        try { return GM_getValue('unrivalExPaste', '0') == '1'; } catch (e) { return false; }
+    },
+    //===== 这次到底按什么模式跑（探针 / 作答 / 先探针再作答）=====
+    effectiveMode: function () {
+        var probe = this.probeEnabled();
+        var ans = this.examEnabled();
+        if (probe && ans) return 'both';
+        if (probe) return 'probe';
+        return 'answer';
+    },
     //===== 作答流程（不自动交卷）=====
     startAnswer: function (kind) {
         var self = this;
@@ -5116,6 +5432,8 @@ var examDom = {
         this.log('[答题] 考试端：交卷提醒 —— ' + this.examSubmitLimitText() + '；脚本只作答、交卷请手动', 'orange');
         var tries = 0;
         var wait = function () {
+            /* v1.13.8：暂停中就什么也不做（继续等） */
+            if (self.isPaused()) { setTimeout(wait, 1000); return; }
             tries++;
             var r = self.collectExamQuestions(kind);
             if (r.list.length > 0) { self.answerExamPage(kind); return; }
@@ -5147,7 +5465,7 @@ var examDom = {
 //   · 仍然**只作答、不自动交卷**；三个只读页仍然不识别；探针仍然只读；
 //     「下一步」仍然不点；「强制重答」开关仍然默认关。
 //
-//==================== v1.12.9 考试端（失败原因可见 + 兜底可配）结束 ====================
+//==================== v1.13.8 考试端（可拖动 + 开始/暂停 + 临时设置）结束 ====================
 
     //==================== v1.13.1 统一配置存储（设置与取值的唯一真相源）====================
 //==================== v1.13.4 统一配置存储开始 ====================
@@ -5631,51 +5949,69 @@ var cfgStore = (function () {
 //==================== v1.13.4 统一配置存储结束 ====================
 
 //==================== v1.13.1 设置中心（独立的设置页面）====================
-//==================== v1.13.2 设置中心开始 ====================
-/* v1.13.2：设置中心**只在学习通页面内的浮层里**做，不再有独立的浏览器页面。
+//==================== v1.13.8 设置中心开始 ====================
+/* v1.13.8：设置中心改成**显式保存**模型，并修掉三个真 bug。
  *
- * 【v1.13.2 相对 v1.13.1 改了什么】
- *   起因（用户原话）：「那个设置的界面，他单独那个页面一直都没有加载出来，
- *   我按照那个要求，然后而且刷新了，也一直不行只有纯文本，
- *   而且进入这个页面也要开代理，我觉得这个不然就删掉吧，保持在本页设置这里。」
+ * 【v1.13.8 相对 v1.13.2 改了什么】
  *
- *   事实依据（2026-12-21 实测）：
- *     · jsDelivr 把 .html 一律按 Content-Type: text/plain 发
- *       （外加 X-Content-Type-Options: nosniff）——
- *       所以不装脚本时，那一页永远显示成「HTML 源码文本」而不是排版好的页面；
- *     · 独立页托管在 cdn.jsdelivr.net 上，而该域名在**国内直连不通**
- *       （实测直连 SSL 握手失败；jsd.onmicrosoft.cn 才是国内可直连的那个）。
+ *   ① **即时保存 → 显式保存**（用户原话：「我希望增加一个保存按钮，
+ *      更改之后点击保存生效」）
+ *      · v1.13.2 是「改一项就立刻触发旧面板的那个保存处理器」。
+ *      · 这一版改成：改动只落在控件上并标记「有未保存的改动」，
+ *        点右上角的「保存设置」才**一次性**落盘。
+ *      · 落盘方式也换了：**按 schema 逐项写各自的 GM 键**
+ *        （cfgStore.set），不再依赖「哪个按钮管哪几项」这种多对一的映射。
+ *        ⇒ 这直接修掉了「改了没生效」的一类根因：
+ *        风控那五项（随机延迟 / 每题间隔 / 每日时长上限 / 故意答错率 / 1:1）
+ *        在 schema 里的 saver 是 saveAiButton，而**那个处理器根本不写这五个键**
+ *        ⇒ 旧模型下改它们等于白改。现在它们由 schema 直接写盘。
+ *      · 旧面板那 6 个保存处理器**仍然留着、仍然会被触发**：
+ *        它们负责「更新运行时全局变量 + 写运行日志」这些副作用，
+ *        触发时机从「每改一项」变成「点保存时按改动到的项触发（同一个只触发一次）」。
+ *      · 旧面板绑在 5 个开关上的 onchange（复习模式 / 自动答题 / 自动提交 /
+ *        自动保存 / 全程托管）**在初始化时摘下来**（保存原函数），
+ *        改成「改动时只标记、保存时才原样调回去」——
+ *        否则那 5 个开关仍然是「一点就落盘」，显式保存就名存实亡了。
  *
- *   ⇒ 这一版把独立设置页**整条下线**：
- *     · 删掉 isStandalonePage() / initStandalone() / openStandalone() /
- *       standaloneUrl()，以及对应的 STANDALONE_BASE / STANDALONE_FILE；
- *     · 面板上的入口从两个（「打开设置中心」新开标签 + 「本页设置」小链接）
- *       收成**一个**「设置」按钮 —— 点开就是本页的整屏浮层；
- *     · 产物元数据里的 @match *://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper*
- *       一并删掉（没有独立页了，脚本不需要在那个网址上启动）；
- *     · 仓库根的 settings.html 静态壳一并删除。
+ *   ② **修「往下滑会莫名其妙自动向上」**
+ *      · 根因一：v1.13.2 的 scrollToGroup() 向上找祖先时找的是 className 里
+ *        带 'panel' 的元素，而新面板的分组 class 是 'unrival-group'，
+ *        于是这个循环会一路走到 document，最后对分组调用 scrollIntoView()
+ *        —— scrollIntoView 会**同时滚动所有可滚祖先**（设置浮层 + 背后的页面），
+ *        背后那一页于是被拽到顶部。
+ *      · 根因二：改一项就落盘 → 旧处理器写运行日志 → 日志区重建 innerHTML →
+ *        页面高度变化 → 滚动位置漂移。
+ *      · 修法：① 滚动改成**只滚设置浮层自己**（按 rect 差值算 scrollTop，
+ *        绝不碰 document）；② 浮层加 overscroll-behavior:contain（滚到底不接力）；
+ *        ③ 任何会重建 DOM 的动作（保存 / 跨标签页同步）前后**记住并还原滚动位置**；
+ *        ④ 关闭再打开设置页时**还原上次的滚动位置**，不再回到顶部。
  *
- *   **功能一个没少**：27 项设置、供应商管理、导入导出、恢复默认，
- *   全部还在本页浮层里；读写的是同一份 ScriptCat 本地存储。
+ *   ③ **修「有些开关点了没反应」**
+ *      · 根因在 CSS：开关的 input 是 absolute + opacity:0，
+ *        轨道 track 是 relative，两边 z-index 都是 auto
+ *        ⇒ 后出现的 track 画在 input 之上，鼠标点在可见的滑块上时
+ *        命中的是 track 而不是 checkbox ⇒ 开关永远点不动。
+ *      · 修法在面板样式里：把透明的 input 抬到 track 之上（z-index），
+ *        兄弟选择器 input:checked + .unrival-switch-track 仍然成立
+ *        （DOM 结构一个字没动）。
+ *
+ *   ④ **考试组默认收起**（用户要求：「正常设置页面默认挂起但是可以点开临时调整」）
+ *      · 考试组默认带 unrival-group-collapsed（内容区与页脚都隐藏），
+ *        右上角有「展开 / 收起」按钮。
  *
  * 【保留下来的三件事】
- *   ① **即时保存**：改一个开关就立刻落盘到本机浏览器，顶栏给出「已保存 · 时:分:秒」。
- *   ② **落盘走旧逻辑**：真正写盘的是旧面板里那几个保存处理器
+ *   ① **落盘走旧逻辑**：真正写盘的仍然是旧面板里那几个保存处理器
  *      （updateRateButton / saveCtButton / saveAiButton / saveWorkAutoButton /
- *      saveExButton / saveDbgButton）。设置中心只是**触发**它们，
- *      所以运行时全局变量、日志文案、副作用与改动前逐字一致。
- *      那 6 个按钮作为「兼容层」留在 DOM 里但**不显示**（display:none）——
- *      **别删**：删了就得把运行时全局更新、日志文案、暂停态下的翻章模式处理重写一遍。
- *   ③ **跨标签页同步**：同一浏览器里开了两个学习通标签页时，
+ *      saveExButton / saveDbgButton）。它们作为「兼容层」留在 DOM 里但**不显示**
+ *      （display:none）——**别删**：删了就得把运行时全局更新、日志文案、
+ *      暂停态下的翻章模式处理重写一遍。
+ *   ② **跨标签页同步**：同一浏览器里开了两个学习通标签页时，
  *      在一个标签里改了设置，另一个标签的面板会跟着刷新
- *      （靠 GM_addValueChangeListener，只处理 remote === true 的变更，
- *        本页自己写的变更 remote 是 false，动了会自己触发自己、越改越乱）。
- *
- * 【文案与取值的唯一真相源】
- *   cfgStore.ITEMS 是 schema —— 每个设置项写清「存哪个 GM 键、类型、默认值、
- *   归哪一组、界面上叫什么、开了会发生什么」。面板 HTML 只负责结构与控件，
- *   标题与说明由设置中心按 data-cfg-key 填进去 ——
- *   不再出现「HTML 写一套文案、代码里再写一套文案」的双份维护。
+ *      （靠 GM_addValueChangeListener，只处理 remote === true 的变更）。
+ *   ③ **文案与取值的唯一真相源**
+ *      cfgStore.ITEMS 是 schema —— 每个设置项写清「存哪个 GM 键、类型、默认值、
+ *      归哪一组、界面上叫什么、开了会发生什么」。面板 HTML 只负责结构与控件，
+ *      标题与说明由设置中心按 data-cfg-key 填进去。
  */
 var settingsCenter = (function () {
     'use strict';
@@ -5686,9 +6022,17 @@ var settingsCenter = (function () {
     var SAVED_ID = 'unrivalCfgSavedAt';
     var OPEN_ID = 'unrivalOpenSettings';
     var CLOSE_ID = 'unrivalCloseSettings';
+    var SAVE_ID = 'unrivalCfgSave';
+    var EXAM_TOGGLE_ID = 'unrivalExamGroupToggle';
+    var EXAM_GROUP_ID = 'examPanel';
 
     var inited = false;
     var baseUrl = null;
+
+    /* v1.13.8：改过但还没保存的项（key -> true） */
+    var dirty = {};
+    /* v1.13.8：设置页的滚动位置（关掉再打开要还原，不再回到顶部） */
+    var lastScroll = 0;
 
     /* 运行面板摘要条上要显示的开关（顺序 = 用户关心的顺序） */
     var SUMMARY_SWITCHES = [
@@ -5729,6 +6073,14 @@ var settingsCenter = (function () {
     function setVal(id, v) {
         var el = D().getElementById(id);
         if (el) el.value = (v === undefined || v === null) ? '' : String(v);
+    }
+
+    function nowText() {
+        var d = new Date();
+        var hh = ('0' + d.getHours()).slice(-2);
+        var mm = ('0' + d.getMinutes()).slice(-2);
+        var ss = ('0' + d.getSeconds()).slice(-2);
+        return hh + ':' + mm + ':' + ss;
     }
 
     /* ================= 把 schema 的文案与取值填进行里 ================= */
@@ -5905,7 +6257,9 @@ var settingsCenter = (function () {
                 if (!hit) return;
                 aiSetActive(id);
                 aiFillFields();
-                markSaved();
+                /* v1.13.8：切换供应商仍然立即生效（它切的是「当前用哪一套」，
+                   不是改配置本身），但供应商的字段改动要等点「保存设置」才落盘。 */
+                markDirty({ key: 'aiProviderName', id: 'unrivalAiProviderName', type: 'text' });
             };
         }
         var addBtn = D().getElementById('addAiProviderButton');
@@ -5920,7 +6274,7 @@ var settingsCenter = (function () {
                 var s2 = D().getElementById('unrivalAiProviderSel');
                 if (s2) s2.value = nid;
                 aiFillFields();
-                markSaved();
+                markDirty({ key: 'aiProviderName', id: 'unrivalAiProviderName', type: 'text' });
             };
         }
         var delBtn = D().getElementById('delAiProviderButton');
@@ -5940,7 +6294,7 @@ var settingsCenter = (function () {
                 aiSetActive(keep.length ? String(keep[0].id) : '');
                 aiFillProviderSel();
                 aiFillFields();
-                markSaved();
+                markDirty({ key: 'aiProviderName', id: 'unrivalAiProviderName', type: 'text' });
             };
         }
         var testBtn = D().getElementById('testAiButton');
@@ -5959,73 +6313,190 @@ var settingsCenter = (function () {
         }
     }
 
-    /* ================= 落盘 ================= */
+    /* ================= 滚动（v1.13.8 修「莫名其妙自动向上」） ================= */
 
-    /* 触发旧面板的保存处理器：写盘 + 更新运行时全局 + 写日志，与改动前一致 */
-    function applyItem(it) {
-        var done = false;
-        /* 供应商那四个字段是**一整套**：写盘要同时更新供应商列表 + 三个兼容老键。
-         * ⚠️ v1.13.2 补上的（这是个真 bug）：这一条必须在**旧处理器之前**做 ——
-         *   旧处理器（saveAiButton）只写那三个兼容老键，**不碰供应商列表**；
-         *   而运行时（aiState / aiReload）读的是「当前供应商」（aiProv.current()），
-         *   只写老键的话供应商列表没更新 ⇒ 改动等于没改。
-         *   v1.13.0~v1.13.1 里独立设置页没有旧处理器，走的是「兜底写盘」分支，
-         *   所以那个分支是对的、但本页浮层走的是旧处理器分支 —— 一直有这个坑。
-         *   现在独立页下线了，本页浮层是唯一入口 ⇒ 必须在这里补上。 */
-        if (it.scope === 'provider') {
-            aiSaveCurrent();
-        }
-        if (it.saver) {
-            var btn = D().getElementById(it.saver);
-            if (btn && typeof btn.onclick === 'function') {
-                btn.onclick.call(btn);
-                done = true;
-            }
-        }
-        if (!done && it.scope !== 'provider') {
-            /* 兜底：旧处理器还没绑上时，自己写盘（写的还是同一批 GM 键） */
-            var el = D().getElementById(it.id);
-            var v = el ? ((it.type === 'bool') ? el.checked : el.value) : it.def;
-            cfgStore.set(it.key, v);
-        }
-        markSaved();
-        renderSummary();
+    function viewScrollTop() {
+        try {
+            var v = D().getElementById(VIEW_ID);
+            return v ? (v.scrollTop || 0) : 0;
+        } catch (e) { return 0; }
     }
 
-    function bindItem(it) {
-        var el = D().getElementById(it.id);
-        if (!el || !el.addEventListener) return;
-        el.addEventListener('change', function () { applyItem(it); }, false);
+    function setViewScrollTop(top) {
+        try {
+            var v = D().getElementById(VIEW_ID);
+            if (v) v.scrollTop = top;
+        } catch (e) { }
+    }
+
+    /* 会重建 DOM 的动作前后，把滚动位置记住再还原 */
+    function keepScroll(fn) {
+        var top = viewScrollTop();
+        try { fn(); } catch (e) { }
+        setViewScrollTop(top);
+    }
+
+    /* ================= 未保存的改动 ================= */
+
+    function dirtyCount() {
+        var n = 0;
+        for (var k in dirty) {
+            if (!Object.prototype.hasOwnProperty.call(dirty, k)) continue;
+            if (dirty[k]) n++;
+        }
+        return n;
+    }
+
+    function markDirty(it) {
+        if (it && it.key) dirty[it.key] = true;
+        var el = D().getElementById(SAVED_ID);
+        if (el) {
+            el.innerHTML = '有未保存的改动 · ' + nowText();
+            el.className = 'unrival-saved warn';
+        }
+        var btn = D().getElementById(SAVE_ID);
+        if (btn) {
+            var n = dirtyCount();
+            btn.innerHTML = n ? ('保存设置（' + n + ' 项待保存）') : '保存设置';
+        }
     }
 
     function markSaved() {
         var el = D().getElementById(SAVED_ID);
-        if (!el) return;
-        var d = new Date();
-        var hh = ('0' + d.getHours()).slice(-2);
-        var mm = ('0' + d.getMinutes()).slice(-2);
-        var ss = ('0' + d.getSeconds()).slice(-2);
-        el.innerHTML = '已保存 · ' + hh + ':' + mm + ':' + ss;
-        el.className = 'unrival-saved ok';
+        if (el) {
+            el.innerHTML = '已保存 · ' + nowText();
+            el.className = 'unrival-saved ok';
+        }
+        var btn = D().getElementById(SAVE_ID);
+        if (btn) btn.innerHTML = '保存设置';
     }
 
     /* 别的标签页改了设置 → 这里刷新一下 */
     function markSynced() {
         var el = D().getElementById(SAVED_ID);
         if (!el) return;
-        var d = new Date();
-        var hh = ('0' + d.getHours()).slice(-2);
-        var mm = ('0' + d.getMinutes()).slice(-2);
-        var ss = ('0' + d.getSeconds()).slice(-2);
-        el.innerHTML = '已同步其他页面的改动 · ' + hh + ':' + mm + ':' + ss;
+        el.innerHTML = '已同步其他页面的改动 · ' + nowText();
         el.className = 'unrival-saved ok';
+        var btn = D().getElementById(SAVE_ID);
+        if (btn) btn.innerHTML = '保存设置';
+    }
+
+    /* ================= 落盘（v1.13.8：显式保存） ================= */
+
+    /* 触发旧面板的保存处理器：写盘 + 更新运行时全局 + 写日志，与改动前一致 */
+    function fireSaver(saverId) {
+        try {
+            var btn = D().getElementById(saverId);
+            if (btn && typeof btn.onclick === 'function') { btn.onclick.call(btn); return true; }
+        } catch (e) { }
+        return false;
+    }
+
+    /* v1.13.8：把「改动」变成「待保存」。
+     *   · 不落盘、不触发旧处理器；
+     *   · 只改控件上原有的 onchange（那 5 个开关的旧处理器先摘下来存着，
+     *     保存时再原样调回去 ⇒ 它们也不会「一点就落盘」了）。 */
+    function bindItem(it) {
+        var el = D().getElementById(it.id);
+        if (!el) return;
+        /* 旧面板绑在控件上的 onchange（复习模式 / 自动答题 / 自动提交 /
+           自动保存 / 全程托管）先摘下来 —— 显式保存模型下它们不能在改动时落盘。 */
+        if (typeof el.onchange === 'function' && !el.__unrivalOrigOnchange) {
+            el.__unrivalOrigOnchange = el.onchange;
+        }
+        el.onchange = function () { markDirty(it); };
+        if (el.addEventListener) {
+            el.addEventListener('change', function () { markDirty(it); }, false);
+            /* 文本 / 数值框：边打字边标记（仍然不落盘） */
+            if (it.type !== 'bool') {
+                el.addEventListener('input', function () { markDirty(it); }, false);
+            }
+        }
+    }
+
+    /* 点「保存设置」：一次性把当前界面上的值全部落盘 */
+    function saveAll() {
+        var items = cfgStore.ITEMS;
+        var changed = [];
+        var savers = [];
+        var providerDirty = false;
+        var i, it, el, raw, before, after, same;
+
+        /* 第一步：按 schema 逐项写各自的 GM 键，并把归一化后的值回填到控件上。
+         *   这一步保证「每一项都写到自己的键上」——
+         *   风控那五项的 saver（saveAiButton）根本不写它们，靠这一步才落得下去。 */
+        for (i = 0; i < items.length; i++) {
+            it = items[i];
+            el = D().getElementById(it.id);
+            if (!el) continue;
+            raw = (it.type === 'bool') ? !!el.checked : el.value;
+            before = cfgStore.get(it.key);
+            after = cfgStore.set(it.key, raw);
+            if (it.scope === 'provider') { providerDirty = true; continue; }
+            same = (typeof before === 'boolean') ? (!!before === !!after) : (String(before) === String(after));
+            if (!same) changed.push(it);
+            /* 回填：空值 / 越界值按 schema 归一化后写回控件，
+               免得旧处理器读到一个非法值（比如倍速写成 NaN）。 */
+            var norm = cfgStore.get(it.key);
+            if (it.type === 'bool') el.checked = !!norm;
+            else setVal(it.id, norm);
+        }
+
+        /* 第二步：供应商那四个字段是一整套（列表 + 三个兼容老键） */
+        if (providerDirty) {
+            try { aiSaveCurrent(); } catch (e) { }
+        }
+
+        /* 第三步：旧处理器（负责运行时全局 + 日志文案）。
+         *   · 只触发「改动到的项」对应的那几个，同一个只触发一次；
+         *   · saveAiButton **不写**风控那五个键（它的职责只有 AI 四件套），
+         *     所以非 provider 的项一律不走它（那些键第一步已经写好了）。 */
+        for (i = 0; i < changed.length; i++) {
+            it = changed[i];
+            /* 有旧 onchange 的（那 5 个开关）：原样调回去 */
+            var cel = D().getElementById(it.id);
+            if (cel && typeof cel.__unrivalOrigOnchange === 'function') {
+                try { cel.__unrivalOrigOnchange.call(cel); } catch (e) { }
+                continue;
+            }
+            var sv = it.saver;
+            if (!sv) continue;
+            if (sv === 'saveAiButton') continue;
+            if (savers.indexOf(sv) < 0) savers.push(sv);
+        }
+        for (i = 0; i < savers.length; i++) fireSaver(savers[i]);
+
+        /* 第四步：清掉「未保存」标记 + 刷新摘要（刷新会重建 DOM ⇒ 保住滚动位置） */
+        dirty = {};
+        keepScroll(function () {
+            markSaved();
+            renderSummary();
+        });
+        try {
+            if (typeof logs !== 'undefined' && logs && typeof logs.addLog === 'function') {
+                logs.addLog('[设置] 已保存 ' + changed.length + ' 项改动到本机浏览器', 'green');
+            }
+        } catch (e2) { }
+        return changed.length;
+    }
+
+    /* 放弃未保存的改动：把控件上的值还原成存储里的值 */
+    function discardAll() {
+        var items = cfgStore.ITEMS;
+        for (var i = 0; i < items.length; i++) {
+            try { fillRowValue(items[i]); } catch (e) { }
+        }
+        dirty = {};
+        markSaved();
     }
 
     function watchRemote() {
         try {
             cfgStore.watchRemoteChanges(function (it) {
-                try { fillRowValue(it); } catch (e) { }
-                try { renderSummary(); } catch (e2) { }
+                keepScroll(function () {
+                    try { fillRowValue(it); } catch (e) { }
+                    try { renderSummary(); } catch (e2) { }
+                });
                 try { markSynced(); } catch (e3) { }
             });
         } catch (e) { }
@@ -6052,14 +6523,48 @@ var settingsCenter = (function () {
         }
     }
 
-    function scrollToGroup(gid) {
-        var box = D().querySelector('[data-cfg-group="' + gid + '"]');
-        if (!box) return;
-        var target = box;
-        while (target && (!target.className || target.className.indexOf('panel') < 0)) {
-            target = target.parentNode;
+    /* v1.13.8：**必须选分组区块，不能选导航栏里那个链接**。
+     *   导航项 <a data-cfg-group="..."> 与分组区块 <section data-cfg-group="...">
+     *   用的是同一个属性名，而导航在 DOM 里排在前面 ——
+     *   v1.13.2 的 querySelector('[data-cfg-group="x"]') 选中的其实是**导航链接**，
+     *   接着 scrollIntoView(导航链接) ⇒ 设置页被滚回**顶部**。
+     *   ⇒ 这就是「往下滑有时候会莫名其妙自动向上」的真正根因。
+     *   修法：按 class（unrival-group）认出哪个才是分组区块。 */
+    function findGroupBox(gid) {
+        var sel = '[data-cfg-group="' + gid + '"]';
+        var one = null;
+        try { one = D().querySelector(sel); } catch (e) { }
+        if (one && String(one.className || '').indexOf('unrival-group') >= 0) return one;
+        var list = [];
+        try { list = D().querySelectorAll(sel) || []; } catch (e2) { }
+        for (var i = 0; i < list.length; i++) {
+            if (String(list[i].className || '').indexOf('unrival-group') >= 0) return list[i];
         }
-        try { (target || box).scrollIntoView({ block: 'start' }); } catch (e) { }
+        return one;
+    }
+
+    /* v1.13.8：只滚设置浮层自己。
+     *   旧写法是「向上找 className 带 'panel' 的祖先，找不到就退到 document，
+     *   然后 scrollIntoView」—— 那会把**背后的页面**也一起滚到顶部，
+     *   表现就是「往下滑有时候会莫名其妙自动向上」。 */
+    function scrollToGroup(gid) {
+        var box = findGroupBox(gid);
+        if (!box) return;
+        var view = D().getElementById(VIEW_ID);
+        var done = false;
+        try {
+            if (view && view.getBoundingClientRect && box.getBoundingClientRect) {
+                var vr = view.getBoundingClientRect();
+                var br = box.getBoundingClientRect();
+                var delta = (br.top - vr.top) - 74;   /* 74 = 顶栏 + 导航的高度 */
+                view.scrollTop = (view.scrollTop || 0) + delta;
+                done = true;
+            }
+        } catch (e) { }
+        if (!done) {
+            /* 没有几何信息（老浏览器 / 假 DOM）：退回到只滚自己，不碰 document */
+            try { if (view) view.scrollTop = 0; } catch (e2) { }
+        }
         var links = D().querySelectorAll('#' + NAV_ID + ' a');
         for (var i = 0; i < links.length; i++) {
             links[i].className = (links[i].getAttribute('data-cfg-group') === gid) ? 'active' : '';
@@ -6121,6 +6626,8 @@ var settingsCenter = (function () {
         if (!view) return;
         if (view.className.indexOf('open') < 0) view.className = view.className + ' open';
         setUrl(true);
+        /* v1.13.8：还原上次的滚动位置（不再每次打开都回到顶部） */
+        try { setViewScrollTop(lastScroll); } catch (e) { }
         if (groupId) scrollToGroup(groupId);
     }
 
@@ -6170,7 +6677,7 @@ var settingsCenter = (function () {
                     alert('导入失败：' + r.error);
                     return;
                 }
-                refreshAll();
+                keepScroll(function () { refreshAll(); });
                 markSaved();
                 alert('导入完成：已应用 ' + r.applied.length + ' 项' +
                     (r.skipped.length ? ('，忽略了 ' + r.skipped.length + ' 个不认识的项') : ''));
@@ -6199,7 +6706,7 @@ var settingsCenter = (function () {
             btnReset.onclick = function () {
                 if (!confirm('把全部设置恢复成默认值？当前配置会被覆盖。')) return;
                 cfgStore.reset('');
-                refreshAll();
+                keepScroll(function () { refreshAll(); });
                 markSaved();
             };
         }
@@ -6213,6 +6720,30 @@ var settingsCenter = (function () {
         renderSummary();
     }
 
+    /* ================= 考试组：默认收起，可点开 ================= */
+
+    function bindExamToggle() {
+        var btn = D().getElementById(EXAM_TOGGLE_ID);
+        var sec = D().getElementById(EXAM_GROUP_ID);
+        if (!btn || !sec) return;
+        var label = function () {
+            var collapsed = String(sec.className || '').indexOf('unrival-group-collapsed') >= 0;
+            btn.innerHTML = collapsed ? '展开 / 收起' : '收起';
+            btn.setAttribute('title', collapsed ? '展开考试相关设置' : '收起考试相关设置');
+        };
+        btn.onclick = function (e) {
+            if (e && e.preventDefault) e.preventDefault();
+            var collapsed = String(sec.className || '').indexOf('unrival-group-collapsed') >= 0;
+            if (collapsed) {
+                sec.className = String(sec.className || '').replace(/\s*unrival-group-collapsed/g, '');
+            } else {
+                sec.className = String(sec.className || '') + ' unrival-group-collapsed';
+            }
+            label();
+        };
+        label();
+    }
+
     /* ================= 初始化 ================= */
 
     function init() {
@@ -6221,7 +6752,7 @@ var settingsCenter = (function () {
         if (!view) return;
         inited = true;
 
-        /* 1) 按 data-cfg-key 把 schema 的文案与当前值填进行里，并绑即时保存 */
+        /* 1) 按 data-cfg-key 把 schema 的文案与当前值填进行里，并绑「改动」 */
         var rows = D().querySelectorAll('[data-cfg-key]');
         for (var i = 0; i < rows.length; i++) {
             var row = rows[i];
@@ -6235,18 +6766,42 @@ var settingsCenter = (function () {
         /* 2) 导航 / 打开关闭 / 导入导出 */
         buildNav();
         bindIO();
-        /* 2.1) AI 供应商那套（多供应商下拉 / 新增 / 删除 / 测试连通性）
-         *   ⚠️ v1.13.2 补上的：v1.13.0~v1.13.1 里 aiBind() **只在独立设置页**
-         *   （initStandalone）里调用过 —— 也就是说**本页浮层里的供应商下拉、
-         *   新增、删除、测试连通性这四个控件从来就没接过**（字段本身能存，
-         *   但切不了供应商、按钮点了没反应）。独立设置页下线后，
-         *   这里就是设置界面唯一的入口 ⇒ 必须在这里接线。 */
+        /* 2.1) AI 供应商那套（多供应商下拉 / 新增 / 删除 / 测试连通性） */
         aiBind();
-        /* 唯一入口：在本页展开整屏设置（v1.13.2：不再新开标签页） */
+        /* 2.2) 考试组默认收起，可点开 */
+        bindExamToggle();
+        /* 2.3) 记录设置页的滚动位置（关掉再打开要还原） */
+        try {
+            if (view.addEventListener) {
+                view.addEventListener('scroll', function () { lastScroll = viewScrollTop(); }, false);
+            }
+        } catch (e) { }
+        /* 唯一入口：在本页展开整屏设置 */
         var openBtn = D().getElementById(OPEN_ID);
         if (openBtn) openBtn.onclick = function (e) { if (e && e.preventDefault) e.preventDefault(); toggle(); };
         var closeBtn = D().getElementById(CLOSE_ID);
-        if (closeBtn) closeBtn.onclick = function (e) { if (e && e.preventDefault) e.preventDefault(); close(); };
+        if (closeBtn) {
+            closeBtn.onclick = function (e) {
+                if (e && e.preventDefault) e.preventDefault();
+                /* v1.13.8：还有未保存的改动时先问一句（别让用户白改） */
+                if (dirtyCount() > 0) {
+                    var okSave = false;
+                    try { okSave = confirm('有 ' + dirtyCount() + ' 项改动还没保存。要现在保存吗？（取消 = 放弃改动并返回）'); }
+                    catch (e4) { okSave = false; }
+                    if (okSave) saveAll();
+                    else discardAll();
+                }
+                close();
+            };
+        }
+        /* 2.4) 「保存设置」按钮（v1.13.8 新增） */
+        var saveBtn = D().getElementById(SAVE_ID);
+        if (saveBtn) {
+            saveBtn.onclick = function (e) {
+                if (e && e.preventDefault) e.preventDefault();
+                saveAll();
+            };
+        }
         try {
             window.addEventListener('hashchange', function () {
                 var h = String(location.hash || '');
@@ -6270,10 +6825,15 @@ var settingsCenter = (function () {
         close: close,
         toggle: toggle,
         refreshAll: refreshAll,
-        renderSummary: renderSummary
+        renderSummary: renderSummary,
+        /* v1.13.8：给外部用（考试页的临时设置面板要复用「逐项写盘」那套） */
+        saveAll: saveAll,
+        discardAll: discardAll,
+        dirtyCount: dirtyCount
     };
 })();
-//==================== v1.13.2 设置中心结束 ====================
+//==================== v1.13.8 设置中心结束 ====================
+
 
 
 
@@ -6438,9 +6998,14 @@ var UNRIVAL_PANEL_HTML = `
 
 /* ---------- 开关 ---------- */
 .unrival-ui .unrival-switch{position:relative;display:inline-flex;flex:0 0 auto;cursor:pointer;}
-.unrival-ui .unrival-switch input{position:absolute;left:0;top:0;width:40px;height:22px;opacity:0;margin:0;cursor:pointer;}
+/* v1.13.8：开关点不动 —— input 是 absolute、track 是 relative，
+   两者 z-index 都是 auto 时**后出现的 track 会画在 input 之上**（DOM 顺序决定），
+   于是鼠标点在可见的滑块上时命中的是 track 而不是 checkbox ⇒ 开关永远点不动。
+   修法：把透明的 input 抬到 track 之上（z-index），轨道压到下面。
+   兄弟选择器 input:checked + .unrival-switch-track 仍然成立（DOM 结构没变）。 */
+.unrival-ui .unrival-switch input{position:absolute;left:0;top:0;width:40px;height:22px;opacity:0;margin:0;cursor:pointer;z-index:3;}
 .unrival-ui .unrival-switch-track{
-  position:relative;display:block;width:40px;height:22px;border-radius:11px;
+  position:relative;z-index:1;display:block;width:40px;height:22px;border-radius:11px;
   background:#cfd8e1;transition:background .18s ease;
 }
 .unrival-ui .unrival-switch-knob{
@@ -6495,9 +7060,16 @@ var UNRIVAL_PANEL_HTML = `
 .unrival-ui .unrival-status.bad,
 .unrival-ui .unrival-status.fail{color:#c0392b;}
 
-/* ---------- 保存回执（JS 写 .unrival-saved / .unrival-saved.ok） ---------- */
-.unrival-ui .unrival-saved{font-size:12.5px;color:#8b98a6;}
+/* ---------- 保存回执（JS 写 .unrival-saved / .unrival-saved.ok / .unrival-saved.warn） ---------- */
+/* v1.13.8：这两处的文案会随状态变（未保存 → 已保存 → 已同步），
+   如果宽度跟着变，顶栏（sticky）的布局就会抖 ⇒ 下面那一屏的内容会跟着上下跳
+   —— 这正是「往下滑会莫名其妙自动向上」的一类来源。
+   ⇒ 给它们一个固定的最小宽度，文案变、宽度不变。 */
+.unrival-ui .unrival-saved{display:inline-block;min-width:186px;font-size:12.5px;color:#8b98a6;}
 .unrival-ui .unrival-saved.ok{color:#2f9e63;}
+/* v1.13.8：有未保存的改动时顶栏提示走这个色 */
+.unrival-ui .unrival-saved.warn{color:#c98a1b;font-weight:600;}
+.unrival-ui #unrivalCfgSave{min-width:150px;}
 
 /* =============================================================================
    设置中心浮层 #unrivalSettingsView
@@ -6507,6 +7079,8 @@ var UNRIVAL_PANEL_HTML = `
 #unrivalSettingsView{
   display:none;position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483000;
   background:#f2f5f8;overflow:auto;-webkit-overflow-scrolling:touch;
+  /* v1.13.8：滚到底不要再把滚动「接力」给后面的页面（那会让页面自己往上跑） */
+  overscroll-behavior:contain;
 }
 #unrivalSettingsView.open{display:block;}
 .unrival-ui .unrival-settings-inner{max-width:1220px;margin:0 auto;padding:16px 18px 40px;}
@@ -6558,6 +7132,11 @@ var UNRIVAL_PANEL_HTML = `
 .unrival-ui .unrival-group-note{font-size:12px;color:#9aa6b3;}
 .unrival-ui .unrival-group-bd{padding:2px 14px 10px;}
 .unrival-ui .unrival-group-ft{padding:8px 14px;border-top:1px solid #f1f4f7;background:#fbfcfd;font-size:12.5px;color:#6b7a8c;}
+/* v1.13.8：分组可以收起（考试组默认收起，点标题右边的按钮展开） */
+.unrival-ui .unrival-group-collapsed .unrival-group-bd,
+.unrival-ui .unrival-group-collapsed .unrival-group-ft{display:none;}
+.unrival-ui .unrival-group-toggle{margin-left:auto;}
+.unrival-ui .unrival-group-hd .unrival-group-dot{flex:0 0 auto;}
 .unrival-ui .unrival-group-play .unrival-group-dot{background:#3f7fbf;}
 .unrival-ui .unrival-group-bank .unrival-group-dot{background:#2b8a8a;}
 .unrival-ui .unrival-group-ai .unrival-group-dot{background:#6b5ca5;}
@@ -6606,7 +7185,7 @@ var UNRIVAL_PANEL_HTML = `
     <span id="unrivalTitle" class="unrival-brand-name">超星学习通小助手（AI 版）<span class="unrival-brand-author">qianbkk</span></span>
     <span id="unrivalVer" class="unrival-brand-ver">v?</span>
    </div>
-   <span class="unrival-topbar-hint">改动<b>即时保存</b>到本机浏览器（不联网、不上传）</span>
+   <span class="unrival-topbar-hint">改动后点「<b>保存设置</b>」才写入本机浏览器（不联网、不上传）</span>
    <span id="onlineNum" class="unrival-online"></span>
    <div class="unrival-topbar-right">
     <button type="button" id="unrivalOpenSettings" class="unrival-btn unrival-btn-sm btn unrival-primary">设置</button>
@@ -6692,6 +7271,7 @@ var UNRIVAL_PANEL_HTML = `
      <span class="unrival-bar-sep"></span>
      <span id="unrivalCfgSavedAt" class="unrival-saved"></span>
      <div class="unrival-settings-bar-right">
+      <button type="button" id="unrivalCfgSave" class="unrival-btn unrival-btn-sm btn unrival-primary">保存设置</button>
       <button type="button" id="unrivalCloseSettings" class="unrival-btn unrival-btn-sm">返回运行面板</button>
      </div>
     </div>
@@ -7048,11 +7628,14 @@ var UNRIVAL_PANEL_HTML = `
        </div>
       </section>
 
-      <section class="unrival-group unrival-group-exam" id="examPanel" data-cfg-group="exam">
+      <!-- v1.13.8：考试组默认收起（挂在「实验与高级」这一列里），
+           点右上角的「展开 / 收起」才显示具体项目 —— 考试相关设置平时用不着。 -->
+      <section class="unrival-group unrival-group-exam unrival-group-collapsed" id="examPanel" data-cfg-group="exam">
        <div class="unrival-group-hd">
         <span class="unrival-group-dot"></span>
         <h3 class="unrival-group-name">考试</h3>
         <span class="unrival-group-note">只管网页端；学习通 App 客户端的考试不在范围内</span>
+        <button type="button" id="unrivalExamGroupToggle" class="unrival-btn unrival-btn-xs unrival-group-toggle">展开 / 收起</button>
        </div>
        <div class="unrival-group-bd">
 
@@ -7414,14 +7997,14 @@ var extras = {
                     this.paste.init();
                     aiLog('[设置] 附加功能：已启用强制复制粘贴', 'green');
                 }
-                if (this.cfg.exam || this.cfg.examProbe) {
-                    //v1.12.5：考试端实现已搬到 examDom（多策略识别 + 只读 DOM 探针）
-                    //  模式：probe=只读探针（绝不点）/ answer=自动作答 / both=先探针再作答
-                    var kind = examDom.matchExamPage(_l.pathname, _l.href);
-                    if (kind) {
-                        var examMode = this.cfg.examProbe ? (this.cfg.exam ? 'both' : 'probe') : 'answer';
-                        examDom.start(kind, examMode);
-                    }
+                //v1.13.8：考试页**一律**接管（哪怕自动作答与探针都没开）——
+                //   用户在考场里就能点开「考试设置」临时改开关，
+                //   不用为了改一个开关先回设置中心、刷新、再回来。
+                //   「要不要真的作答」仍由考试面板上的「开始」按钮 + 自动作答开关决定。
+                var kind = examDom.matchExamPage(_l.pathname, _l.href);
+                if (kind) {
+                    var examMode = this.cfg.examProbe ? (this.cfg.exam ? 'both' : 'probe') : 'answer';
+                    examDom.start(kind, examMode);
                 }
                 if (this.cfg.keep) {
                     var tk = this.matchTaskPage(_l.href, this.cfg.keepKeys);

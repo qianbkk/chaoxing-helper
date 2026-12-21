@@ -1,4 +1,4 @@
-//==================== v1.12.9 考试端（失败原因可见 + 兜底可配）开始 ====================
+//==================== v1.13.8 考试端（可拖动 + 开始/暂停 + 临时设置）开始 ====================
 // 【这一版为什么做】
 //   v1.12.5 之前，考试端的所有选择器都来自**试卷详情页**（.questionLi / span.qtContent /
 //   ul.mark_letter>li），而 2026-12-20 终于在用户自建的测试卷里**进了一次真实答题页**，
@@ -84,7 +84,7 @@
 //   · 2026-12-20 实测原始 DOM / 交互语义 / 交卷规则：工作区
 //     exam-research/{README.md, answer-page-dom.md, golden-answer-paper.json}（仓库外，不入库）。
 //   · 2026-12-06 静态取证（样式包）：src/tools/exam-probe/exam-css-evidence.md。
-//==================== v1.12.9 考试端（失败原因可见 + 兜底可配）开始 ====================
+//==================== v1.13.8 考试端（可拖动 + 开始/暂停 + 临时设置）开始 ====================
 //===== v1.12.9：AI 失败原因文案（HTTP 状态码 + 服务端给的文案）=====
 //  面板的「测试连通性」和考试端的 AI 作答**共用这一个函数** ——
 //  二者在同一条构建链、同一个作用域里（面板那段代码写在考试端模块之前，
@@ -1038,7 +1038,13 @@ var examDom = {
     //  'first'（v1.12.8 及以前的写法）：只选第一项。
     fallbackMode: function () {
         var m = 'keep';
-        try { m = String(GM_getValue('unrivalAiFallback', 'keep') || 'keep'); } catch (e) { }
+        /* v1.13.8：考试页的临时设置优先于全局设置 */
+        var ov = this._ov ? this._ov('aiFallback') : null;
+        if (ov !== null && ov !== undefined && ov !== '') {
+            m = String(ov);
+        } else {
+            try { m = String(GM_getValue('unrivalAiFallback', 'keep') || 'keep'); } catch (e) { }
+        }
         return (m === 'first') ? 'first' : 'keep';
     },
     //===== AI 作答（复用 AI 模块的 aiState / parseAnswerIndex）=====
@@ -1174,6 +1180,9 @@ var examDom = {
     //  为什么需要：重考时服务端会把上一次的作答带回来（见上面 E 条），
     //  「已作答就跳过」会把整卷跳掉，用户看着像脚本没干活。
     forceReAnswerEnabled: function () {
+        /* v1.13.8：考试页的临时设置优先于全局设置 */
+        var ov = this._ov ? this._ov('examForce') : null;
+        if (ov !== null && ov !== undefined) return !!ov;
         try { return GM_getValue('unrivalExExamForce', '0') == '1'; } catch (e) { return false; }
     },
     //===== 整页作答 =====
@@ -1182,6 +1191,11 @@ var examDom = {
     //  已作答的题直接跳过（服务端会回渲染选中态），避免重复作答/重复翻页。
     answerExamPage: function (kind) {
         var self = this;
+        /* v1.13.8：暂停中 —— 这一页一个字都不动 */
+        if (this.isPaused()) {
+            this.log('[答题] 考试端：已暂停 —— 本页不作答（点「开始」继续）', 'orange');
+            return;
+        }
         //v1.12.8：强制重答开关（默认关）—— 开启后已作答的题也重新作答并覆盖
         this.forceReAnswer = this.forceReAnswerEnabled();
         if (this.forceReAnswer) {
@@ -1484,7 +1498,9 @@ var examDom = {
         this.log('[答题] 考试端：DOM 探针完成（只读，未作答）—— 结果见面板，可用「复制探针结果」取走', 'green');
         return rep;
     },
-    //===== 考试页最小日志面板（v1.12.4 起，v1.12.5 加了文本块与复制按钮）=====
+    //===== 考试页日志面板 =====
+    //  v1.12.4 起：最小日志面板；v1.12.5 加了文本块与复制按钮；
+    //  v1.13.8：**可拖动**（不再死钉在右下角挡视线）+ 开始/暂停按钮 + 临时设置。
     panel: {
         id: 'unrivalExamLog',
         lines: [],
@@ -1492,19 +1508,213 @@ var examDom = {
         init: function () {
             if (this._done) return;
             try {
-                if (_d.getElementById(this.id)) { this._done = true; return; }
+                var exist = _d.getElementById(this.id);
+                if (exist) {
+                    this._done = true;
+                    this._box = exist;
+                    this._body = _d.getElementById('unrivalExamLogBody');
+                    this._bind();
+                    this.render();
+                    return;
+                }
                 var box = _d.createElement('div');
                 box.id = this.id;
-                box.style.cssText = 'position:fixed;right:8px;bottom:8px;z-index:2147483000;width:340px;max-height:220px;overflow:auto;background:rgba(255,255,255,.96);border:1px solid #c9dcf0;border-radius:6px;font:12px/1.6 "Microsoft YaHei",sans-serif;color:#333;padding:8px;box-shadow:0 2px 10px rgba(0,0,0,.18)';
+                box.style.cssText = 'position:fixed;right:8px;bottom:8px;z-index:2147483000;width:340px;max-height:calc(100vh - 16px);display:flex;flex-direction:column;overflow:hidden;background:rgba(255,255,255,.96);border:1px solid #c9dcf0;border-radius:6px;font:12px/1.6 "Microsoft YaHei",sans-serif;color:#333;padding:6px;box-shadow:0 2px 10px rgba(0,0,0,.18)';
+                /* 标题条：拖我 = 移动面板 */
+                var hd = _d.createElement('div');
+                hd.id = 'unrivalExamLogHd';
+                hd.style.cssText = 'display:flex;align-items:center;gap:6px;cursor:move;user-select:none;-webkit-user-select:none;padding:1px 2px 5px;border-bottom:1px solid #e3eef9;font-weight:600;color:#1b2b3a';
+                hd.innerHTML = '<span>超星考试助手</span>' +
+                    '<span id="unrivalExamState" style="font-weight:400;color:#6b7a8c"></span>' +
+                    '<span id="unrivalExamDragTip" style="margin-left:auto;font-weight:400;color:#9aa6b3;font-size:11px">按住这里可拖动</span>';
+                /* 工具条：开始 / 暂停 / 考试设置 */
+                var bar = _d.createElement('div');
+                bar.id = 'unrivalExamBar';
+                bar.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 2px';
+                var bs = 'font:12px/1.4 "Microsoft YaHei",sans-serif;cursor:pointer;padding:3px 10px;border:1px solid #c9dcf0;border-radius:4px;background:#fff;color:#33475c';
+                var bsOk = bs + ';background:#2f9e63;border-color:#2f9e63;color:#fff';
+                var bsStop = bs + ';background:#d0483c;border-color:#d0483c;color:#fff';
+                bar.innerHTML = '<button type="button" id="unrivalExamStart" style="' + bsOk + '">开始</button>' +
+                    '<button type="button" id="unrivalExamPause" style="' + bsStop + '">暂停</button>' +
+                    '<button type="button" id="unrivalExamCfgBtn" style="' + bs + '">考试设置</button>';
+                /* 日志正文 */
+                var body = _d.createElement('div');
+                body.id = 'unrivalExamLogBody';
+                body.style.cssText = 'flex:1 1 auto;min-height:60px;max-height:180px;overflow:auto;padding:0 2px';
+                /* 临时设置区（默认收起） */
+                var cfg = _d.createElement('div');
+                cfg.id = 'unrivalExamCfgBox';
+                cfg.style.cssText = 'display:none;border-top:1px solid #e3eef9;margin-top:6px;padding-top:6px;flex:0 0 auto;max-height:240px;overflow:auto';
+                cfg.innerHTML = '<div style="font-weight:600;margin-bottom:4px;color:#33475c">考试设置（<b>仅本次考试页面生效</b>，不写入全局设置）</div>' +
+                    '<label style="display:block;margin:2px 0"><input type="checkbox" id="unrivalExamCfgExam"> 自动作答（开始后才动题目）</label>' +
+                    '<label style="display:block;margin:2px 0"><input type="checkbox" id="unrivalExamCfgProbe"> DOM 探针（只读，不作答）</label>' +
+                    '<label style="display:block;margin:2px 0"><input type="checkbox" id="unrivalExamCfgForce"> 强制重答（覆盖本场已有答案）</label>' +
+                    '<label style="display:block;margin:2px 0"><input type="checkbox" id="unrivalExamCfgPaste"> 强制启用复制粘贴</label>' +
+                    '<label style="display:block;margin:2px 0">AI 兜底 <select id="unrivalExamCfgFallback" style="font:12px/1.4 sans-serif;margin-left:4px">' +
+                    '<option value="keep">保留原答案（默认）</option><option value="first">只选第一项</option></select></label>';
+                box.appendChild(hd);
+                box.appendChild(bar);
+                box.appendChild(body);
+                box.appendChild(cfg);
                 _d.body.appendChild(box);
                 this._box = box;
+                this._body = body;
                 this._done = true;
+                this._restorePos();
+                this._bind();
                 this.render();
+            } catch (e) { }
+        },
+        //===== v1.13.8：绑定按钮 + 拖动 =====
+        _bind: function () {
+            var self = this;
+            try {
+                var bStart = _d.getElementById('unrivalExamStart');
+                if (bStart) {
+                    bStart.onclick = function () {
+                        try { if (typeof examDom.begin === 'function') examDom.begin(); } catch (e) { }
+                    };
+                }
+                var bPause = _d.getElementById('unrivalExamPause');
+                if (bPause) {
+                    bPause.onclick = function () {
+                        try { if (typeof examDom.pause === 'function') examDom.pause(); } catch (e) { }
+                    };
+                }
+                var bCfg = _d.getElementById('unrivalExamCfgBtn');
+                if (bCfg) {
+                    bCfg.onclick = function () {
+                        try { self.toggleCfgBox(); } catch (e) { }
+                    };
+                }
+                /* 临时设置：四个开关 + AI 兜底 */
+                var bindSw = function (id, key, after) {
+                    var el = _d.getElementById(id);
+                    if (!el) return;
+                    el.onchange = function () {
+                        try { examDom.setOverride(key, !!el.checked); } catch (e) { }
+                        try { if (after) after(!!el.checked); } catch (e2) { }
+                    };
+                };
+                bindSw('unrivalExamCfgExam', 'exam');
+                bindSw('unrivalExamCfgProbe', 'examProbe');
+                bindSw('unrivalExamCfgForce', 'examForce');
+                bindSw('unrivalExamCfgPaste', 'examPaste', function (on) {
+                    if (on) { try { if (typeof extras !== 'undefined' && extras && extras.paste) extras.paste.init(); } catch (e) { } }
+                });
+                var fb = _d.getElementById('unrivalExamCfgFallback');
+                if (fb) {
+                    fb.onchange = function () {
+                        try { examDom.setOverride('aiFallback', String(this.value || 'keep')); } catch (e) { }
+                    };
+                }
+            } catch (e) { }
+            this._bindDrag();
+        },
+        //===== v1.13.8：拖动（标题条 = 拖手）=====
+        _bindDrag: function () {
+            var self = this;
+            try {
+                var hd = _d.getElementById('unrivalExamLogHd');
+                if (!hd || !this._box) return;
+                var dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
+                hd.onmousedown = function (e) {
+                    try {
+                        if (!e) return;
+                        dragging = true;
+                        sx = e.clientX; sy = e.clientY;
+                        var r = self._box.getBoundingClientRect();
+                        ox = r.left; oy = r.top;
+                        self._box.style.right = 'auto';
+                        self._box.style.bottom = 'auto';
+                        self._box.style.left = ox + 'px';
+                        self._box.style.top = oy + 'px';
+                        if (e.preventDefault) e.preventDefault();
+                    } catch (e1) { }
+                };
+                _d.addEventListener('mousemove', function (e) {
+                    if (!dragging || !e) return;
+                    try {
+                        var nx = ox + (e.clientX - sx);
+                        var ny = oy + (e.clientY - sy);
+                        if (nx < 0) nx = 0;
+                        if (ny < 0) ny = 0;
+                        /* 别把面板拖出屏幕：标题条必须一直留在可视区里 */
+                        try {
+                            var vw = _w.innerWidth || 1280;
+                            var vh = _w.innerHeight || 800;
+                            if (nx > vw - 80) nx = vw - 80;
+                            if (ny > vh - 80) ny = vh - 80;
+                        } catch (e3) { }
+                        self._box.style.left = nx + 'px';
+                        self._box.style.top = ny + 'px';
+                    } catch (e2) { }
+                }, false);
+                _d.addEventListener('mouseup', function () {
+                    if (!dragging) return;
+                    dragging = false;
+                    self._savePos();
+                }, false);
+            } catch (e) { }
+        },
+        _savePos: function () {
+            try {
+                if (!this._box) return;
+                var r = this._box.getBoundingClientRect();
+                if (!r) return;
+                GM_setValue('unrivalExamPanelPos', JSON.stringify({ l: Math.round(r.left), t: Math.round(r.top) }));
+            } catch (e) { }
+        },
+        _restorePos: function () {
+            try {
+                var raw = GM_getValue('unrivalExamPanelPos', '');
+                if (!raw) return;
+                var p = JSON.parse(String(raw));
+                if (!p) return;
+                if (typeof p.l !== 'number' || typeof p.t !== 'number') return;
+                this._box.style.right = 'auto';
+                this._box.style.bottom = 'auto';
+                this._box.style.left = p.l + 'px';
+                this._box.style.top = p.t + 'px';
+            } catch (e) { }
+        },
+        //===== v1.13.8：临时设置区 =====
+        toggleCfgBox: function () {
+            try {
+                var box = _d.getElementById('unrivalExamCfgBox');
+                if (!box) return;
+                var on = box.style.display === 'none' || !box.style.display;
+                box.style.display = on ? 'block' : 'none';
+                if (on) this.fillCfgBox();
+            } catch (e) { }
+        },
+        fillCfgBox: function () {
+            try {
+                var setSw = function (id, v) {
+                    var el = _d.getElementById(id);
+                    if (el) el.checked = !!v;
+                };
+                setSw('unrivalExamCfgExam', examDom.examEnabled());
+                setSw('unrivalExamCfgProbe', examDom.probeEnabled());
+                setSw('unrivalExamCfgForce', examDom.forceReAnswerEnabled());
+                setSw('unrivalExamCfgPaste', examDom.pasteEnabled());
+                var fb = _d.getElementById('unrivalExamCfgFallback');
+                if (fb) fb.value = examDom.fallbackMode();
+            } catch (e) { }
+        },
+        //===== v1.13.8：状态文字 =====
+        setState: function (txt) {
+            try {
+                var el = _d.getElementById('unrivalExamState');
+                if (el) el.innerHTML = String(txt || '');
             } catch (e) { }
         },
         render: function () {
             try {
-                if (!this._box) return;
+                /* v1.13.8：正文写进 _body（_box 里还有标题条 / 工具条 / 设置区，
+                   整块重写会把它们连同拖动手柄一起冲掉） */
+                var target = this._body || this._box;
+                if (!target) return;
                 var html = this.lines.join('<br>');
                 if (this.texts.length) {
                     html += '<div style="margin-top:6px;border-top:1px solid #c9dcf0;padding-top:6px">' +
@@ -1514,8 +1724,8 @@ var examDom = {
                                 String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</pre>';
                         }).join('') + '</div>';
                 }
-                this._box.innerHTML = html;
-                this._box.scrollTop = this._box.scrollHeight;
+                target.innerHTML = html;
+                target.scrollTop = target.scrollHeight;
                 var btn = _d.getElementById('unrivalExamProbeCopy');
                 if (btn) {
                     btn.onclick = function () {
@@ -1559,26 +1769,70 @@ var examDom = {
         try { this.panel.add('<span style="color:' + c + '">' + msg + '</span>'); } catch (e) { }
         try { _w.top.unrivalWorkInfo = msg; } catch (e1) { }
     },
-    //===== 入口（v1.12.5）：mode = 'probe'（只读）/ 'answer'（作答）/ 'both'（先探针再作答）=====
+    //===== 入口（v1.13.8）：**不自动开始**，等用户点「开始」=====
+    //  用户原话：「增加开始暂停按钮，不自动开始」
+    //  v1.12.5~v1.12.9 是「进页面就自动开始作答」⇒ 一进考场就自动动题目，
+    //  万一还没准备好就被点了（考试页有时限，切屏还可能强制收卷）⇒ 风险太大。
+    //  v1.13.8 起：进场只把面板挂上、状态标成「就绪 · 未开始」，
+    //  **必须由用户点「开始」**才进入探针 / 作答流程；「暂停」随时能停住。
     start: function (kind, mode) {
         var self = this;
         mode = mode || 'answer';
+        this._kind = kind;
+        this._mode = mode;
         this.panel.init();
         //v1.12.8：整卷预览页 —— 上面是全部题目，但不是答题页（拿不到答案域、也不该在这里作答）。
-        //直接停手：不做题、不探针、不等超时。
         if (kind === 'examPreview') {
             this.log('[答题] 考试端：当前是**整卷预览页**（不是答题页），这里不作答；请回到答题页继续', 'orange');
+            try { this.panel.setState('整卷预览页 · 不作答'); } catch (e0) { }
             return;
         }
+        this._state = 'ready';
+        if (this.isPaused()) {
+            this._state = 'paused';
+            try { this.panel.setState('已暂停'); } catch (e1) { }
+            this.log('[答题] 考试端：**处于暂停状态**（上一次点过暂停）—— 点「开始」继续', 'orange');
+            return;
+        }
+        try { this.panel.setState('就绪 · 未开始'); } catch (e2) { }
+        this.log('[答题] 考试端：已就绪（' + kind + '）—— 点面板上的「**开始**」才会作答；**默认不自动开始**', 'green');
+    },
+    //===== 点「开始」=====
+    begin: function () {
+        var self = this;
+        var kind = this._kind;
+        if (!kind) return;
+        if (kind === 'examPreview') {
+            this.log('[答题] 考试端：整卷预览页不作答', 'orange');
+            return;
+        }
+        if (this._state === 'running') {
+            this.log('[答题] 考试端：已经在跑了，无需重复开始', 'gray');
+            return;
+        }
+        var mode = this.effectiveMode();
+        if (mode === 'answer' && !this.examEnabled()) {
+            this.log('[答题] 考试端：**自动作答没开** —— 点「考试设置」可以临时打开，或去设置中心保存', 'orange');
+            try { this.panel.setState('未开启自动作答'); } catch (e3) { }
+            return;
+        }
+        this._state = 'running';
+        this.setPaused(false);
+        try { this.panel.setState('运行中'); } catch (e4) { }
         if (mode === 'probe' || mode === 'both') {
             //只读探针：等页面渲染一会儿再读，然后什么都不点
             this.log('[答题] 考试端：DOM 探针模式（只读）—— **不点任何选项、不作答**', 'green');
             var pt = 0;
             var pwait = function () {
+                if (self.isPaused()) { setTimeout(pwait, 1000); return; }
                 pt++;
                 if (pt >= 6) {
                     try { self.runProbe(kind); } catch (e) { }
-                    if (mode === 'probe') return;   //纯探针：到此为止
+                    if (mode === 'probe') {
+                        self._state = 'done';
+                        try { self.panel.setState('探针完成'); } catch (e5) { }
+                        return;
+                    }
                     self.startAnswer(kind);          //both：探针完了再作答
                     return;
                 }
@@ -1589,6 +1843,68 @@ var examDom = {
         }
         this.startAnswer(kind);
     },
+    //===== 点「暂停」=====
+    pause: function () {
+        this.setPaused(true);
+        this._state = 'paused';
+        try { this.panel.setState('已暂停'); } catch (e) { }
+        this.log('[答题] 考试端：**已暂停** —— 不再自动作答；点「开始」继续', 'orange');
+    },
+    //===== 暂停状态（存 sessionStorage：考试页每题整页刷新，内存变量会丢）=====
+    setPaused: function (on) {
+        this._paused = !!on;
+        try {
+            if (typeof sessionStorage !== 'undefined' && sessionStorage) {
+                sessionStorage.setItem('unrivalExamPaused', on ? '1' : '0');
+            }
+        } catch (e) { }
+    },
+    isPaused: function () {
+        if (this._paused) return true;
+        try {
+            if (typeof sessionStorage !== 'undefined' && sessionStorage) {
+                return sessionStorage.getItem('unrivalExamPaused') === '1';
+            }
+        } catch (e) { }
+        return false;
+    },
+    //===== v1.13.8：考试页的临时设置（只对本次考试页面生效，不写全局）=====
+    overrides: {},
+    setOverride: function (k, v) {
+        try {
+            this.overrides[k] = v;
+            this.log('[答题] 考试端：临时设置「' + k + '」= ' + v + '（**仅本次考试页面生效**）', 'black');
+        } catch (e) { }
+    },
+    _ov: function (k) {
+        try {
+            if (this.overrides && Object.prototype.hasOwnProperty.call(this.overrides, k)) return this.overrides[k];
+        } catch (e) { }
+        return null;
+    },
+    examEnabled: function () {
+        var v = this._ov('exam');
+        if (v !== null) return !!v;
+        try { return GM_getValue('unrivalExExam', '0') == '1'; } catch (e) { return false; }
+    },
+    probeEnabled: function () {
+        var v = this._ov('examProbe');
+        if (v !== null) return !!v;
+        try { return GM_getValue('unrivalExExamProbe', '0') == '1'; } catch (e) { return false; }
+    },
+    pasteEnabled: function () {
+        var v = this._ov('examPaste');
+        if (v !== null) return !!v;
+        try { return GM_getValue('unrivalExPaste', '0') == '1'; } catch (e) { return false; }
+    },
+    //===== 这次到底按什么模式跑（探针 / 作答 / 先探针再作答）=====
+    effectiveMode: function () {
+        var probe = this.probeEnabled();
+        var ans = this.examEnabled();
+        if (probe && ans) return 'both';
+        if (probe) return 'probe';
+        return 'answer';
+    },
     //===== 作答流程（不自动交卷）=====
     startAnswer: function (kind) {
         var self = this;
@@ -1597,6 +1913,8 @@ var examDom = {
         this.log('[答题] 考试端：交卷提醒 —— ' + this.examSubmitLimitText() + '；脚本只作答、交卷请手动', 'orange');
         var tries = 0;
         var wait = function () {
+            /* v1.13.8：暂停中就什么也不做（继续等） */
+            if (self.isPaused()) { setTimeout(wait, 1000); return; }
             tries++;
             var r = self.collectExamQuestions(kind);
             if (r.list.length > 0) { self.answerExamPage(kind); return; }
@@ -1628,4 +1946,4 @@ var examDom = {
 //   · 仍然**只作答、不自动交卷**；三个只读页仍然不识别；探针仍然只读；
 //     「下一步」仍然不点；「强制重答」开关仍然默认关。
 //
-//==================== v1.12.9 考试端（失败原因可见 + 兜底可配）结束 ====================
+//==================== v1.13.8 考试端（可拖动 + 开始/暂停 + 临时设置）结束 ====================

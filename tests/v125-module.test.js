@@ -33,7 +33,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { versionOf, cmpVersion, panelHtmlOf, blockIndex, blockCount, blockHtml, hasId } = require('./helpers/panel');
+const { versionOf, cmpVersion, panelHtmlOf, blockIndex, blockCount, blockHtml, hasId, sliceModule } = require('./helpers/panel');
 
 const root = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(root, 'dist', 'chaoxing-helper.user.js'), 'utf8');
@@ -348,11 +348,8 @@ function fixtureOld() {
 
 // ---------------------------------------------------------------- 载入模块
 const ctState = { askResult: null, matchIdxs: [] };
-const START = '//==================== v1.12.9 考试端（失败原因可见 + 兜底可配）开始 ====================';
-const END = '//==================== v1.12.9 考试端（失败原因可见 + 兜底可配）结束 ====================';
-const s = src.indexOf(START), e = src.indexOf(END);
-if (s < 0 || e < 0) throw new Error('未找到 v1.12.8 考试端模块标记');
-const modCode = src.slice(s, e);
+// v1.13.8 起：模块标记里的版本号会随发布变 ⇒ 按「模块名」切片，不写死整行标记
+const modCode = sliceModule(src, '考试端');
 // 去掉注释后再查「有没有交卷逻辑」——注释里会提到 submitConfirmPop（说明为什么不做），
 // 但代码里不能有
 function stripComments(text) {
@@ -389,8 +386,8 @@ function useDoc(doc) { sandbox._d = doc; }
 // =============================================================================
 section('1) 版本号与模块标记');
 t('@version 不低于 1.13.1-AI（发版时不用再改这个断言）', cmpVersion(versionOf(src), [1, 13, 1]) >= 0, true);
-t('存在 v1.12.5 考试端模块起始标记', src.includes(START), true);
-t('存在 v1.12.5 考试端模块结束标记', src.includes(END), true);
+t('存在考试端模块起始标记', modCode.indexOf('开始 ====================') >= 0, true);
+t('存在考试端模块结束标记', modCode.indexOf('结束 ====================') >= 0, true);
 t('v1.12.4 的考试端模块已被整段替换',
     src.includes('//==================== v1.12.4 考试端（按真实 DOM 重写）开始 ===================='), false);
 
@@ -610,8 +607,13 @@ t('面板有探针开关', src.includes('id="unrivalExExamProbe"'), true);
 t('面板开关文案写明只读', src.indexOf('考试页 DOM 探针（只读，不作答）') >= 0, true);
 t('init 分支支持三种模式',
     /examMode = this\.cfg\.examProbe \? \(this\.cfg\.exam \? 'both' : 'probe'\) : 'answer'/.test(src), true);
-t('init 里考试分支的开关是 exam 或 examProbe',
-    /if \(this\.cfg\.exam \|\| this\.cfg\.examProbe\)/.test(src), true);
+// v1.13.8：考试页**一律**接管（不再被 cfg.exam / cfg.examProbe 门控）——
+//   这样用户在考场里就能点开「考试设置」临时改开关。
+//   「要不要真的作答」改由考试面板上的「开始」按钮 + 自动作答开关决定。
+t('init 里考试分支不再被 cfg.exam / cfg.examProbe 门控',
+    /if \(this\.cfg\.exam \|\| this\.cfg\.examProbe\)/.test(src), false);
+t('init 里考试页一律交给 examDom.start',
+    /var kind = examDom\.matchExamPage\(_l\.pathname, _l\.href\);\s*\n\s*if \(kind\) \{\s*\n\s*var examMode/.test(src), true);
 t('探针存进 GM 键 unrivalExamProbe', src.includes("GM_setValue('unrivalExamProbe'"), true);
 t('面板有复制探针结果的按钮', src.includes('unrivalExamProbeCopy'), true);
 

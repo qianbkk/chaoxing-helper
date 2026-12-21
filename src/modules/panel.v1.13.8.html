@@ -209,10 +209,15 @@
 .unrival-ui .unrival-status.fail{color:#c0392b;}
 
 /* ---------- 保存回执（JS 写 .unrival-saved / .unrival-saved.ok / .unrival-saved.warn） ---------- */
-.unrival-ui .unrival-saved{font-size:12.5px;color:#8b98a6;}
+/* v1.13.8：这两处的文案会随状态变（未保存 → 已保存 → 已同步），
+   如果宽度跟着变，顶栏（sticky）的布局就会抖 ⇒ 下面那一屏的内容会跟着上下跳
+   —— 这正是「往下滑会莫名其妙自动向上」的一类来源。
+   ⇒ 给它们一个固定的最小宽度，文案变、宽度不变。 */
+.unrival-ui .unrival-saved{display:inline-block;min-width:186px;font-size:12.5px;color:#8b98a6;}
 .unrival-ui .unrival-saved.ok{color:#2f9e63;}
 /* v1.13.8：有未保存的改动时顶栏提示走这个色 */
 .unrival-ui .unrival-saved.warn{color:#c98a1b;font-weight:600;}
+.unrival-ui #unrivalCfgSave{min-width:150px;}
 
 /* =============================================================================
    设置中心浮层 #unrivalSettingsView

@@ -1,48 +1,66 @@
-//==================== v1.13.2 设置中心开始 ====================
-/* v1.13.2：设置中心**只在学习通页面内的浮层里**做，不再有独立的浏览器页面。
+//==================== v1.13.8 设置中心开始 ====================
+/* v1.13.8：设置中心改成**显式保存**模型，并修掉三个真 bug。
  *
- * 【v1.13.2 相对 v1.13.1 改了什么】
- *   起因（用户原话）：「那个设置的界面，他单独那个页面一直都没有加载出来，
- *   我按照那个要求，然后而且刷新了，也一直不行只有纯文本，
- *   而且进入这个页面也要开代理，我觉得这个不然就删掉吧，保持在本页设置这里。」
+ * 【v1.13.8 相对 v1.13.2 改了什么】
  *
- *   事实依据（2026-12-21 实测）：
- *     · jsDelivr 把 .html 一律按 Content-Type: text/plain 发
- *       （外加 X-Content-Type-Options: nosniff）——
- *       所以不装脚本时，那一页永远显示成「HTML 源码文本」而不是排版好的页面；
- *     · 独立页托管在 cdn.jsdelivr.net 上，而该域名在**国内直连不通**
- *       （实测直连 SSL 握手失败；jsd.onmicrosoft.cn 才是国内可直连的那个）。
+ *   ① **即时保存 → 显式保存**（用户原话：「我希望增加一个保存按钮，
+ *      更改之后点击保存生效」）
+ *      · v1.13.2 是「改一项就立刻触发旧面板的那个保存处理器」。
+ *      · 这一版改成：改动只落在控件上并标记「有未保存的改动」，
+ *        点右上角的「保存设置」才**一次性**落盘。
+ *      · 落盘方式也换了：**按 schema 逐项写各自的 GM 键**
+ *        （cfgStore.set），不再依赖「哪个按钮管哪几项」这种多对一的映射。
+ *        ⇒ 这直接修掉了「改了没生效」的一类根因：
+ *        风控那五项（随机延迟 / 每题间隔 / 每日时长上限 / 故意答错率 / 1:1）
+ *        在 schema 里的 saver 是 saveAiButton，而**那个处理器根本不写这五个键**
+ *        ⇒ 旧模型下改它们等于白改。现在它们由 schema 直接写盘。
+ *      · 旧面板那 6 个保存处理器**仍然留着、仍然会被触发**：
+ *        它们负责「更新运行时全局变量 + 写运行日志」这些副作用，
+ *        触发时机从「每改一项」变成「点保存时按改动到的项触发（同一个只触发一次）」。
+ *      · 旧面板绑在 5 个开关上的 onchange（复习模式 / 自动答题 / 自动提交 /
+ *        自动保存 / 全程托管）**在初始化时摘下来**（保存原函数），
+ *        改成「改动时只标记、保存时才原样调回去」——
+ *        否则那 5 个开关仍然是「一点就落盘」，显式保存就名存实亡了。
  *
- *   ⇒ 这一版把独立设置页**整条下线**：
- *     · 删掉 isStandalonePage() / initStandalone() / openStandalone() /
- *       standaloneUrl()，以及对应的 STANDALONE_BASE / STANDALONE_FILE；
- *     · 面板上的入口从两个（「打开设置中心」新开标签 + 「本页设置」小链接）
- *       收成**一个**「设置」按钮 —— 点开就是本页的整屏浮层；
- *     · 产物元数据里的 @match *://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper*
- *       一并删掉（没有独立页了，脚本不需要在那个网址上启动）；
- *     · 仓库根的 settings.html 静态壳一并删除。
+ *   ② **修「往下滑会莫名其妙自动向上」**
+ *      · 根因一：v1.13.2 的 scrollToGroup() 向上找祖先时找的是 className 里
+ *        带 'panel' 的元素，而新面板的分组 class 是 'unrival-group'，
+ *        于是这个循环会一路走到 document，最后对分组调用 scrollIntoView()
+ *        —— scrollIntoView 会**同时滚动所有可滚祖先**（设置浮层 + 背后的页面），
+ *        背后那一页于是被拽到顶部。
+ *      · 根因二：改一项就落盘 → 旧处理器写运行日志 → 日志区重建 innerHTML →
+ *        页面高度变化 → 滚动位置漂移。
+ *      · 修法：① 滚动改成**只滚设置浮层自己**（按 rect 差值算 scrollTop，
+ *        绝不碰 document）；② 浮层加 overscroll-behavior:contain（滚到底不接力）；
+ *        ③ 任何会重建 DOM 的动作（保存 / 跨标签页同步）前后**记住并还原滚动位置**；
+ *        ④ 关闭再打开设置页时**还原上次的滚动位置**，不再回到顶部。
  *
- *   **功能一个没少**：27 项设置、供应商管理、导入导出、恢复默认，
- *   全部还在本页浮层里；读写的是同一份 ScriptCat 本地存储。
+ *   ③ **修「有些开关点了没反应」**
+ *      · 根因在 CSS：开关的 input 是 absolute + opacity:0，
+ *        轨道 track 是 relative，两边 z-index 都是 auto
+ *        ⇒ 后出现的 track 画在 input 之上，鼠标点在可见的滑块上时
+ *        命中的是 track 而不是 checkbox ⇒ 开关永远点不动。
+ *      · 修法在面板样式里：把透明的 input 抬到 track 之上（z-index），
+ *        兄弟选择器 input:checked + .unrival-switch-track 仍然成立
+ *        （DOM 结构一个字没动）。
+ *
+ *   ④ **考试组默认收起**（用户要求：「正常设置页面默认挂起但是可以点开临时调整」）
+ *      · 考试组默认带 unrival-group-collapsed（内容区与页脚都隐藏），
+ *        右上角有「展开 / 收起」按钮。
  *
  * 【保留下来的三件事】
- *   ① **即时保存**：改一个开关就立刻落盘到本机浏览器，顶栏给出「已保存 · 时:分:秒」。
- *   ② **落盘走旧逻辑**：真正写盘的是旧面板里那几个保存处理器
+ *   ① **落盘走旧逻辑**：真正写盘的仍然是旧面板里那几个保存处理器
  *      （updateRateButton / saveCtButton / saveAiButton / saveWorkAutoButton /
- *      saveExButton / saveDbgButton）。设置中心只是**触发**它们，
- *      所以运行时全局变量、日志文案、副作用与改动前逐字一致。
- *      那 6 个按钮作为「兼容层」留在 DOM 里但**不显示**（display:none）——
- *      **别删**：删了就得把运行时全局更新、日志文案、暂停态下的翻章模式处理重写一遍。
- *   ③ **跨标签页同步**：同一浏览器里开了两个学习通标签页时，
+ *      saveExButton / saveDbgButton）。它们作为「兼容层」留在 DOM 里但**不显示**
+ *      （display:none）——**别删**：删了就得把运行时全局更新、日志文案、
+ *      暂停态下的翻章模式处理重写一遍。
+ *   ② **跨标签页同步**：同一浏览器里开了两个学习通标签页时，
  *      在一个标签里改了设置，另一个标签的面板会跟着刷新
- *      （靠 GM_addValueChangeListener，只处理 remote === true 的变更，
- *        本页自己写的变更 remote 是 false，动了会自己触发自己、越改越乱）。
- *
- * 【文案与取值的唯一真相源】
- *   cfgStore.ITEMS 是 schema —— 每个设置项写清「存哪个 GM 键、类型、默认值、
- *   归哪一组、界面上叫什么、开了会发生什么」。面板 HTML 只负责结构与控件，
- *   标题与说明由设置中心按 data-cfg-key 填进去 ——
- *   不再出现「HTML 写一套文案、代码里再写一套文案」的双份维护。
+ *      （靠 GM_addValueChangeListener，只处理 remote === true 的变更）。
+ *   ③ **文案与取值的唯一真相源**
+ *      cfgStore.ITEMS 是 schema —— 每个设置项写清「存哪个 GM 键、类型、默认值、
+ *      归哪一组、界面上叫什么、开了会发生什么」。面板 HTML 只负责结构与控件，
+ *      标题与说明由设置中心按 data-cfg-key 填进去。
  */
 var settingsCenter = (function () {
     'use strict';
@@ -53,9 +71,17 @@ var settingsCenter = (function () {
     var SAVED_ID = 'unrivalCfgSavedAt';
     var OPEN_ID = 'unrivalOpenSettings';
     var CLOSE_ID = 'unrivalCloseSettings';
+    var SAVE_ID = 'unrivalCfgSave';
+    var EXAM_TOGGLE_ID = 'unrivalExamGroupToggle';
+    var EXAM_GROUP_ID = 'examPanel';
 
     var inited = false;
     var baseUrl = null;
+
+    /* v1.13.8：改过但还没保存的项（key -> true） */
+    var dirty = {};
+    /* v1.13.8：设置页的滚动位置（关掉再打开要还原，不再回到顶部） */
+    var lastScroll = 0;
 
     /* 运行面板摘要条上要显示的开关（顺序 = 用户关心的顺序） */
     var SUMMARY_SWITCHES = [
@@ -96,6 +122,14 @@ var settingsCenter = (function () {
     function setVal(id, v) {
         var el = D().getElementById(id);
         if (el) el.value = (v === undefined || v === null) ? '' : String(v);
+    }
+
+    function nowText() {
+        var d = new Date();
+        var hh = ('0' + d.getHours()).slice(-2);
+        var mm = ('0' + d.getMinutes()).slice(-2);
+        var ss = ('0' + d.getSeconds()).slice(-2);
+        return hh + ':' + mm + ':' + ss;
     }
 
     /* ================= 把 schema 的文案与取值填进行里 ================= */
@@ -272,7 +306,9 @@ var settingsCenter = (function () {
                 if (!hit) return;
                 aiSetActive(id);
                 aiFillFields();
-                markSaved();
+                /* v1.13.8：切换供应商仍然立即生效（它切的是「当前用哪一套」，
+                   不是改配置本身），但供应商的字段改动要等点「保存设置」才落盘。 */
+                markDirty({ key: 'aiProviderName', id: 'unrivalAiProviderName', type: 'text' });
             };
         }
         var addBtn = D().getElementById('addAiProviderButton');
@@ -287,7 +323,7 @@ var settingsCenter = (function () {
                 var s2 = D().getElementById('unrivalAiProviderSel');
                 if (s2) s2.value = nid;
                 aiFillFields();
-                markSaved();
+                markDirty({ key: 'aiProviderName', id: 'unrivalAiProviderName', type: 'text' });
             };
         }
         var delBtn = D().getElementById('delAiProviderButton');
@@ -307,7 +343,7 @@ var settingsCenter = (function () {
                 aiSetActive(keep.length ? String(keep[0].id) : '');
                 aiFillProviderSel();
                 aiFillFields();
-                markSaved();
+                markDirty({ key: 'aiProviderName', id: 'unrivalAiProviderName', type: 'text' });
             };
         }
         var testBtn = D().getElementById('testAiButton');
@@ -326,73 +362,190 @@ var settingsCenter = (function () {
         }
     }
 
-    /* ================= 落盘 ================= */
+    /* ================= 滚动（v1.13.8 修「莫名其妙自动向上」） ================= */
 
-    /* 触发旧面板的保存处理器：写盘 + 更新运行时全局 + 写日志，与改动前一致 */
-    function applyItem(it) {
-        var done = false;
-        /* 供应商那四个字段是**一整套**：写盘要同时更新供应商列表 + 三个兼容老键。
-         * ⚠️ v1.13.2 补上的（这是个真 bug）：这一条必须在**旧处理器之前**做 ——
-         *   旧处理器（saveAiButton）只写那三个兼容老键，**不碰供应商列表**；
-         *   而运行时（aiState / aiReload）读的是「当前供应商」（aiProv.current()），
-         *   只写老键的话供应商列表没更新 ⇒ 改动等于没改。
-         *   v1.13.0~v1.13.1 里独立设置页没有旧处理器，走的是「兜底写盘」分支，
-         *   所以那个分支是对的、但本页浮层走的是旧处理器分支 —— 一直有这个坑。
-         *   现在独立页下线了，本页浮层是唯一入口 ⇒ 必须在这里补上。 */
-        if (it.scope === 'provider') {
-            aiSaveCurrent();
-        }
-        if (it.saver) {
-            var btn = D().getElementById(it.saver);
-            if (btn && typeof btn.onclick === 'function') {
-                btn.onclick.call(btn);
-                done = true;
-            }
-        }
-        if (!done && it.scope !== 'provider') {
-            /* 兜底：旧处理器还没绑上时，自己写盘（写的还是同一批 GM 键） */
-            var el = D().getElementById(it.id);
-            var v = el ? ((it.type === 'bool') ? el.checked : el.value) : it.def;
-            cfgStore.set(it.key, v);
-        }
-        markSaved();
-        renderSummary();
+    function viewScrollTop() {
+        try {
+            var v = D().getElementById(VIEW_ID);
+            return v ? (v.scrollTop || 0) : 0;
+        } catch (e) { return 0; }
     }
 
-    function bindItem(it) {
-        var el = D().getElementById(it.id);
-        if (!el || !el.addEventListener) return;
-        el.addEventListener('change', function () { applyItem(it); }, false);
+    function setViewScrollTop(top) {
+        try {
+            var v = D().getElementById(VIEW_ID);
+            if (v) v.scrollTop = top;
+        } catch (e) { }
+    }
+
+    /* 会重建 DOM 的动作前后，把滚动位置记住再还原 */
+    function keepScroll(fn) {
+        var top = viewScrollTop();
+        try { fn(); } catch (e) { }
+        setViewScrollTop(top);
+    }
+
+    /* ================= 未保存的改动 ================= */
+
+    function dirtyCount() {
+        var n = 0;
+        for (var k in dirty) {
+            if (!Object.prototype.hasOwnProperty.call(dirty, k)) continue;
+            if (dirty[k]) n++;
+        }
+        return n;
+    }
+
+    function markDirty(it) {
+        if (it && it.key) dirty[it.key] = true;
+        var el = D().getElementById(SAVED_ID);
+        if (el) {
+            el.innerHTML = '有未保存的改动 · ' + nowText();
+            el.className = 'unrival-saved warn';
+        }
+        var btn = D().getElementById(SAVE_ID);
+        if (btn) {
+            var n = dirtyCount();
+            btn.innerHTML = n ? ('保存设置（' + n + ' 项待保存）') : '保存设置';
+        }
     }
 
     function markSaved() {
         var el = D().getElementById(SAVED_ID);
-        if (!el) return;
-        var d = new Date();
-        var hh = ('0' + d.getHours()).slice(-2);
-        var mm = ('0' + d.getMinutes()).slice(-2);
-        var ss = ('0' + d.getSeconds()).slice(-2);
-        el.innerHTML = '已保存 · ' + hh + ':' + mm + ':' + ss;
-        el.className = 'unrival-saved ok';
+        if (el) {
+            el.innerHTML = '已保存 · ' + nowText();
+            el.className = 'unrival-saved ok';
+        }
+        var btn = D().getElementById(SAVE_ID);
+        if (btn) btn.innerHTML = '保存设置';
     }
 
     /* 别的标签页改了设置 → 这里刷新一下 */
     function markSynced() {
         var el = D().getElementById(SAVED_ID);
         if (!el) return;
-        var d = new Date();
-        var hh = ('0' + d.getHours()).slice(-2);
-        var mm = ('0' + d.getMinutes()).slice(-2);
-        var ss = ('0' + d.getSeconds()).slice(-2);
-        el.innerHTML = '已同步其他页面的改动 · ' + hh + ':' + mm + ':' + ss;
+        el.innerHTML = '已同步其他页面的改动 · ' + nowText();
         el.className = 'unrival-saved ok';
+        var btn = D().getElementById(SAVE_ID);
+        if (btn) btn.innerHTML = '保存设置';
+    }
+
+    /* ================= 落盘（v1.13.8：显式保存） ================= */
+
+    /* 触发旧面板的保存处理器：写盘 + 更新运行时全局 + 写日志，与改动前一致 */
+    function fireSaver(saverId) {
+        try {
+            var btn = D().getElementById(saverId);
+            if (btn && typeof btn.onclick === 'function') { btn.onclick.call(btn); return true; }
+        } catch (e) { }
+        return false;
+    }
+
+    /* v1.13.8：把「改动」变成「待保存」。
+     *   · 不落盘、不触发旧处理器；
+     *   · 只改控件上原有的 onchange（那 5 个开关的旧处理器先摘下来存着，
+     *     保存时再原样调回去 ⇒ 它们也不会「一点就落盘」了）。 */
+    function bindItem(it) {
+        var el = D().getElementById(it.id);
+        if (!el) return;
+        /* 旧面板绑在控件上的 onchange（复习模式 / 自动答题 / 自动提交 /
+           自动保存 / 全程托管）先摘下来 —— 显式保存模型下它们不能在改动时落盘。 */
+        if (typeof el.onchange === 'function' && !el.__unrivalOrigOnchange) {
+            el.__unrivalOrigOnchange = el.onchange;
+        }
+        el.onchange = function () { markDirty(it); };
+        if (el.addEventListener) {
+            el.addEventListener('change', function () { markDirty(it); }, false);
+            /* 文本 / 数值框：边打字边标记（仍然不落盘） */
+            if (it.type !== 'bool') {
+                el.addEventListener('input', function () { markDirty(it); }, false);
+            }
+        }
+    }
+
+    /* 点「保存设置」：一次性把当前界面上的值全部落盘 */
+    function saveAll() {
+        var items = cfgStore.ITEMS;
+        var changed = [];
+        var savers = [];
+        var providerDirty = false;
+        var i, it, el, raw, before, after, same;
+
+        /* 第一步：按 schema 逐项写各自的 GM 键，并把归一化后的值回填到控件上。
+         *   这一步保证「每一项都写到自己的键上」——
+         *   风控那五项的 saver（saveAiButton）根本不写它们，靠这一步才落得下去。 */
+        for (i = 0; i < items.length; i++) {
+            it = items[i];
+            el = D().getElementById(it.id);
+            if (!el) continue;
+            raw = (it.type === 'bool') ? !!el.checked : el.value;
+            before = cfgStore.get(it.key);
+            after = cfgStore.set(it.key, raw);
+            if (it.scope === 'provider') { providerDirty = true; continue; }
+            same = (typeof before === 'boolean') ? (!!before === !!after) : (String(before) === String(after));
+            if (!same) changed.push(it);
+            /* 回填：空值 / 越界值按 schema 归一化后写回控件，
+               免得旧处理器读到一个非法值（比如倍速写成 NaN）。 */
+            var norm = cfgStore.get(it.key);
+            if (it.type === 'bool') el.checked = !!norm;
+            else setVal(it.id, norm);
+        }
+
+        /* 第二步：供应商那四个字段是一整套（列表 + 三个兼容老键） */
+        if (providerDirty) {
+            try { aiSaveCurrent(); } catch (e) { }
+        }
+
+        /* 第三步：旧处理器（负责运行时全局 + 日志文案）。
+         *   · 只触发「改动到的项」对应的那几个，同一个只触发一次；
+         *   · saveAiButton **不写**风控那五个键（它的职责只有 AI 四件套），
+         *     所以非 provider 的项一律不走它（那些键第一步已经写好了）。 */
+        for (i = 0; i < changed.length; i++) {
+            it = changed[i];
+            /* 有旧 onchange 的（那 5 个开关）：原样调回去 */
+            var cel = D().getElementById(it.id);
+            if (cel && typeof cel.__unrivalOrigOnchange === 'function') {
+                try { cel.__unrivalOrigOnchange.call(cel); } catch (e) { }
+                continue;
+            }
+            var sv = it.saver;
+            if (!sv) continue;
+            if (sv === 'saveAiButton') continue;
+            if (savers.indexOf(sv) < 0) savers.push(sv);
+        }
+        for (i = 0; i < savers.length; i++) fireSaver(savers[i]);
+
+        /* 第四步：清掉「未保存」标记 + 刷新摘要（刷新会重建 DOM ⇒ 保住滚动位置） */
+        dirty = {};
+        keepScroll(function () {
+            markSaved();
+            renderSummary();
+        });
+        try {
+            if (typeof logs !== 'undefined' && logs && typeof logs.addLog === 'function') {
+                logs.addLog('[设置] 已保存 ' + changed.length + ' 项改动到本机浏览器', 'green');
+            }
+        } catch (e2) { }
+        return changed.length;
+    }
+
+    /* 放弃未保存的改动：把控件上的值还原成存储里的值 */
+    function discardAll() {
+        var items = cfgStore.ITEMS;
+        for (var i = 0; i < items.length; i++) {
+            try { fillRowValue(items[i]); } catch (e) { }
+        }
+        dirty = {};
+        markSaved();
     }
 
     function watchRemote() {
         try {
             cfgStore.watchRemoteChanges(function (it) {
-                try { fillRowValue(it); } catch (e) { }
-                try { renderSummary(); } catch (e2) { }
+                keepScroll(function () {
+                    try { fillRowValue(it); } catch (e) { }
+                    try { renderSummary(); } catch (e2) { }
+                });
                 try { markSynced(); } catch (e3) { }
             });
         } catch (e) { }
@@ -419,14 +572,48 @@ var settingsCenter = (function () {
         }
     }
 
-    function scrollToGroup(gid) {
-        var box = D().querySelector('[data-cfg-group="' + gid + '"]');
-        if (!box) return;
-        var target = box;
-        while (target && (!target.className || target.className.indexOf('panel') < 0)) {
-            target = target.parentNode;
+    /* v1.13.8：**必须选分组区块，不能选导航栏里那个链接**。
+     *   导航项 <a data-cfg-group="..."> 与分组区块 <section data-cfg-group="...">
+     *   用的是同一个属性名，而导航在 DOM 里排在前面 ——
+     *   v1.13.2 的 querySelector('[data-cfg-group="x"]') 选中的其实是**导航链接**，
+     *   接着 scrollIntoView(导航链接) ⇒ 设置页被滚回**顶部**。
+     *   ⇒ 这就是「往下滑有时候会莫名其妙自动向上」的真正根因。
+     *   修法：按 class（unrival-group）认出哪个才是分组区块。 */
+    function findGroupBox(gid) {
+        var sel = '[data-cfg-group="' + gid + '"]';
+        var one = null;
+        try { one = D().querySelector(sel); } catch (e) { }
+        if (one && String(one.className || '').indexOf('unrival-group') >= 0) return one;
+        var list = [];
+        try { list = D().querySelectorAll(sel) || []; } catch (e2) { }
+        for (var i = 0; i < list.length; i++) {
+            if (String(list[i].className || '').indexOf('unrival-group') >= 0) return list[i];
         }
-        try { (target || box).scrollIntoView({ block: 'start' }); } catch (e) { }
+        return one;
+    }
+
+    /* v1.13.8：只滚设置浮层自己。
+     *   旧写法是「向上找 className 带 'panel' 的祖先，找不到就退到 document，
+     *   然后 scrollIntoView」—— 那会把**背后的页面**也一起滚到顶部，
+     *   表现就是「往下滑有时候会莫名其妙自动向上」。 */
+    function scrollToGroup(gid) {
+        var box = findGroupBox(gid);
+        if (!box) return;
+        var view = D().getElementById(VIEW_ID);
+        var done = false;
+        try {
+            if (view && view.getBoundingClientRect && box.getBoundingClientRect) {
+                var vr = view.getBoundingClientRect();
+                var br = box.getBoundingClientRect();
+                var delta = (br.top - vr.top) - 74;   /* 74 = 顶栏 + 导航的高度 */
+                view.scrollTop = (view.scrollTop || 0) + delta;
+                done = true;
+            }
+        } catch (e) { }
+        if (!done) {
+            /* 没有几何信息（老浏览器 / 假 DOM）：退回到只滚自己，不碰 document */
+            try { if (view) view.scrollTop = 0; } catch (e2) { }
+        }
         var links = D().querySelectorAll('#' + NAV_ID + ' a');
         for (var i = 0; i < links.length; i++) {
             links[i].className = (links[i].getAttribute('data-cfg-group') === gid) ? 'active' : '';
@@ -488,6 +675,8 @@ var settingsCenter = (function () {
         if (!view) return;
         if (view.className.indexOf('open') < 0) view.className = view.className + ' open';
         setUrl(true);
+        /* v1.13.8：还原上次的滚动位置（不再每次打开都回到顶部） */
+        try { setViewScrollTop(lastScroll); } catch (e) { }
         if (groupId) scrollToGroup(groupId);
     }
 
@@ -537,7 +726,7 @@ var settingsCenter = (function () {
                     alert('导入失败：' + r.error);
                     return;
                 }
-                refreshAll();
+                keepScroll(function () { refreshAll(); });
                 markSaved();
                 alert('导入完成：已应用 ' + r.applied.length + ' 项' +
                     (r.skipped.length ? ('，忽略了 ' + r.skipped.length + ' 个不认识的项') : ''));
@@ -566,7 +755,7 @@ var settingsCenter = (function () {
             btnReset.onclick = function () {
                 if (!confirm('把全部设置恢复成默认值？当前配置会被覆盖。')) return;
                 cfgStore.reset('');
-                refreshAll();
+                keepScroll(function () { refreshAll(); });
                 markSaved();
             };
         }
@@ -580,6 +769,30 @@ var settingsCenter = (function () {
         renderSummary();
     }
 
+    /* ================= 考试组：默认收起，可点开 ================= */
+
+    function bindExamToggle() {
+        var btn = D().getElementById(EXAM_TOGGLE_ID);
+        var sec = D().getElementById(EXAM_GROUP_ID);
+        if (!btn || !sec) return;
+        var label = function () {
+            var collapsed = String(sec.className || '').indexOf('unrival-group-collapsed') >= 0;
+            btn.innerHTML = collapsed ? '展开 / 收起' : '收起';
+            btn.setAttribute('title', collapsed ? '展开考试相关设置' : '收起考试相关设置');
+        };
+        btn.onclick = function (e) {
+            if (e && e.preventDefault) e.preventDefault();
+            var collapsed = String(sec.className || '').indexOf('unrival-group-collapsed') >= 0;
+            if (collapsed) {
+                sec.className = String(sec.className || '').replace(/\s*unrival-group-collapsed/g, '');
+            } else {
+                sec.className = String(sec.className || '') + ' unrival-group-collapsed';
+            }
+            label();
+        };
+        label();
+    }
+
     /* ================= 初始化 ================= */
 
     function init() {
@@ -588,7 +801,7 @@ var settingsCenter = (function () {
         if (!view) return;
         inited = true;
 
-        /* 1) 按 data-cfg-key 把 schema 的文案与当前值填进行里，并绑即时保存 */
+        /* 1) 按 data-cfg-key 把 schema 的文案与当前值填进行里，并绑「改动」 */
         var rows = D().querySelectorAll('[data-cfg-key]');
         for (var i = 0; i < rows.length; i++) {
             var row = rows[i];
@@ -602,18 +815,42 @@ var settingsCenter = (function () {
         /* 2) 导航 / 打开关闭 / 导入导出 */
         buildNav();
         bindIO();
-        /* 2.1) AI 供应商那套（多供应商下拉 / 新增 / 删除 / 测试连通性）
-         *   ⚠️ v1.13.2 补上的：v1.13.0~v1.13.1 里 aiBind() **只在独立设置页**
-         *   （initStandalone）里调用过 —— 也就是说**本页浮层里的供应商下拉、
-         *   新增、删除、测试连通性这四个控件从来就没接过**（字段本身能存，
-         *   但切不了供应商、按钮点了没反应）。独立设置页下线后，
-         *   这里就是设置界面唯一的入口 ⇒ 必须在这里接线。 */
+        /* 2.1) AI 供应商那套（多供应商下拉 / 新增 / 删除 / 测试连通性） */
         aiBind();
-        /* 唯一入口：在本页展开整屏设置（v1.13.2：不再新开标签页） */
+        /* 2.2) 考试组默认收起，可点开 */
+        bindExamToggle();
+        /* 2.3) 记录设置页的滚动位置（关掉再打开要还原） */
+        try {
+            if (view.addEventListener) {
+                view.addEventListener('scroll', function () { lastScroll = viewScrollTop(); }, false);
+            }
+        } catch (e) { }
+        /* 唯一入口：在本页展开整屏设置 */
         var openBtn = D().getElementById(OPEN_ID);
         if (openBtn) openBtn.onclick = function (e) { if (e && e.preventDefault) e.preventDefault(); toggle(); };
         var closeBtn = D().getElementById(CLOSE_ID);
-        if (closeBtn) closeBtn.onclick = function (e) { if (e && e.preventDefault) e.preventDefault(); close(); };
+        if (closeBtn) {
+            closeBtn.onclick = function (e) {
+                if (e && e.preventDefault) e.preventDefault();
+                /* v1.13.8：还有未保存的改动时先问一句（别让用户白改） */
+                if (dirtyCount() > 0) {
+                    var okSave = false;
+                    try { okSave = confirm('有 ' + dirtyCount() + ' 项改动还没保存。要现在保存吗？（取消 = 放弃改动并返回）'); }
+                    catch (e4) { okSave = false; }
+                    if (okSave) saveAll();
+                    else discardAll();
+                }
+                close();
+            };
+        }
+        /* 2.4) 「保存设置」按钮（v1.13.8 新增） */
+        var saveBtn = D().getElementById(SAVE_ID);
+        if (saveBtn) {
+            saveBtn.onclick = function (e) {
+                if (e && e.preventDefault) e.preventDefault();
+                saveAll();
+            };
+        }
         try {
             window.addEventListener('hashchange', function () {
                 var h = String(location.hash || '');
@@ -637,7 +874,11 @@ var settingsCenter = (function () {
         close: close,
         toggle: toggle,
         refreshAll: refreshAll,
-        renderSummary: renderSummary
+        renderSummary: renderSummary,
+        /* v1.13.8：给外部用（考试页的临时设置面板要复用「逐项写盘」那套） */
+        saveAll: saveAll,
+        discardAll: discardAll,
+        dirtyCount: dirtyCount
     };
 })();
-//==================== v1.13.2 设置中心结束 ====================
+//==================== v1.13.8 设置中心结束 ====================

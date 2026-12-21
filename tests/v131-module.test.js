@@ -14,7 +14,7 @@
 // =============================================================================
 const fs = require('fs');
 const path = require('path');
-const { versionOf, cmpVersion, panelHtmlOf, blockIndex, blockCount, blockHtml, hasId } = require('./helpers/panel');
+const { versionOf, cmpVersion, panelHtmlOf, blockIndex, blockCount, blockHtml, hasId, sliceModule } = require('./helpers/panel');
 
 const root = path.join(__dirname, '..');
 const file = path.join(root, 'dist', 'chaoxing-helper.user.js');
@@ -75,7 +75,12 @@ t('摘要标签里没有「考试端」', /\{ key: 'exExam', label: '考试端' 
 t('设置项标题写明「网页考试」', cfgCode.includes('网页考试/作业自动作答（只作答，不自动交卷）'), true);
 t('设置项说明写明「只对**网页端**的考试/作业页生效」', cfgCode.includes('只对**网页端**的考试/作业页生效'), true);
 // 2.5 **运行时日志文案一个字不许改**
-const examSrc = fs.readFileSync(path.join(root, 'src', 'modules', 'exam.v1.12.9.js'), 'utf8');
+//   考试端模块的文件名带版本号（exam.v1.12.9.js → exam.v1.13.8.js…），
+//   这里取**最新那一份**，免得每发一版就要改这个测试。
+const examModFiles = fs.readdirSync(path.join(root, 'src', 'modules'))
+    .filter(f => /^exam\.v1\.\d+\.\d+\.js$/.test(f))
+    .sort();
+const examSrc = fs.readFileSync(path.join(root, 'src', 'modules', examModFiles[examModFiles.length - 1]), 'utf8');
 t('产物里的「[答题] 考试端：」日志条数 == 考试模块源码里的条数（一个字都没改）',
     countOf(src, '[答题] 考试端：'), countOf(examSrc, '[答题] 考试端：'));
 t('产物里仍有「[答题] 考试端：」这类日志（不是把日志也改名了）', countOf(src, '[答题] 考试端：') > 10, true);
@@ -210,6 +215,9 @@ function buildSandbox(opts) {
     els.unrivalCloseSettings = closeBtn; els.unrivalSettingsTitle = title;
     els.unrivalCfgIo = io; els.unrivalCfgText = ta;
     els.unrivalAiProviderSel = aiSel; els.aiStatusText = aiStatus;
+    // v1.13.8：显式保存模型 —— 顶栏那个「保存设置」按钮
+    const saveBtn = new El('a'); saveBtn.id = 'unrivalCfgSave';
+    els.unrivalCfgSave = saveBtn;
     ['unrivalCfgExport', 'unrivalCfgImport', 'unrivalCfgDoImport', 'unrivalCfgCopy', 'unrivalCfgIoClose',
         'unrivalCfgReset', 'addAiProviderButton', 'delAiProviderButton', 'testAiButton']
         .forEach(id => { const e = new El('a'); e.id = id; els[id] = e; });
@@ -327,9 +335,9 @@ section('5) 独立设置页那套 API 已下线（v1.13.2）');
 //   （下线本身在 tests/v132-module.test.js 里也有断言；这里留一条提醒，避免后人误用）
 ['isStandalonePage', 'initStandalone', 'openStandalone', 'standaloneUrl'].forEach(fn =>
     t('设置中心不再暴露 ' + fn + '()', typeof buildSandbox({}).mod.settingsCenter[fn], 'undefined'));
-t('设置中心只剩本页浮层那套 API',
+t('设置中心只剩本页浮层那套 API（v1.13.8 起多了显式保存那三个）',
     Object.keys(buildSandbox({}).mod.settingsCenter).sort(),
-    ['close', 'init', 'open', 'refreshAll', 'renderSummary', 'toggle']);
+    ['close', 'dirtyCount', 'discardAll', 'init', 'open', 'refreshAll', 'renderSummary', 'saveAll', 'toggle']);
 
 // =============================================================================
 section('6) 沙箱：主按钮在本页展开设置浮层');
@@ -355,23 +363,31 @@ section('7) 沙箱：设置中心初始化');
 }
 
 // =============================================================================
-section('8) 沙箱：改一个设置就落盘（写的是同一批 GM 键）');
+section('8) 沙箱：改一个设置 → 点「保存设置」才落盘（v1.13.8 显式保存模型）');
 {
     const h = buildSandbox({});
     h.mod.settingsCenter.init();
-    // 改倍速 → 触发旧处理器 updateRateButton
+    // 改倍速 → 只是「待保存」，不落盘
     h.els.unrivalRate.value = '1.5';
     h.els.unrivalRate.dispatch('change');
-    t('倍速写进了 unrivalrate', h.st.unrivalrate, 1.5);
-    t('顶栏出现「已保存」', h.els.unrivalCfgSavedAt.innerHTML.indexOf('已保存') === 0, true);
+    t('改动阶段不落盘', h.st.unrivalrate, undefined);
+    t('改动阶段顶栏提示「有未保存的改动」', h.els.unrivalCfgSavedAt.innerHTML.indexOf('未保存') >= 0, true);
+    // 点「保存设置」
+    h.els.unrivalCfgSave.onclick({ preventDefault: () => { } });
+    t('点保存后倍速写进了 unrivalrate', h.st.unrivalrate, 1.5);
+    t('点保存后顶栏出现「已保存」', h.els.unrivalCfgSavedAt.innerHTML.indexOf('已保存') === 0, true);
     // 改直播开关
     h.els.unrivalLiveAssist.checked = true;
     h.els.unrivalLiveAssist.dispatch('change');
-    t('直播开关写进了 unrivalLiveAssist', h.st.unrivalLiveAssist, '1');
+    t('改动直播开关不落盘（还是上一次保存的值）', h.st.unrivalLiveAssist, '0');
+    h.els.unrivalCfgSave.onclick({ preventDefault: () => { } });
+    t('点保存后直播开关写进了 unrivalLiveAssist', h.st.unrivalLiveAssist, '1');
     // 改门槛
     h.els.unrivalAccuracy.value = '90';
     h.els.unrivalAccuracy.dispatch('change');
-    t('门槛写进了 unrivalaccuracy', h.st.unrivalaccuracy, 90);
+    t('改动门槛不落盘（还是上一次保存的值）', h.st.unrivalaccuracy, 80);
+    h.els.unrivalCfgSave.onclick({ preventDefault: () => { } });
+    t('点保存后门槛写进了 unrivalaccuracy', h.st.unrivalaccuracy, 90);
 }
 
 // =============================================================================
@@ -389,9 +405,11 @@ section('9) 沙箱：AI 供应商（多供应商那套状态机照样能用）')
     t('下拉里列出了已有供应商', h.els.unrivalAiProviderSel.children.length, 1);
     t('下拉里是那一套', h.els.unrivalAiProviderSel.children[0].textContent, '旧的一套');
     t('Base URL 回填成当前供应商的值', h.els.unrivalAiBaseUrl.value, 'https://old.example/v1');
-    // 改 Base URL ⇒ 供应商列表 + 三个兼容老键都要更新
+    // 改 Base URL ⇒ 点「保存设置」之后，供应商列表 + 三个兼容老键都要更新
     h.els.unrivalAiBaseUrl.value = 'https://new.example/v1';
     h.els.unrivalAiBaseUrl.dispatch('change');
+    t('改动阶段还没写盘（显式保存模型）', h.st.unrivalAiBaseUrl, undefined);
+    h.els.unrivalCfgSave.onclick({ preventDefault: () => { } });
     const provs = JSON.parse(h.st.unrivalAiProviders);
     t('供应商列表里 Base URL 已更新', provs[0].baseUrl, 'https://new.example/v1');
     t('兼容老键 unrivalAiBaseUrl 也更新了', h.st.unrivalAiBaseUrl, 'https://new.example/v1');

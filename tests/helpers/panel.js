@@ -102,4 +102,22 @@ function hasId(panelHtml, id) {
     return new RegExp('id\\s*=\\s*["\']' + id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '["\']').test(panelHtml);
 }
 
-module.exports = { versionOf, cmpVersion, panelHtmlOf, blockIndex, blockCount, blockHtml, hasId };
+/* ---------- 模块切片（版本号会随发布变，别写死） ---------- */
+
+/**
+ * 按「模块名」切出当前产物里的那个模块。
+ * 模块标记形如：
+ *   //==================== v1.13.8 考试端（可拖动 + 开始/暂停 + 临时设置）开始 ====================
+ * 版本号每次发版都会变 ⇒ 测试里**不许**写死整行标记，
+ * 这里用正则按「模块名」匹配（考试端这种名字后面还带括号说明，也能匹配上）。
+ */
+function sliceModule(src, name) {
+    const esc = String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const s = new RegExp('//=+ v1\\.\\d+\\.\\d+ ' + esc + '[^\\n]*?开始 =+').exec(src);
+    const e = new RegExp('//=+ v1\\.\\d+\\.\\d+ ' + esc + '[^\\n]*?结束 =+').exec(src);
+    if (!s) throw new Error('未找到模块起始标记: ' + name);
+    if (!e) throw new Error('未找到模块结束标记: ' + name);
+    return src.slice(s.index, e.index + e[0].length);
+}
+
+module.exports = { versionOf, cmpVersion, panelHtmlOf, blockIndex, blockCount, blockHtml, hasId, sliceModule };

@@ -38,7 +38,11 @@ section('1) 版本与构建输入');
 const verStr = (src.match(/@version\s+(\d+)\.(\d+)\.(\d+)/) || []).slice(1).join('.');
 t('@version 不低于 1.13.7',
     verStr.localeCompare('1.13.7', undefined, { numeric: true }) >= 0, true);
-t('@version 精确等于 1.13.7-AI', metaVal('version'), '1.13.7-AI');
+// v1.13.8 起：不再写死「精确等于 1.13.7-AI」（版本会往前走），
+//   改成「不低于 1.13.7」+「当前版本号是这个」。
+t('@version 不低于 1.13.7-AI',
+    verStr.localeCompare('1.13.7', undefined, { numeric: true }) >= 0, true);
+t('@version 当前值', metaVal('version'), '1.13.8-AI');
 t('补丁脚本存在：src/patches/patch-v1.13.7.ps1',
     fs.existsSync(path.join(root, 'src', 'patches', 'patch-v1.13.7.ps1')), true);
 t('上一版的补丁脚本仍在（审计痕迹）：src/patches/patch-v1.13.6.ps1',
