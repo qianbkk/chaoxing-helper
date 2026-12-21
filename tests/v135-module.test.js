@@ -49,7 +49,7 @@ t('构建脚本已接入 v1.13.5',
 section('2) 更新通道：@latest → @main（这一版的全部意义）');
 const MAIN_BASE = 'https://fastly.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist';
 const MAIN_URL = MAIN_BASE + '/chaoxing-helper.user.js';
-t('@updateURL 指向 gcore @main 的完整脚本', metaVal('updateURL'), MAIN_URL);
+t('@updateURL 指向 fastly @main 的完整脚本', metaVal('updateURL'), MAIN_URL);
 t('@downloadURL 与 @updateURL 完全相同（单地址设计）', metaVal('downloadURL'), metaVal('updateURL'));
 t('@updateURL 不再用 @latest（标签别名解析缓存会滞后）', String(metaVal('updateURL')).includes('@latest'), false);
 t('@downloadURL 不再用 @latest', String(metaVal('downloadURL')).includes('@latest'), false);

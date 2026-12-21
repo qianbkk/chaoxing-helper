@@ -1,14 +1,17 @@
 // 自检：校验 CDN 上的发布件与本地 dist/ **逐字节一致**
 //
 // 用法：
-//   node src/tools/verify-cdn.cjs                       # 校验 @latest（用户实际命中的地址）
-//   node src/tools/verify-cdn.cjs --ref v1.11.8          # 校验不可变 tag 路径（发版后立刻可用）
+//   node src/tools/verify-cdn.cjs                       # 校验更新通道（fastly + @main）
+//   node src/tools/verify-cdn.cjs --ref v1.13.6          # 校验不可变 tag 路径（发版后立刻可用）
 //   node src/tools/verify-cdn.cjs --host cdn.jsdelivr.net
 //   node src/tools/verify-cdn.cjs --wait 300             # 最多等 300 秒等它同步
 //
-// 【v1.11.8 起校验的是 @latest，不是 @main】
-//   正式版的更新通道是 `gcore.jsdelivr.net/gh/…@latest/dist/chaoxing-helper.user.js`
-//   （@updateURL 与 @downloadURL 是同一个地址），所以要校验的就是这条路径。
+// 【v1.13.6 起校验的是「更新通道」：fastly.jsdelivr.net + @main】
+//   正式版的 @updateURL 与 @downloadURL 是**同一个地址**
+//   （`https://fastly.jsdelivr.net/gh/…@main/dist/chaoxing-helper.user.js`），
+//   所以要校验的就是这条路径。
+//   ⚠️ 「安装地址」是另一条路径（gcore + 不可变 tag `@v1.13.6`）—— 角色不同，别混。
+//     要校验安装地址用：`--host gcore.jsdelivr.net --ref v1.13.6`
 //
 // 【为什么必须比对字节，而不能只看 @version】
 //   v1.11.6 发版实测踩到的坑：jsDelivr 大陆镜像（jsd.onmicrosoft.cn）上，
@@ -21,16 +24,18 @@
 //   下次检查还是「有新版本」，用户会一直卡在循环里。
 //   （v1.11.8 起两个地址合并成同一个，这条风险已从结构上消除。）
 //
-//   另一个坑：`purge.jsdelivr.net` 的 purge 接口**刷不到大陆镜像**（独立缓存）。
+//   另一个坑：`purge.jsdelivr.net` 的 purge 接口**只覆盖 Cloudflare + Fastly 两层**，
+//   刷不到 gcore / 大陆镜像 / testingcf。
 //
-// 【@latest 别名滞后 ≠ 内容错误】
-//   边缘 s-maxage=43200（12 小时），purge 只覆盖 Cloudflare + Fastly ——
-//   所以发版后 `@latest` 可能还指着上一个 tag（用户暂时看不到更新）。
-//   本工具会**自动分辨**：@latest 的字节与本地不一致时，再去查不可变 tag 路径；
-//   若 tag 路径的字节与本地一致，说明只是别名没跟上（内容本身是对的），
+// 【可变引用（@main / @latest）滞后 ≠ 内容错误】
+//   边缘 s-maxage=43200（12 小时）且**缓存是按 POP 分的**——
+//   实测同一时刻不同节点/不同 POP 返回的版本能差一版。
+//   所以可变引用没跟上时，本工具会**自动分辨**：字节与本地不一致时，
+//   再去不可变 tag 路径比一次；
+//   若 tag 路径的字节与本地一致，说明只是边缘/区域同步滞后（内容本身是对的），
 //   报「警告」而不是「失败」。
 //
-// 【退出码】0 = 全部一致（或只是别名滞后）；1 = 有不一致或超时。
+// 【退出码】0 = 全部一致（或只是边缘同步滞后）；1 = 有不一致或超时。
 
 const fs = require('fs');
 const https = require('https');
@@ -40,14 +45,17 @@ const crypto = require('crypto');
 const ROOT = path.resolve(__dirname, '..', '..');
 const DIST = path.join(ROOT, 'dist');
 
-// 正式版实际在用的域名（v1.13.2 起）
+// 正式版的更新通道（v1.13.6 起）
 //   v1.11.8 ~ v1.13.1 用的是 jsd.onmicrosoft.cn（jsDelivr 大陆镜像），
 //   但实测（2026-12-21）那个镜像的 @latest 是**毒化缓存**：
 //   Age 恒为 0、EO-Cache-Status HIT、同一小时内返回过 1.11.7 与 1.12.6（会倒退），
 //   ⇒ 用户点「检查更新」永远升不到新版本。
-//   现在改成 jsDelivr 自己的节点 gcore.jsdelivr.net：@latest 实测会前进，
-//   而且国内可直连（cdn.jsdelivr.net 反而直连 SSL 失败）。
-const DEFAULT_HOST = 'gcore.jsdelivr.net';
+//   v1.13.2 ~ v1.13.5 换成 gcore.jsdelivr.net + @latest / @main，
+//   实测那层的可变引用映射落后一到两版；
+//   v1.13.6 起用 **fastly.jsdelivr.net + @main** —— 实测五个节点里它最早跟上新版本，
+//   且官方 purge 接口覆盖得到（FY 层）。
+const DEFAULT_HOST = 'fastly.jsdelivr.net';
+const DEFAULT_REF = 'main';
 
 function arg(name, dflt) {
     const i = process.argv.indexOf('--' + name);
@@ -55,7 +63,7 @@ function arg(name, dflt) {
 }
 
 const host = arg('host', DEFAULT_HOST);
-const ref = arg('ref', 'latest');
+const ref = arg('ref', DEFAULT_REF);
 const waitSec = parseInt(arg('wait', '0'), 10);
 const FILES = ['chaoxing-helper.meta.js', 'chaoxing-helper.user.js'];
 
@@ -115,10 +123,10 @@ async function checkOnce() {
     return rows;
 }
 
-// @latest 的别名没跟上 ≠ 内容错了：
-//   去不可变 tag 路径再比一次 —— 一致就说明只是边缘缓存滞后。
+// 可变引用（@main / @latest）没跟上 ≠ 内容错了：
+//   去不可变 tag 路径再比一次 —— 一致就说明只是边缘/区域同步滞后。
 async function classifyLag(rows) {
-    if (ref !== 'latest') return rows;
+    if (ref !== 'latest' && ref !== 'main') return rows;
     if (!rows.some((r) => !r.ok)) return rows;
     const tag = localTag();
     if (!tag) return rows;
@@ -132,7 +140,7 @@ async function classifyLag(rows) {
         if (sha256(remote) === sha256(local)) {
             r.ok = true;
             r.warn = true;
-            r.note += `；但 ${tag} 路径的字节与本地一致 —— 只是 @latest 别名还指着上一个 tag（边缘 TTL 12 小时），内容本身正确`;
+            r.note += `；但 ${tag} 路径的字节与本地一致 —— 只是 ${ref} 的边缘/区域同步还没跟上（缓存按 POP 分，TTL 最长 12 小时），内容本身正确`;
         }
     }
     return rows;
@@ -177,7 +185,7 @@ async function classifyLag(rows) {
         process.exit(1);
     }
     if (warned) {
-        console.log('结果: 内容一致，但 @latest 别名尚未指向新 tag（用户可能要等边缘 TTL 过期才看到更新）');
+        console.log('结果: 内容一致，但可变引用（@main / @latest）尚未指向新版本（用户可能要等边缘/区域同步才看到更新）');
         process.exit(0);
     }
     console.log('结果: 全部与本地 dist/ 逐字节一致');

@@ -1,8 +1,8 @@
 // 清 jsDelivr 的缓存（发版后必须跑，否则 CDN 可能还在发旧文件）
 //
 // 用法：
-//   node src/tools/purge-cdn.cjs                        # 刷 @latest（正式版更新通道用的别名）
-//   node src/tools/purge-cdn.cjs --ref main
+//   node src/tools/purge-cdn.cjs                        # 刷 @main（更新通道用的 ref）
+//   node src/tools/purge-cdn.cjs --ref v1.13.6
 //   node src/tools/purge-cdn.cjs --ref v1.11.8 --file dist/chaoxing-helper.meta.js
 //
 // 为什么需要它：jsDelivr 读 `main` 分支时，**文件树**和**文件内容**是两套缓存。
@@ -13,9 +13,10 @@
 // 接口：GET https://purge.jsdelivr.net/gh/<user>/<repo>@<ref>/<path>
 //   注意必须用 GET（不是 PURGE 方法），带浏览器 UA，返回 JSON。
 //   逐个文件刷；也可以刷目录（/dist）或仓库根（清得狠一点）。
-//   @latest 也接受（实测 200 + providers: {CF: true, FY: true}）。
+//   @main 与 @latest 都接受（实测 200 + providers: {CF: true, FY: true}）。
 //
-// 【关于域名】正式版现在用的是 jsDelivr 大陆镜像 jsd.onmicrosoft.cn（v1.11.6 起），
+// 【关于域名】正式版的更新通道现在用的是 jsDelivr 的 **fastly** 节点（v1.13.6 起），
+//   安装地址用的是 gcore + 不可变 tag。
 //   但 purge 接口的路径部分与「哪个域名在提供服务」无关 —— 刷的是仓库@ref+文件路径，
 //   所以这个工具对主域名和大陆镜像都适用。
 //   ⚠️ 但**覆盖范围有限**：实测返回的 providers 只有 Cloudflare(CF) 与 Fastly(FY)，
@@ -31,7 +32,7 @@ function arg(name, dflt) {
     return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : dflt;
 }
 
-const ref = arg('ref', 'latest');
+const ref = arg('ref', 'main');
 const files = process.argv.includes('--file')
     ? [arg('file', '')]
     : ['dist/chaoxing-helper.meta.js', 'dist/chaoxing-helper.user.js'];

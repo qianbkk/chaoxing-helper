@@ -44,7 +44,12 @@ src/baseline/chaoxing-helper.base.js
    │                                                                                                             │                    └─ → dist/chaoxing-helper.user.js
    │                                                                                                             │                    └─ → build/chaoxing-helper.meta.js  ─→ dist/chaoxing-helper.meta.js
    │                                                                                                             │                    └─ → patch-v1.13.1 ─→ build/chaoxing-helper.v1.13.1.js
-   │                                                                                                             │                                          └─ patch-v1.13.2 ─→ build/chaoxing-helper.user.js
+   │                                                                                                             │                                          └─ patch-v1.13.2 ─→ build/chaoxing-helper.v1.13.2.js
+   │                                                                                                             │                                                        └─ patch-v1.13.3 ─→ build/chaoxing-helper.v1.13.3.js
+   │                                                                                                             │                                                           └─ patch-v1.13.4 ─→ build/chaoxing-helper.v1.13.4.js
+   │                                                                                                             │                                                              └─ patch-v1.13.5 ─→ build/chaoxing-helper.v1.13.5.js
+   │                                                                                                             │                                                                 └─ patch-v1.13.6 ─→ build/chaoxing-helper.v1.13.6.js
+   │                                                                                                             │                                                                   └─ → build/chaoxing-helper.user.js
    │                                                                                                             │                                                        └─ → dist/chaoxing-helper.user.js
    │                                                                                                             │                                                        └─ → dist/chaoxing-helper.meta.js
    │                                                                                                             └─ patch-v1.13.0 (debug) ─→ build/chaoxing-helper.debug.user.js
@@ -58,19 +63,29 @@ src/baseline/chaoxing-helper.base.js
 
 **两种变体只差两行元数据**（`@updateURL` / `@downloadURL`）：
 
-- **正式版** → `@updateURL` 与 `@downloadURL` **是同一个地址**：jsDelivr 的 `gcore` 节点
-  `gcore.jsdelivr.net` 的 `@latest` 完整脚本（版本号会前进、内容确定，且检查与下载
+- **正式版** → `@updateURL` 与 `@downloadURL` **是同一个地址**：jsDelivr 的 **`fastly`** 节点
+  `fastly.jsdelivr.net` 的 **`@main`** 完整脚本（版本号会前进、内容确定，且检查与下载
   复用同一份字节 —— 结构上不可能下到旧版）；别人装的就是它。
-  ⚠️ v1.13.2 起从 `jsd.onmicrosoft.cn` 换到 `gcore`：实测前者的 `@latest` 存在
-  **缓存毒化**（同一小时内返回过 1.11.7 与 1.12.6，**版本号会倒退**）。
-  **安装地址不走这里** —— 仍用 `jsd.onmicrosoft.cn` 的**不可变 tag 路径**
-  （实测 `@v1.13.1` 795,688 B 与本地逐字节一致、直连 200 ms 最快）；
+  ⚠️ v1.13.2 起从 `jsd.onmicrosoft.cn` 换到 `gcore`；⚠️ **v1.13.5 起把 ref 从 `@latest`
+  换成 `@main`** —— 实测 `gcore@latest` 停在 **1.13.2**、`jsd.onmicrosoft.cn@latest` 停在 **1.12.6**
+  （2026-12-21 16:30 逐节点实测）：`@latest` 是**标签别名**，解析结果走另一套边缘缓存
+  （TTL 最长 12 小时），官方 `purge.jsdelivr.net` 刷不到 gcore / 大陆镜像两层接入 ⇒
+  用 `@latest` 会让用户**永远升不到新版本**；`@main` 是分支，有 **GitHub webhook 失效机制**
+  （push 后清缓存）⇒ 会前进。
+  ⚠️ **v1.13.6 起把节点换成 `fastly`** —— 光换 ref 还不够：实测 `gcore` 这层的 `@main` 映射
+  同样不跟着 push 走（2026-12-21 17:00~17:20 发完 v1.13.5 连测三轮：fastly 的 `@main` 返回
+  1.13.5-AI ✅，而 `cdn` / `testingcf` / `gcore` / `jsd` 全停在 1.13.4-AI ❌；五个节点都取得到
+  不可变的 `@v1.13.5`，差的只是「可变引用 → 具体 commit」这层边缘缓存，官方 purge 只刷得到
+  CF / FY 两层 ⇒ **purge 之后只有 fastly 立刻前进**）。
+  **安装地址不走这里** —— 用 `gcore` 的**不可变 tag 路径**
+  （`https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.6/dist/chaoxing-helper.user.js`）——
+  **安装地址与更新通道是两个角色**（安装要「内容确定」，更新要「会前进」）；
 - **调试变体** → 本机接收端 `127.0.0.1:8124`，维护者自用，
   能被 AI agent 通过命令通道远程操控（`pause` / `resume` / `status` / `reload` / `goto` / `set` / `dump`）。
 
 ## 模块文件：活源码 vs 历史快照
 
-`src/modules/` 里放着 **41 个**模块文件（v1.13.2 核实），但**真正决定发布件内容的只有 16 个**。
+`src/modules/` 里放着 **45 个**模块文件（v1.13.5 核实），但**真正决定发布件内容的只有 18 个**。
 判据有两条，按顺序问：
 
 1. **补丁脚本有没有用 `Join-Path $root 'src\modules\…'` 把它读进去？**
@@ -80,7 +95,7 @@ src/baseline/chaoxing-helper.base.js
 
 据此分成四类（数字都能用下面那段脚本复现）：
 
-### ① 活源码（16 个）—— 改了就会进发布件
+### ① 活源码（18 个）—— 改了就会进发布件
 
 | 文件 | 被谁读入 | 内容 |
 |---|---|---|
@@ -97,11 +112,13 @@ src/baseline/chaoxing-helper.base.js
 | `exam.v1.12.5.js` | `patch-v1.12.5.ps1` | 考试端（`var examDom = {...}`）：**多策略识别**（S1 详情页式 → S2 新版学生端式 → S3 结构启发式，按题干去重）+ 置信度校验 + 点击后回读 + **只读 DOM 探针** |
 | `exam.v1.12.7.js` | `patch-v1.12.7.ps1` | 考试端 v1.12.7：按**实测的真实答题页**重做 —— answerPage 策略（题块 `.questionLi[data=qid]`、选项行 `.stem_answer .answerBg` + 字母 `span[data]` + 正文 `.answer_p`）、填空/简答走页面 UEditor、翻页只点「下一题」（「下一步」停手）、判「已选」只看字母 span 的 class（**页面的 `aria-checked` 是服务端旧值**）、点完回读 `#answer<qid>` |
 | `exam.v1.12.9.js` | `patch-v1.12.9.ps1` | 考试端 v1.12.9：**AI 不通时看得见 + 兜底可配** —— 失败原因（HTTP 状态码 + 服务端文案，如 MiniMax 的 429/2056）一路透传到日志；**兜底策略可配**（GM 键 `unrivalAiFallback`，默认 `keep` = 保留原答案、不作答）。`aiErrorText()` 放在**模块级**（不在 `examDom` 里），面板「测试连通性」与考试端共用 |
-| `cfg.v1.13.1.js` | `patch-v1.13.1.ps1` | **统一配置存储**：27 项设置的 schema + 取值门面 + 导出 / 导入 / 恢复默认 + `watchRemoteChanges()` 跨标签页同步 |
+| `cfg.v1.13.4.js` | `patch-v1.13.4.ps1` | **统一配置存储**（v1.13.4 起现役）：= `cfg.v1.13.1.js` 的 27 项**原样不动** + 末尾追加 5 项「风控与节奏」（默认全关）⇒ **32 项**；schema + 取值门面 + 导出 / 导入 / 恢复默认 + `watchRemoteChanges()` 跨标签页同步 |
+| `guard.v1.13.4.js` | `patch-v1.13.4.ps1` | 风控与节奏的**纯逻辑**（延迟区间、退避、每日计数、错答概率），不碰 DOM、不发请求 |
+| `guardhooks.v1.13.4.js` | `patch-v1.13.4.ps1` | 风控的**挂钩层**（接线处的兜底与调用） |
 | `settings.v1.13.2.js` | `patch-v1.13.2.ps1` | **设置中心**：即时保存、8 个分组、**只有本页浮层**（v1.13.1 那套独立设置页 API 已删）+ AI 供应商适配（`aiBind()` 在 `init()` 里接线） |
-| `panel.v1.13.2.html` | `patch-v1.13.2.ps1` | **面板 HTML 整块**（不是 JS，是 HTML）：v1.13.2 重做的新设计系统 `.unrival-ui`（内嵌 `<style>`）+ 运行视图 + 两栏设置中心（常用 \| 实验与高级）；改面板要改它 |
+| `panel.v1.13.4.html` | `patch-v1.13.4.ps1` | **面板 HTML 整块**（不是 JS，是 HTML）：**当前现役**的面板（v1.13.4 换版）；改面板要改它 |
 
-### ② 过渡版本（11 个）—— 被读入，但输出已被整段替换
+### ② 过渡版本（13 个）—— 被读入，但输出已被整段替换
 
 | 文件 | 被谁读入 | 被谁替换掉 |
 |---|---|---|
@@ -116,6 +133,8 @@ src/baseline/chaoxing-helper.base.js
 | `panel.v1.13.0.html` | `patch-v1.13.0.ps1` | `patch-v1.13.1.ps1` |
 | `settings.v1.13.1.js` | `patch-v1.13.1.ps1` | `patch-v1.13.2.ps1` |
 | `panel.v1.13.1.html` | `patch-v1.13.1.ps1` | `patch-v1.13.2.ps1` |
+| `cfg.v1.13.1.js` | `patch-v1.13.1.ps1` | `patch-v1.13.4.ps1` |
+| `panel.v1.13.2.html` | `patch-v1.13.2.ps1` | `patch-v1.13.4.ps1` |
 
 > ⚠️ **别删** —— 它们是「改动过程可审计」的证据。
 > ⚠️ **改它们不会进发布件** —— 要改现在的行为，去改上面 ① 里的对应文件。
@@ -139,13 +158,13 @@ src/baseline/chaoxing-helper.base.js
 > 留着的理由：改动过程可审计 —— 想知道某个模块是哪一版引入的、上一版长什么样，
 > 直接看这些快照 + `git log`，比翻聊天记录可靠。
 >
-> 核对方法（结论随时可复现，v1.13.2 用这段脚本重新数过一遍）：
+> 核对方法（结论随时可复现，v1.13.5 用这段脚本重新数过一遍）：
 > ```powershell
 > $all = Get-ChildItem src\modules -File | ForEach-Object { $_.Name }
 > $refs = Select-String -Path src\patches\*.ps1 -Pattern "src\\modules\\([^']+)" -AllMatches |
 >         ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
 > "目录里 " + $all.Count + " 个；被补丁读入 " + $refs.Count + " 个"
-> # ⇒ 41 = 活源码 16 + 过渡版本 11 + 早期链 6 + 历史快照 8
+> # ⇒ 45 = 活源码 18 + 过渡版本 13 + 早期链 6 + 历史快照 8
 > ```
 > ⚠️ 更正：本节此前写的是「33 个文件 / 18 个活源码 / 16 个历史快照」——
 > 那是 v1.12.9 的数（当时目录里 33 个文件），v1.13.0 加了
@@ -158,6 +177,10 @@ src/baseline/chaoxing-helper.base.js
 > v1.13.2 加了 `settings.v1.13.2.js` / `panel.v1.13.2.html` 两个文件 ⇒ 41 个；
 > 与此同时 `settings.v1.13.1.js` / `panel.v1.13.1.html` 被 `patch-v1.13.2.ps1` 整段替换
 > （转入 ② 过渡版本，9 → 11），**活源码仍是 16 个**。
+> ⚠️ **更正（v1.13.5）**：上面那段是 **v1.13.2 的口径**。v1.13.4 又加了 4 个文件
+> （`cfg.v1.13.4.js` / `panel.v1.13.4.html` / `guard.v1.13.4.js` / `guardhooks.v1.13.4.js`，
+> 全是【活】），同时把 `cfg.v1.13.1.js` / `panel.v1.13.2.html` 整段替换掉（转入 ②）⇒
+> 于是变成 **45 = 18 + 13 + 6 + 8**，「活源码」从 16 变成 **18**。
 
 ## 基线是什么
 
@@ -200,12 +223,12 @@ src/baseline/chaoxing-helper.base.js
 6. **重建 + 全测**：
    ```powershell
    pwsh -File src\build.ps1
-   npm test              # = node scripts/run-tests.cjs（29 套 / 2133 项断言）
+   npm test              # = node scripts/run-tests.cjs（31 套 / 2201 项断言）
    npm run test:json     # 机器可读统计：文档里的数字引用它，别手数
    ```
-   （`tests/` 里 29 个测试文件、共 2133 项断言，全部指向 `dist/chaoxing-helper.user.js`。
-   v1.13.4 起的实测：**29 个文件 / 2133 项**（v1.13.3 是 28 / 2039，v1.13.2 是 27 / 1997）
-   （新增 `tests/v132-module.test.js` 171 项）。
+   （`tests/` 里 31 个测试文件、共 2201 项断言，全部指向 `dist/chaoxing-helper.user.js`。
+   v1.13.6 起的实测：**31 个文件 / 2201 项**（v1.13.5 是 30 / 2168，v1.13.4 是 29 / 2133，v1.13.3 是 28 / 2039，v1.13.2 是 27 / 1997）
+   （v1.13.5 新增 `tests/v135-module.test.js` 33 项、v1.13.6 新增 `tests/v136-module.test.js` 34 项）。
    ⚠️ 测基线时要把调试变体放进 `build/chaoxing-helper.debug.user.js` ——
    `release-meta.test.js` 里有 5 条断言是条件执行的，缺文件会得到偏小的假数。）
 7. **界面改动要有实证**（v1.13.0 起的硬要求）：
@@ -225,14 +248,18 @@ src/baseline/chaoxing-helper.base.js
    # 发版必须校验字节（只看 @version 会得到假结论）
    node src\tools\verify-cdn.cjs --ref vX.Y.Z
    ```
-   更新通道是**同一个 CDN 地址**（`gcore.jsdelivr.net` 的 `@latest` 完整脚本，同时作
-   `@updateURL` 与 `@downloadURL`），`@latest` 跟随**不可变 tag** 前进 —— tag 没推上去别名就不会动。
-   ⚠️ **别再用 `jsd.onmicrosoft.cn` 做更新通道**（v1.13.2 起）：实测它的 `@latest`
-   **会倒退**（缓存毒化），详见 README §3 与 `docs/安装与自动更新.md` §4。
-   **安装地址**仍走 `jsd.onmicrosoft.cn` 的不可变 tag 路径（`@vX.Y.Z`，实测直连最快）。
-   CDN 边缘最长滞后 12 小时才看见新 tag，属已知无害代价
-   （版本号与字节同源，不会下错版本）。发布件用**固定文件名**，发新版只是往新 tag 的 Release
-   挂同名资产，不改任何地址。
+   更新通道是**同一个 CDN 地址**（**`fastly.jsdelivr.net`** 的 **`@main`** 完整脚本，同时作
+   `@updateURL` 与 `@downloadURL`）—— `@main` 指向默认分支的 HEAD，**每次发版把新构建的
+   `dist/` 提交进 `main` 就前进**（jsDelivr 对分支文件有 GitHub webhook 失效机制，push 后清缓存）。
+   ⚠️ **别再用 `@latest` 做更新通道**（v1.13.5 起）：实测 `gcore@latest` 停在 **1.13.2**、
+   `jsd.onmicrosoft.cn@latest` 停在 **1.12.6**（2026-12-21 16:30 逐节点实测）—— `@latest` 是
+   **标签别名**，解析结果走另一套边缘缓存（TTL 最长 12 小时），官方 purge 刷不到 gcore / 大陆镜像
+   两层接入 ⇒ 用户会**永远升不到新版本**。详见 README §3 与 `docs/安装与自动更新.md` §4。
+   ⚠️ **节点必须是 `fastly`**（v1.13.6 起）：实测只有 fastly 的 `@main` 在 purge 后**立刻前进**，
+   `gcore` / `cdn` / `testingcf` / 大陆镜像的 `@main` 实测仍停在上一版。
+   **安装地址**走 `gcore` 的不可变 tag 路径（`@vX.Y.Z`，内容确定，不会装到上一版）——
+   ⚠️ **安装地址与更新通道是两个角色**，别写成同一个。
+   发布件用**固定文件名**，发新版只是往新 tag 的 Release 挂同名资产，不改任何地址。
 
 ## 构建期闸门
 
@@ -253,11 +280,11 @@ src/baseline/chaoxing-helper.base.js
 | `tools/serve-dist.ps1` | 启动上面的服务（包装脚本） |
 | `tools/log-sink.cjs` | 本机调试通道：日志落盘 + 远程操控 + 版本自检 + 提供 `/latest.*` |
 | `tools/check-links.cjs` | 自检：扫描全部 `.md` 的相对链接，报告失效链接（退出码 1 = 有缺失） |
-| `tools/purge-cdn.cjs` | 清 jsDelivr 缓存（默认刷 `@latest`；实测只覆盖 Cloudflare + Fastly，刷不到大陆镜像；接口必须用 GET） |
+| `tools/purge-cdn.cjs` | 清 jsDelivr 缓存（默认刷 `@latest`；实测只覆盖 Cloudflare + Fastly，刷不到大陆镜像；接口必须用 GET）。⚠️ v1.13.5 起更新通道走 `@main`，分支文件靠 GitHub webhook 自动失效，purge 只是锦上添花 |
 | `tools/probe-baidu.cjs` | 探针：实测「百度不挂科」题库接口 + XOR 解密 + 相似度（调研留档，发布件不依赖） |
 | `tools/make-panel-harness.cjs` | **界面实证（v1.13.0 起）**：从发布件里抽出「面板 + 设置中心 + 两个新模块」，拼成一个**本地静态预览页** `build/panel-harness.html`（配一套内存版 GM 存储，跑的是发布件里的真代码）。**离线，不碰超星** |
 | `tools/shoot-panel.cjs` | **界面实证（v1.13.0 起）**：用系统 Edge/Chrome 打开上面那个本地页，截图 5 张（运行面板 / 设置中心全屏 / 窄屏 / 运行面板窄屏 / 设置中心下半屏）并统计实测数字（可见面板数、设置项行数、开关数、导航项数、摘要标签数、页面高度、JS 报错数），结果写 `build/shots/report.json` |
 | `tools/shoot-baseline-panel.cjs` | **前后对照（v1.13.0 起）**：把**改动前的发布件**（默认 `build/chaoxing-helper.v1.12.9.js`，可用 `--dist` 换别的历史版本）用**与上面完全相同的量法**渲染并截图，产出 `build/shots/00-改动前-运行面板.png` 与 `report-baseline.json` —— 两组数字直接可比 |
-| `tools/verify-cdn.cjs` | **发布件字节校验**：把 CDN 上某个 ref（`--ref vX.Y.Z`）的 `user.js` 与本地 `dist/` 逐字节比对（只看 `@version` 会得到假结论）。v1.13.2 起默认主机是 `gcore.jsdelivr.net`（更新通道节点） |
+| `tools/verify-cdn.cjs` | **发布件字节校验**：把 CDN 上某个 ref（`--ref vX.Y.Z`）的 `user.js` 与本地 `dist/` 逐字节比对（只看 `@version` 会得到假结论）。⚠️ **默认主机仍是 `gcore.jsdelivr.net`**（v1.13.2 起的默认值，工具本身没改）；但 **v1.13.6 起更新通道节点是 `fastly`** ⇒ 校验更新通道时要显式加 `--host fastly.jsdelivr.net` |
 | `../scripts/run-tests.cjs` | **统一测试 runner**（v1.13.2 起）：跑 `tests/*.test.js` 全部测试，兼容 3 种汇总行语序，输出总套数 / 断言数；`--json` 出机器可读统计。**文档里的测试数字一律引用它，别手数** |
 | `tools/page-probe/page-probe.js` | **真机只读取证（v1.13.2 起）**：在真实超星章节测验页的控制台整段粘入运行，一次采齐 ① 面板实测数字（可见面板 / 按钮 / 设置项 / 开关 / 导航 / 摘要）② 本页题型分布 ③ **填空题 DOM 结构**（input 的 name/id/class/路径、表单 action、附近按钮）。**只读**：不点击、不填写、不提交、不发请求；不用于考试页 |

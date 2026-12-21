@@ -67,7 +67,7 @@ const dlLine = (src.split('\n').find((l) => l.includes('@downloadURL')) || '');
 const ulUrl = ulLine.replace(/^\s*\/\/\s*@updateURL\s+/, '').trim();
 const dlUrl = dlLine.replace(/^\s*\/\/\s*@downloadURL\s+/, '').trim();
 
-t('@updateURL 指向 gcore 的 @main 完整脚本', ulUrl, NEW_BASE + '/chaoxing-helper.user.js');
+t('@updateURL 指向 fastly 的 @main 完整脚本', ulUrl, NEW_BASE + '/chaoxing-helper.user.js');
 t('@downloadURL 指向同一个地址（铁律一：单地址，检查与下载不可能错配）', dlUrl, ulUrl);
 t('两个字段都存在', !!(ulLine && dlLine), true);
 // 铁律二：地址必须会前进

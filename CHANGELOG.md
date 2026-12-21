@@ -5,7 +5,148 @@
 
 ---
 
+## v1.13.6-AI —— 2026-12-21 · 更新通道换节点（`gcore` → `fastly`）（**✅ 已打 tag `v1.13.6` / GitHub Release 已创建**）
+
+**背景**
+
+v1.13.5 把 ref 从 `@latest` 换成 `@main`，治好了「标签别名解析缓存滞后」的病根，
+**但节点选错了** —— `gcore.jsdelivr.net` 这层的 `@main` 映射同样不跟着 push 走。
+
+**这一版改了什么（只动元数据的三个 URL 的主机名，运行时代码零改动）**
+
+1. **`@updateURL` / `@downloadURL` / `@icon` 的主机名：`gcore.jsdelivr.net` → `fastly.jsdelivr.net`**
+   （ref 仍是 `@main`，路径不变）
+   - `@updateURL` 与 `@downloadURL` **仍是同一个地址**（单地址设计保留）：
+     `https://fastly.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.user.js`；
+   - `@icon`：`https://fastly.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/src/assets/icon.png`；
+   - `@storageName` / `@namespace` / `@name` / `@author` / `@license` / `@match` / 溯源三件套**一个不动**；
+   - **调试变体不动** —— 更新地址仍指向本机接收端 `127.0.0.1:8124`。
+2. **为什么必须换节点（2026-12-21 17:00~17:20，发完 v1.13.5 后连测三轮）**
+
+   | 节点 | `@main` 实际返回的 `@version` | `@v1.13.5`（不可变 tag） |
+   |---|---|---|
+   | **`fastly.jsdelivr.net`** | **1.13.5-AI ✅**（purge 后立刻前进） | 1.13.5-AI ✅ |
+   | `cdn.jsdelivr.net` | 1.13.4-AI ❌（purge 后 age 归零，解析仍给旧 commit） | 1.13.5-AI ✅ |
+   | `testingcf.jsdelivr.net` | 1.13.4-AI ❌ | 1.13.5-AI ✅ |
+   | `gcore.jsdelivr.net` | 1.13.4-AI ❌（连发 6 轮 × 25 s，age 一直涨 → 边缘不刷新） | 1.13.5-AI ✅ |
+   | `jsd.onmicrosoft.cn` | 1.13.4-AI ❌（它的 `@latest` 实测是**毒化缓存**） | 1.13.5-AI ✅ |
+
+   **关键观察**：**五个节点都已经能取到不可变的 `@v1.13.5`**（说明各区域都同步到了新 tag），
+   差的只是「**可变引用（`@main` / `@latest`）→ 具体 commit**」这一步在各边缘缓存里滞后；
+   而官方 purge 接口**只能刷到 CF 与 FY 两层** ⇒ purge 之后**只有 fastly 立刻前进**
+   （它既被 purge 覆盖、解析缓存也肯刷新；cdn 被 purge 后 age 归零，但解析仍指向旧 commit）。
+   ⇒ **唯一被实测证明「发版 + purge ⇒ 立刻前进」的节点是 `fastly.jsdelivr.net`**。
+3. **节点选择依据（2026-12-21 直连实测，各 5 轮）**
+
+   | 节点 | 成功率 | 平均延迟 | 说明 |
+   |---|---|---|---|
+   | `jsd.onmicrosoft.cn` | 5/5 | 163 ms | 最快，但 `@latest` 毒化、`@main` 不前进 ⇒ 不做更新通道 |
+   | `cdn.jsdelivr.net` | 5/5 | 1,362 ms | |
+   | `testingcf.jsdelivr.net` | 5/5 | 1,989 ms | |
+   | `gcore.jsdelivr.net` | 5/5 | 3,741 ms | v1.13.5 用的节点，`@main` 实测不前进 |
+   | **`fastly.jsdelivr.net`** | 5/5 | **7,558 ms**（含一次 20.5 s 离群值） | ✅ **当前更新通道节点** |
+
+   ⇒ fastly 延迟最高，但它是**唯一**能在发版后立刻把新版本送到用户手里的节点；
+   **更新是后台动作，几秒延迟可接受，而「更新停滞」不可接受**。
+4. **安装地址不变**：仍是 `gcore` 的**不可变 tag 路径**
+   `https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.6/dist/chaoxing-helper.user.js`
+   —— ⚠️ **安装地址与更新通道是两个角色，别混为一谈**：
+   **安装**要「内容确定」（不可变 tag，与别名缓存无关）；**更新**要「会前进」（可变引用 `@main`）。
+5. **更正 `tests/` 里所有写死 `gcore` 的旧 URL 断言**
+   （`release-meta.test.js` / `serve-dist.test.js` / `v132` / `v133` / `v135` / `v18`）。
+
+**怎么验证的**
+
+| 项目 | 结果 |
+|---|---|
+| 全量回归 | **31 套 / 2201 项断言全绿**（v1.13.5 是 30 套 / 2168 项；新增 `tests/v136-module.test.js` 34 项） |
+| 零运行时改动 | 去掉元数据块后与 v1.13.5 的产物**逐字相同**（由 `tests/v136-module.test.js` 自动比对） |
+| 产物语法 | `node --check` 正式版 + 调试变体均通过 |
+| 元数据体检 | 元数据块里**不再出现 `gcore.jsdelivr.net`**；`@updateURL` = `@downloadURL` = `fastly @main`；`@icon` = `fastly @main`；调试变体仍指向本机 `127.0.0.1:8124` |
+| 产物字节 | 818,610 B → **818,613 B**（+3 B：三个主机名各长 1 字节） |
+| 产物 sha256 | `298CE52673F6529C79013382A93D7D34D772523B255D1AAF982AD7DA4BB4B018` |
+| 元数据块 sha256 | `D60C5E49E10D0E4B5EB0049B078B6DB09ABC27BD06FD95816DA13689215FFBCA`（2,722 B） |
+| 发布 | tag `v1.13.6` 已推送；GitHub Release 已创建（标题「v1.13.6：自动更新通道换节点（gcore → fastly）」） |
+
+**⚠️ 未验证**
+
+- **未在真实超星页真机复测**（沿用 v1.13.5 的状态 —— 这一版只动元数据，不碰运行时）；
+- **更新通道的新鲜度未做长周期观察**：只在发版后连测三轮，
+  没有逐节点跑满 12 小时的观测数据。
+
+---
+
+## v1.13.5-AI —— 2026-12-21 · 修好更新通道（ref 从 `@latest` 换成 `@main`）（**✅ 已打 tag `v1.13.5` / GitHub Release 已创建**）
+
+**背景**
+
+v1.13.2 把更新通道换到了 `gcore.jsdelivr.net`，当时的判断是「`gcore` 的 `@latest` 会前进」。
+2026-12-21 16:30 逐节点实测**把这个判断打脸了**。
+
+**这一版改了什么（只动元数据，运行时代码零改动）**
+
+1. **`@updateURL` / `@downloadURL` / `@icon` 的 ref 全部由 `@latest` 换成 `@main`**
+   - `@updateURL` 与 `@downloadURL` **仍是同一个地址**（单地址设计不变）：
+     `https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.user.js`；
+   - `@icon`：`https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/src/assets/icon.png`
+     —— 旧版本（v1.13.2 及更早）**根本没有 `src/assets/icon.png`**，用 `@latest` 会 404。
+2. **为什么必须换（逐节点实测，2026-12-21 16:30，纯直连）**
+
+   | 节点 | `@latest` 实际返回的 `@version` | 结论 |
+   |---|---|---|
+   | `cdn.jsdelivr.net` | 1.13.4-AI | ✅ 跟上了 |
+   | `fastly.jsdelivr.net` | 1.13.4-AI | ✅ 跟上了 |
+   | `testingcf.jsdelivr.net` | 1.13.4-AI | ✅ 跟上了 |
+   | **`gcore.jsdelivr.net`**（v1.13.2~v1.13.4 的更新通道节点） | **1.13.2-AI** | ❌ **停了两版** |
+   | `jsd.onmicrosoft.cn`（大陆接入层） | **1.12.6-AI** | ❌ **停了三版** |
+
+   **机制**：`@latest` 是**标签别名**，解析结果走**另一套边缘缓存**（TTL 最长 12 小时），
+   而官方 `purge.jsdelivr.net` **刷不到 gcore / 大陆镜像这两层接入** ⇒ 别名长期停在旧 tag。
+   `@main` 是**分支**，jsDelivr 对分支文件有 **GitHub webhook 失效机制**（push 之后该文件缓存被清掉）
+   ⇒ 推 `main` 就前进。
+
+   ⇒ **用 `@latest` 会让用户「永远升不到新版本」**（点「检查更新」拿回 1.13.2，版本号不前进）。
+3. **安装地址改用不可变 tag 路径**：`https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.5/dist/chaoxing-helper.user.js`
+   （安装地址**不能**用 `@main` —— 它是可变引用，新用户可能装到 `main` 上的半成品；
+   也**不能**用 `@latest` —— 别名滞后）。
+4. **更正被实测证伪的硬规则**：`tests/release-meta.test.js` 里那条「不许指向 `@main`」
+   （v1.11.8 立的，理由是「`@main` 是可变引用、各节点新鲜度差两代」）被删除，
+   换成「**元数据里不许再出现 `@latest`**」。`tests/v132` / `v133` / `v18` / `serve-dist`
+   里的旧 URL 断言同步更新。
+
+**怎么验证的**
+
+| 项目 | 结果 |
+|---|---|
+| 全量回归 | **30 套 / 2168 项断言全绿**（v1.13.4 是 29 套 / 2133 项；新增 `tests/v135-module.test.js` 33 项） |
+| 零运行时改动 | 去掉元数据块后与 v1.13.4 的产物**逐字相同**（由 `tests/v135-module.test.js` 自动比对） |
+| 产物语法 | `node --check` 正式版 + 调试变体均通过 |
+| 元数据体检 | 元数据块里**不再出现 `@latest`**；`@updateURL` = `@downloadURL` = `gcore @main`；`@icon` = `gcore @main`；调试变体仍指向本机 `127.0.0.1:8124` |
+| 产物字节 | 818,616 B → **818,610 B**（-6 B：三个 ref 各短 2 字节） |
+| 产物 sha256 | `86B88B1C6C398B15E9BC6B349A5A066D1BD839A00FD5DC0B215D82260874E322` |
+| 元数据块 sha256 | `1D75415C23B1A5F20BFFDC18D24737EBFF169254B6E442658DC1456F36BF57C9`（2,719 B） |
+
+**⚠️ 未验证**
+
+- **未在真实超星页真机复测**（沿用 v1.13.4 的状态 —— 这一版只动元数据，不碰运行时）；
+- **更新通道的新鲜度未做长周期观察**：机制上有 GitHub webhook 失效机制兜底，
+  但「推 `main` → 各节点实际刷新」没有逐节点跑满 12 小时的观测数据。
+
+> ⚠️ **更正（v1.13.6）**：本版「换成 `@main` 就会前进」的结论**只对了一半** ——
+> **`@main` 能不能前进还取决于节点**。2026-12-21 17:00~17:20 发完 v1.13.5 连测三轮：
+> `gcore` 的 `@main` 停在 **1.13.4-AI**（与 `cdn` / `testingcf` / `jsd` 一样），
+> 只有 **`fastly` 的 `@main` 返回 1.13.5-AI**（purge 后立刻前进）
+> ⇒ **v1.13.6 把更新通道的节点换成了 `fastly`**。
+> 本版以下的原始描述**原样保留**（历史记录），未被改写。
+
+---
+
 ## v1.13.2-AI —— 2026-12-21 · 更新通道修复 + 独立设置页下线 + 设置界面重做（**✅ 已打 tag `v1.13.2` / GitHub Release 已创建**）
+
+> ⚠️ **更正（v1.13.5）**：本版「换到 `gcore` 后 `@latest` 会前进」的判断**已被实测证伪** ——
+> 2026-12-21 16:30 逐节点实测：`gcore@latest` 停在 **1.13.2**（停两版）、
+> `jsd.onmicrosoft.cn@latest` 停在 **1.12.6**（停三版）⇒ **v1.13.5 起更新通道的 ref 改用 `@main`**。
+> 本版以下关于更新通道的描述**原样保留**（历史记录），未被改写。
 
 **背景（用户原话）**
 
@@ -123,7 +264,7 @@
 | 设置中心页面高度 | 1440 宽 **2147 px** / 430 宽 **4045 px**（窄屏单列不溢出，已看图核对） |
 | 产物字节 | 795,688 B → **792,899 B**（-2,789 B；删旧样式块 -4,998 B，挂机页复用面板 +3,062 B 等合计） |
 | 产物 sha256 | `15B9AFE0577FE97D14F8A5FEED2BC8A16FB9B592801F39558D4FB5812BDC65E8` |
-| CDN 通道实测 | `gcore.jsdelivr.net` 的 `@latest` = 1.13.1、`Age=12s`（**会前进**）；`jsd.onmicrosoft.cn` 的 `@latest` = 1.11.7（**会倒退**）⇒ 已换通道 |
+| CDN 通道实测 | `gcore.jsdelivr.net` 的 `@latest` = 1.13.1、`Age=12s`（**会前进**）；`jsd.onmicrosoft.cn` 的 `@latest` = 1.11.7（**会倒退**）⇒ 已换通道。⚠️ **更正（v1.13.5）**：这条「`gcore` 的 `@latest` 会前进」**已被实测证伪** —— 2026-12-21 16:30 逐节点实测 `gcore@latest` 停在 **1.13.2**（停两版）、`jsd.onmicrosoft.cn@latest` 停在 **1.12.6**（停三版）⇒ **v1.13.5 起改用 `@main`** |
 | 安装地址实测 | `jsd.onmicrosoft.cn/...@v1.13.1/...` = 795,688 B，与本地 dist **逐字节一致**，直连 200 ms |
 | 行尾闸门 | 故意把补丁脚本改成 CRLF → 构建**在第一步就被拦下**并说明原因（已实测）；改回 LF 后构建通过 |
 | 行尾归一 | 全仓库文本文件归一为 LF 后重建，**产物字节未变**（799,980 B，sha256 不变；随后因 7a/7b 变为 792,899 B） |
@@ -137,7 +278,7 @@
 
 ---
 
-## v1.13.3-AI —— 2026-12-21 · 市场发布准备（脚本猫 + Greasy Fork）·（**⚠️ 尚未打 tag / 未发 Release**）
+## v1.13.3-AI —— 2026-12-21 · 市场发布准备（脚本猫 + Greasy Fork）·（**✅ 已打 tag `v1.13.3` / GitHub Release 已创建**）
 
 **背景（用户原话）**
 
@@ -150,6 +291,9 @@
    - 现在用本仓库自制的 `src/assets/icon.png`（256×256 PNG，深蓝圆角底 + 播放三角 + AI 绿点，
      全部几何图形自绘，不依赖任何外部素材）：
      `https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@latest/src/assets/icon.png`。
+   ⚠️ **更正（v1.13.5）**：本版这里用的 `@latest` 后来换成了 **`@main`** ——
+   `@latest` 是标签别名、解析结果会长期停在旧 tag（实测 `gcore@latest` 停在 1.13.2），
+   而 `@icon` 在旧版本（v1.13.2 及更早）里根本不存在 ⇒ 用 `@latest` 会 404。
 2. **@namespace 从 `unrival` 改成 `https://github.com/qianbkk/chaoxing-helper`**
    - 起因：Greasy Fork 的 namespace 必须**唯一**，而上游脚本也用 `unrival` ⇒ 同名同 namespace 会被判重复；
      GF 还要求 namespace 是 URL。
@@ -196,14 +340,14 @@
 
 **⚠️ 未验证**
 
-- **尚未打 tag / 未发 Release**（本轮只走完构建与全测）；
-- **尚未在脚本猫 / Greasy Fork 提交**（提交需要账号登录，材料见
-  [docs/市场发布.md](docs/市场发布.md)）；
+- **本条记录写于本轮只走完构建与全测时**；后来的状态：**已打 tag `v1.13.3` 并推送、GitHub Release 已创建**；
+- **脚本猫已上架**：<https://scriptcat.org/zh-CN/script-show-page/9781>（当前挂的是 v1.13.4，稍后会补 v1.13.5 版本）；
+  **Greasy Fork 正在提交中**（还没完成）。提交材料见 [docs/市场发布.md](docs/市场发布.md)；
 - **未在真实超星页真机复测**（沿用 v1.13.2 的状态）。
 
 ---
 
-## v1.13.4-AI —— 2026-12-21 · 防检测与稳健性（A 档常备 + B 档可选开关）（**⚠️ 尚未打 tag / 未发 Release**）
+## v1.13.4-AI —— 2026-12-21 · 防检测与稳健性（A 档常备 + B 档可选开关）（**✅ 已打 tag `v1.13.4` / GitHub Release 已创建**）
 
 > 📌 **为什么先不发**：这一版改了运行时（虽然是默认零影响），而**真机复测还没做过**
 > —— 先装 v1.13.3 在真实超星页跑一遍，确认没回归，再发这一版。
@@ -263,7 +407,7 @@
 **⚠️ 未验证**
 
 - **未在真实超星页真机复测**（沿用旧状态；清单见 [docs/设置中心与统一配置.md](docs/设置中心与统一配置.md) §7）；
-- **尚未打 tag / 未发 Release**（真机复测过再发）；
+- **本条记录写于「真机复测过再发」时**；后来的状态：**已打 tag `v1.13.4` 并推送、GitHub Release 已创建**（真机复测**仍未**做）；
 - A2~A5 四项**没有接线**（上表已列明）。
 
 ---
@@ -1167,6 +1311,17 @@ v1.12.1 用「接管官方心跳时钟 + 后台静音续播」把两种可能都
 
 ## v1.11.8-AI —— 2026-11-30 · 两个更新地址合并成同一个（CDN @latest 的完整脚本）
 
+> ⚠️ **更正（v1.13.5）**：本版立的两条判断**都被后来的实测证伪** ——
+> ① 「`@latest` 解析到不可变 tag ⇒ 内容确定、跟随最高 semver tag ⇒ 版本号会前进」；
+> ② 「`@main` 是可变引用、不可靠」。
+> 2026-12-21 16:30 逐节点实测：`gcore@latest` 停在 **1.13.2**、`jsd.onmicrosoft.cn@latest` 停在 **1.12.6**
+> —— `@latest` 是**标签别名**，解析结果走另一套边缘缓存（TTL 最长 12 小时），官方 purge 刷不到
+> gcore / 大陆镜像两层接入 ⇒ **用 `@latest` 会让用户永远升不到新版本**；
+> 而 `@main` 是分支，有 **GitHub webhook 失效机制**（push 后清缓存）⇒ 会前进。
+> ⇒ **v1.13.5 起更新通道改用 `@main`**，`tests/release-meta.test.js` 里「不得用 `@main`」
+> 那条硬规则已删除、换成「**不许再用 `@latest`**」。
+> 本版以下的原始描述**原样保留**（历史记录），未被改写。
+
 **改了什么**：正式版的 `@updateURL` 与 `@downloadURL` 现在**是同一个地址**：
 
 ```
@@ -1239,6 +1394,9 @@ v1.11.7 是「读版本号走 fastly 的 `@main`，下载走 GitHub Releases」�
 
 **验证**：942 项断言全绿（新增 5 条：两地址必须完全相同、必须含 `@latest`、不得用 `@main`、
 不得钉死版本号/SHA、不得指向 GitHub）；卫生闸门 43 项全过；`node --check` 两个产物均通过；
+⚠️ **更正（v1.13.5）**：这 5 条里的「必须含 `@latest`」「不得用 `@main`」**已被实测证伪并删除** ——
+`@latest` 是标签别名、解析结果滞后（实测 `gcore@latest` 停在 1.13.2、`jsd.onmicrosoft.cn@latest` 停在 1.12.6），
+v1.13.5 起改用 `@main`，断言换成「**不许再用 `@latest`**」；
 文档相对链接 118 条 0 缺失。
 
 **发版实测（2026-11-30）—— 旧设计的错配当场被抓到**：
