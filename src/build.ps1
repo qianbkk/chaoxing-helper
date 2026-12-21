@@ -46,10 +46,17 @@
 #
 # 【两种变体只差两行元数据】
 #   正式版：@updateURL 与 @downloadURL **是同一个地址** —— jsDelivr 的
-#           gcore.jsdelivr.net 的 @latest 指向的完整脚本（v1.13.2 起；
-#           原为 jsd.onmicrosoft.cn，实测其 @latest 存在缓存毒化、版本号会倒退）。
-#           @latest 解析到不可变 tag → 内容确定；跟随最高 semver tag → 版本号会前进；
-#           单地址 → ScriptCat 更新时直接复用「检查更新时已下载的那份字节」，
+#           gcore.jsdelivr.net 节点上 **@main 分支**的完整脚本（v1.13.5 起；
+#           v1.13.2~v1.13.4 用的是 @latest，实测该别名会滞后，见下）。
+#           为什么是 @main 而不是 @latest：
+#             jsDelivr 对**分支（@main）**的文件内容有 GitHub webhook 失效机制
+#             （push 之后该文件被从边缘缓存清掉）⇒ 发版后几分钟内前进；
+#             而 **@latest 是标签别名**，解析结果走另一套边缘缓存、TTL 最长 12 小时，
+#             官方 purge 接口刷不到 gcore / 大陆镜像这两层接入 ⇒ 2026-12-21 实测
+#             gcore@latest 停在 1.13.2、jsd@latest 停在 1.12.6，而
+#             cdn / fastly / testingcf 三个节点已经是 1.13.4。
+#           @main 指向「最新一次提交的构建」，发版时 dist/ 与 tag 同一 commit
+#           ⇒「读到的版本号」与「下载到的字节」必然同源，
 #           结构上不可能出现「版本号说是新版、下到的却是旧版」（v1.11.6 踩过的坑）；
 #           全程不依赖 GitHub，国内直连可达；
 #   调试版：@updateURL/@downloadURL 指向本机接收端 127.0.0.1:8124
@@ -121,7 +128,8 @@ Write-Output '==> 构建正式版（更新通道 = jsDelivr gcore 节点 @latest
 & (Join-Path $PSScriptRoot 'patches\patch-v1.13.2.ps1') -Mode official -InPath (Join-Path $buildDir 'chaoxing-helper.v1.13.1.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.v1.13.2.js')
 & (Join-Path $PSScriptRoot 'patches\patch-v1.13.3.ps1') -Mode official -InPath (Join-Path $buildDir 'chaoxing-helper.v1.13.2.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.v1.13.3.js')
 & (Join-Path $PSScriptRoot 'patches\patch-v1.13.4.ps1') -Mode official -InPath (Join-Path $buildDir 'chaoxing-helper.v1.13.3.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.v1.13.4.js')
-Copy-Item -LiteralPath (Join-Path $buildDir 'chaoxing-helper.v1.13.4.js') -Destination (Join-Path $buildDir 'chaoxing-helper.user.js') -Force
+& (Join-Path $PSScriptRoot 'patches\patch-v1.13.5.ps1') -Mode official -InPath (Join-Path $buildDir 'chaoxing-helper.v1.13.4.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.v1.13.5.js')
+Copy-Item -LiteralPath (Join-Path $buildDir 'chaoxing-helper.v1.13.5.js') -Destination (Join-Path $buildDir 'chaoxing-helper.user.js') -Force
 $official = Join-Path $buildDir 'chaoxing-helper.user.js'
 if (-not (Test-Path -LiteralPath $official)) { throw "构建产物缺失: $official" }
 Copy-Item -LiteralPath $official -Destination (Join-Path $distDir 'chaoxing-helper.user.js') -Force
@@ -158,7 +166,8 @@ Write-Output '==> 构建调试变体（更新地址 = 本机接收端 127.0.0.1:
 & (Join-Path $PSScriptRoot 'patches\patch-v1.13.2.ps1') -Mode debug -InPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.1.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.2.js')
 & (Join-Path $PSScriptRoot 'patches\patch-v1.13.3.ps1') -Mode debug -InPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.2.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.3.js')
 & (Join-Path $PSScriptRoot 'patches\patch-v1.13.4.ps1') -Mode debug -InPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.3.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.4.js')
-Copy-Item -LiteralPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.4.js') -Destination (Join-Path $buildDir 'chaoxing-helper.debug.user.js') -Force
+& (Join-Path $PSScriptRoot 'patches\patch-v1.13.5.ps1') -Mode debug -InPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.4.js') -OutPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.5.js')
+Copy-Item -LiteralPath (Join-Path $buildDir 'chaoxing-helper.debug.v1.13.5.js') -Destination (Join-Path $buildDir 'chaoxing-helper.debug.user.js') -Force
 $debug = Join-Path $buildDir 'chaoxing-helper.debug.user.js'
 if (-not (Test-Path -LiteralPath $debug)) { throw "调试变体缺失: $debug" }
 & node (Join-Path $PSScriptRoot 'tools\make-meta.cjs') $debug (Join-Path $buildDir 'chaoxing-helper.debug.meta.js')

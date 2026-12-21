@@ -44,8 +44,10 @@ t('服务脚本存在', fs.existsSync(serveFile), true);
 const check = spawnSync('node', ['--check', serveFile], { encoding: 'utf8' });
 t('服务脚本语法校验通过', check.status, 0);
 
-t('脚本声明了 @updateURL', src.includes('// @updateURL    https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@latest/dist/chaoxing-helper.user.js'), true);
-t('脚本声明了 @downloadURL', src.includes('// @downloadURL  https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@latest/dist/chaoxing-helper.user.js'), true);
+// ⚠️ v1.13.5 起 ref 从 @latest 换成 @main（实测 @latest 的解析缓存会滞后），
+// 详见 src/patches/patch-v1.13.5.ps1 顶部注释。
+t('脚本声明了 @updateURL', src.includes('// @updateURL    https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.user.js'), true);
+t('脚本声明了 @downloadURL', src.includes('// @downloadURL  https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.user.js'), true);
 
 // =============================================================================
 console.log('\n=== 2) 服务行为 ===');

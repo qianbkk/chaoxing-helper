@@ -33,24 +33,34 @@ const scriptFile = path.join(distDir, 'chaoxing-helper.user.js');
 const metaFile = path.join(distDir, 'chaoxing-helper.meta.js');
 const debugFile = path.join(root, 'build', 'chaoxing-helper.debug.user.js');
 
-// v1.11.8 起，两个更新地址**合并成同一个**（jsDelivr @latest 的完整脚本）；
-// v1.13.2 起，这个 CDN 节点从「jsd.onmicrosoft.cn（大陆镜像）」换成
-// 「gcore.jsdelivr.net（jsDelivr 自己的节点）」——
-//   原因（2026-12-21 实测）：大陆镜像的 @latest 是**毒化缓存**
-//   （Age 恒为 0、EO-Cache-Status HIT、同一小时内返回过 1.11.7 与 1.12.6，会倒退），
-//   ⇒ 用户点「检查更新」永远升不到新版本。gcore 的 @latest 实测会前进，
-//   且国内可直连（cdn.jsdelivr.net 反而直连 SSL 失败）。
+// v1.11.8 起，两个更新地址**合并成同一个**（jsDelivr 的完整脚本）；
+// v1.13.2 起，CDN 节点从「jsd.onmicrosoft.cn（大陆镜像）」换成
+// 「gcore.jsdelivr.net（jsDelivr 自己的节点）」；
+// **v1.13.5 起，ref 从 @latest 换成 @main** —— 下面这段是实测依据，别再改回去：
+//
+//   【2026-12-21 16:30 实测：@latest 的「版本号会前进」被证伪】
+//     节点                        @latest 实际返回的 @version
+//     cdn.jsdelivr.net            1.13.4-AI   ✅
+//     fastly.jsdelivr.net         1.13.4-AI   ✅
+//     testingcf.jsdelivr.net      1.13.4-AI   ✅
+//     gcore.jsdelivr.net          1.13.2-AI   ❌ 停了两版
+//     jsd.onmicrosoft.cn          1.12.6-AI   ❌ 停了三版
+//   机制：jsDelivr 对**分支（@main）**的文件内容有 GitHub webhook 失效机制
+//   （push 之后该文件被从边缘缓存清掉）⇒ 发版后几分钟内前进；
+//   而 **@latest 是标签别名**，解析结果走另一套边缘缓存、TTL 最长 12 小时，
+//   官方 purge 接口**刷不到 gcore / 大陆镜像这两层接入**（见 src/tools/purge-cdn.cjs 顶部注释）
+//   ⇒ 用户点「检查更新」拿回来的是 1.13.2，版本号不前进 ⇒ 永远停在旧版。
+//
+//   【为什么 @main 这次是安全的（与 v1.11.7 的结论相反）】
+//   v1.11.7 当时判定「@main 不可用」，依据是**分支的 meta.js 与 user.js 刷新不同步**
+//   （一个 1.11.5、一个 1.11.6）。本设计只读**一个文件**（完整 user.js），
+//   且发版时 dist/ 与 tag 同一 commit ⇒「读到的版本号」与「下载到的字节」必然同源，
+//   结构上不可能「版本号说是新版、下到的却是旧版」。
+//
 //   @updateURL   ┐
-//                ├→ https://gcore.jsdelivr.net/gh/…@latest/dist/chaoxing-helper.user.js
+//                ├→ https://gcore.jsdelivr.net/gh/…@main/dist/chaoxing-helper.user.js
 //   @downloadURL ┘
-// 为什么合并（依据见 src/patches/patch-v1.11.8.ps1 顶部注释）：
-//   ① @latest 解析到不可变 tag → 内容确定；跟随最高 semver tag → 版本号会前进；
-//   ② 单地址时 ScriptCat 更新动作直接复用「检查更新时已取回的字节」
-//      （service_worker/script.ts 1393-1399 行）→ 结构上不可能「版本号说是新版、
-//      下到的却是旧版」，v1.11.6 踩过的更新循环坑因此消失；
-//   ③ 完整 .user.js 一样能被 parseMetadata 解析出 @version；
-//   ④ 全程不依赖 GitHub，国内直连可用。
-const CDN_BASE = 'https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@latest/dist';
+const CDN_BASE = 'https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist';
 const UPDATE_URL = CDN_BASE + '/chaoxing-helper.user.js';
 const DOWNLOAD_URL = CDN_BASE + '/chaoxing-helper.user.js';
 
@@ -85,7 +95,7 @@ t('发布件有 @version', typeof ver === 'string' && ver.length > 0, true);
 
 section('2) 正式版的更新地址');
 const meta = fs.existsSync(metaFile) ? fs.readFileSync(metaFile, 'utf8') : '';
-t('@updateURL 指向 CDN @latest 的完整脚本（单地址：检查与下载同一份字节）',
+t('@updateURL 指向 CDN @main 的完整脚本（单地址：检查与下载同一份字节）',
     src.includes('// @updateURL    ' + UPDATE_URL), true);
 t('@downloadURL 与 @updateURL 完全相同（避免两套缓存错配 → 更新循环）',
     src.includes('// @downloadURL  ' + DOWNLOAD_URL), true);
@@ -94,16 +104,16 @@ const ulLine = (src.split('\n').find((l) => l.includes('@updateURL')) || '');
 const ulUrl = ulLine.replace(/^\s*\/\/\s*@updateURL\s+/, '').trim();
 const dlUrl = dlLine.replace(/^\s*\/\/\s*@downloadURL\s+/, '').trim();
 t('两个地址解析后确实相同', ulUrl === dlUrl, true);
-// v1.11.8 的硬规则一：地址必须会前进 —— 钉死版本号/SHA 的话，用户永远看不到「有新版」。
-t('@updateURL 指向 @latest（版本号必须会前进）', ulUrl.includes('@latest'), true);
+// v1.13.5 的硬规则一：地址必须会前进 —— 钉死版本号/SHA 的话，用户永远看不到「有新版」。
+t('@updateURL 指向 @main 分支（push 后 jsDelivr 的 webhook 会清缓存 ⇒ 会前进）', ulUrl.includes('@main'), true);
 t('@updateURL 没有钉死版本号或 SHA',
     /@updateURL[^\r\n]*@(v?\d+\.\d+(\.\d+)?|[0-9a-f]{7,40})\//.test(ulLine), false);
-// v1.11.8 的硬规则二：不得指向 @main 分支。
-//   实测（v1.11.7 发版后逐节点逐字节比对）：@main 是可变引用，各节点新鲜度差两代
-//   —— ms-cn 的 user.js 停在 1.11.5、meta.js 停在 1.11.6，fastly/gcore/testingcf 停在 1.11.6。
-t('@updateURL 没有指向 @main 分支（可变引用，刷新不同步）', ulUrl.includes('@main'), false);
-t('@downloadURL 没有指向 @main 分支', dlUrl.includes('@main'), false);
-// v1.11.8 的硬规则三：更新通道不得以「必须能连 GitHub」为前提（国内直连是一等约束）。
+// v1.13.5 的硬规则二：**不许再用 @latest**。
+//   2026-12-21 实测：gcore@latest 停在 1.13.2、jsd@latest 停在 1.12.6（而最新是 1.13.4），
+//   官方 purge 刷不到这两层接入 ⇒ 用 @latest 会让用户永远升不到新版本。
+t('@updateURL 没有指向 @latest（标签别名的解析缓存会滞后）', ulUrl.includes('@latest'), false);
+t('@downloadURL 没有指向 @latest', dlUrl.includes('@latest'), false);
+// v1.13.5 的硬规则三：更新通道不得以「必须能连 GitHub」为前提（国内直连是一等约束）。
 t('@updateURL 不依赖 GitHub', /github\.com|githubusercontent\.com/.test(ulUrl), false);
 t('@downloadURL 不依赖 GitHub', /github\.com|githubusercontent\.com/.test(dlUrl), false);
 // v1.13.2 的回归守卫：更新通道**不许**再指向 jsd.onmicrosoft.cn。
@@ -111,6 +121,8 @@ t('@downloadURL 不依赖 GitHub', /github\.com|githubusercontent\.com/.test(dlU
 //   实测用户点「检查更新」永远停在 1.12.6。详见 src/patches/patch-v1.13.2.ps1 顶部注释。
 t('@updateURL 不指向毒化的大陆镜像 jsd.onmicrosoft.cn', ulUrl.includes('jsd.onmicrosoft.cn'), false);
 t('@downloadURL 不指向毒化的大陆镜像 jsd.onmicrosoft.cn', dlUrl.includes('jsd.onmicrosoft.cn'), false);
+// v1.13.5 的硬规则四：元数据块里不许再出现 @latest（连 @icon 都不用它）。
+t('元数据块里没有 @latest', metaBlockOf(src).includes('@latest'), false);
 // v1.11.8 的硬规则四：两个字段必须同时存在。
 //   ScriptCat 的 parseScriptFromCode：只有 updateurl 与 downloadurl 同时存在时
 //   才用它们，否则回退 deriveMetaUrl(origin) → 检查地址会指错地方。
