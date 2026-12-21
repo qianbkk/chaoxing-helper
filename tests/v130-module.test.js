@@ -39,8 +39,8 @@ function sliceModule(startMark, endMark) {
 // v1.13.1 起：模块换成了 v1.13.1 的版本（v1.13.0 的模块文件在仓库里保留作审计痕迹），
 // 这里按「当前版本」取，免得每发一版都要改一遍标记。
 function sliceModuleVer(prefix) {
-    const s = new RegExp('/\\/=+ v1\\.13\\.\\d+ ' + prefix + ' ?开始 =+').exec(src);
-    const e = new RegExp('/\\/=+ v1\\.13\\.\\d+ ' + prefix + ' ?结束 =+').exec(src);
+    const s = new RegExp('/\\/=+ v1\\.\\d+\\.\\d+ ' + prefix + ' ?开始 =+').exec(src);
+    const e = new RegExp('/\\/=+ v1\\.\\d+\\.\\d+ ' + prefix + ' ?结束 =+').exec(src);
     if (!s || !e) { console.error('未找到模块标记: ' + prefix); process.exit(1); }
     return src.slice(s.index, e.index + e[0].length);
 }

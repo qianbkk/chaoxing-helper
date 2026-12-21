@@ -137,8 +137,10 @@ t('模块里兜底默认值写的是 keep', modCodeNoComment.indexOf("GM_getValu
 t('面板有兜底策略下拉', src.includes('id="unrivalAiFallback"'), true);
 t('下拉里有 keep 选项', src.includes('<option value="keep">'), true);
 t('下拉里有 first 选项', src.includes('<option value="first">'), true);
-t('默认兜底不再写答案（保留原答案）', modCodeNoComment.indexOf("cb(false, '未作答', err || 'AI 不可用');") >= 0, true);
-t('first 分支仍然只选第一项', modCodeNoComment.indexOf('var pick = [0];') >= 0, true);
+// v1.14.0 起：答题改成「按来源顺序走」（题库 ↔ AI 可切换），
+// 两个来源都没结果时走统一出口 —— 默认什么都不写（保留原答案），first 才选第一项。
+t('默认兜底不再写答案（保留原答案）', /cb\(false,\s*'未作答'/.test(modCodeNoComment), true);
+t('first 分支仍然只选第一项', /apply\(\[\s*0\s*\],\s*'兜底'/.test(modCodeNoComment), true);
 t('日志文案写明保留原答案', src.includes('保留原来的答案'), true);
 
 // ---------------------------------------------------------------- 4) 多供应商

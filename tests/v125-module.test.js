@@ -663,7 +663,9 @@ t('考试端没有调交卷/提交接口', /submitExam|\.submit\(|clickSubmit|�
 t('考试端没有读取答对/得分来判断交卷', /rightAnswer|stuAnswerContent/.test(modCodeNoComment), false);
 t('探针只读：不修改 DOM', /\.remove\(\)/.test(modCodeNoComment.slice(modCodeNoComment.indexOf('probeExamDom'))), false);
 t('考试端默认仍然关闭', src.includes("GM_getValue('unrivalExExam', '0') == '1'"), true);
-t('兜底只选第一项（不是多选全选）', modCodeNoComment.indexOf('var pick = [0];') >= 0, true);
+// v1.14.0 起：兜底分支改成「两个来源都没结果」的统一出口，
+// 写法从 `var pick = [0]; apply(pick, …)` 变成 `apply([0], '兜底', …)` —— 语义不变：只选第一项。
+t('兜底只选第一项（不是多选全选）', /apply\(\[\s*0\s*\],\s*'兜底'/.test(modCodeNoComment), true);
 t('代码里没有「把全部选项塞进 pick」的旧写法', modCodeNoComment.indexOf('pick.push(j)') >= 0, false);
 t('面板项仍写明「不自动交卷」', src.includes('网页考试/作业自动作答（只作答，不自动交卷）'), true);
 t('extras.init 里调的是 examDom.matchExamPage', src.includes('var kind = examDom.matchExamPage(_l.pathname, _l.href);'), true);

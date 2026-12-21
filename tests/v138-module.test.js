@@ -57,7 +57,7 @@ function fnSrc(code, header) {
 // =============================================================================
 section('1) 版本与构建输入');
 t('@version 不低于 1.13.8', cmpVersion(versionOf(src), [1, 13, 8]) >= 0, true);
-t('@version 当前值', /@version\s+(\S+)/.exec(src)[1], '1.13.9-AI');
+t('@version 当前值', /@version\s+(\S+)/.exec(src)[1], '1.14.0-AI');
 ['src/modules/settings.v1.13.8.js', 'src/modules/panel.v1.13.8.html', 'src/modules/exam.v1.13.8.js',
     'src/patches/patch-v1.13.8.ps1'].forEach(f =>
     t('构建输入存在：' + f, fs.existsSync(path.join(root, f.replace(/\//g, path.sep))), true));
@@ -79,8 +79,11 @@ t('考试组默认收起（带 unrival-group-collapsed）',
 t('考试组有「展开 / 收起」按钮', hasId(panelHtml, 'unrivalExamGroupToggle'), true);
 t('收起时隐藏分组内容区与页脚',
     /\.unrival-group-collapsed \.unrival-group-bd,[\s\S]{0,80}\.unrival-group-collapsed \.unrival-group-ft\{display:none;\}/.test(panelHtml), true);
+// v1.14.0：contain → none（更严格：滚到头也不许把滚动传出去），并加了 scroll-behavior:auto
 t('设置浮层禁止滚动接力（滚到底不带动背后的页面）',
-    /#unrivalSettingsView\{[\s\S]{0,400}overscroll-behavior:contain;/.test(panelHtml), true);
+    /#unrivalSettingsView\{[\s\S]{0,400}overscroll-behavior:none;/.test(panelHtml), true);
+t('设置浮层自己不受宿主页平滑滚动影响',
+    /#unrivalSettingsView\{[\s\S]{0,400}scroll-behavior:auto;/.test(panelHtml), true);
 t('顶栏不再说「即时保存」', panelHtml.includes('即时保存'), false);
 t('顶栏写明要点「保存设置」', panelHtml.includes('保存设置'), true);
 t('有「有未保存的改动」的提示样式', /\.unrival-saved\.warn\{/.test(panelHtml), true);

@@ -33,12 +33,14 @@ const src = fs.readFileSync(file, 'utf8');
 // =============================================================================
 section('1) 版本与构建输入');
 t('@version 不低于 1.13.9', cmpVersion(versionOf(src), [1, 13, 9]) >= 0, true);
-t('@version 当前值', /@version\s+(\S+)/.exec(src)[1], '1.13.9-AI');
-['src/modules/examstate.v1.13.9.js', 'src/modules/examsettings.v1.13.9.js',
-    'src/modules/exampanel.v1.13.9.js', 'src/modules/exam.v1.13.9.js',
-    'src/modules/cfg.v1.13.9.js', 'src/patches/patch-v1.13.9.ps1'].forEach(f =>
+t('@version 当前值', /@version\s+(\S+)/.exec(src)[1], '1.14.0-AI');
+['src/modules/examstate.v1.13.9.js', 'src/modules/examsettings.v1.14.0.js',
+    'src/modules/exampanel.v1.14.0.js', 'src/modules/exam.v1.14.0.js',
+    'src/modules/examinfo.v1.14.0.js', 'src/modules/sources.v1.14.0.js',
+    'src/modules/settings.v1.14.0.js', 'src/modules/panel.v1.14.0.html',
+    'src/modules/cfg.v1.13.9.js', 'src/patches/patch-v1.14.0.ps1'].forEach(f =>
     t('构建输入存在：' + f, fs.existsSync(path.join(root, f.replace(/\//g, path.sep))), true));
-t('构建脚本已接入 v1.13.9', fs.readFileSync(path.join(root, 'src', 'build.ps1'), 'utf8').includes('patch-v1.13.9.ps1'), true);
+t('构建脚本已接入 v1.14.0', fs.readFileSync(path.join(root, 'src', 'build.ps1'), 'utf8').includes('patch-v1.14.0.ps1'), true);
 
 // =============================================================================
 section('2) 分层四件套');
@@ -124,22 +126,27 @@ ST.setStarted();
 t('换一场考试 ⇒ 已答题数归零', ST.doneCount(), 0);
 
 // =============================================================================
-section('4) 设置层：只有真正影响答题结果的三项');
-t('schema 恰好三项', cfgLayerCode.split("key: '").length - 1, 3);
+section('4) 设置层：只有真正影响答题结果的项（v1.14.0 起从 3 项扩到 8 项）');
+t('schema 恰好八项', cfgLayerCode.split("key: '").length - 1, 8);
 t('① 自动作答', cfgLayerCode.includes("key: 'exam'"), true);
 t('② 强制重答', cfgLayerCode.includes("key: 'examForce'"), true);
 t('③ AI 答不上时怎么办', cfgLayerCode.includes("key: 'aiFallback'"), true);
+t('④ 先查什么（题库 / AI 顺序）', cfgLayerCode.includes("key: 'examSource'"), true);
+t('⑤ 连着失败几次就跳过', cfgLayerCode.includes("key: 'examSourceFail'"), true);
+t('⑥ 跳过多长时间', cfgLayerCode.includes("key: 'examSourceBreak'"), true);
+t('⑦ 随机抖动（考试端也生效了）', cfgLayerCode.includes("key: 'guardRandomDelay'"), true);
+t('⑧ 每题间隔（考试端也生效了）', cfgLayerCode.includes("key: 'guardPerQDelay'"), true);
 t('复制粘贴不进考场（不影响自动作答）', cfgLayerCode.includes('examPaste'), false);
 t('DOM 探针不进考场（对答题零影响）', cfgLayerCode.includes('examProbe'), false);
 t('设置项都有中文标签', /label: '自动作答'/.test(cfgLayerCode) && /label: '强制重答'/.test(cfgLayerCode), true);
-t('每项都有说明', (cfgLayerCode.match(/desc: '/g) || []).length >= 3, true);
+t('每项都有说明', (cfgLayerCode.match(/desc: '/g) || []).length >= 8, true);
 
 // =============================================================================
 section('5) 面板层：简洁 + schema 驱动');
 t('主按钮只有两个（开始/暂停），按状态只显示一个', panelCode.includes("bS.style.display = (st === 'running') ? 'none' : ''"), true);
 t('暂停键在运行态才显示', panelCode.includes("bP.style.display = (st === 'running') ? '' : 'none'"), true);
 t('继续时主按钮文案是「继续作答」', panelCode.includes("'继续作答'"), true);
-t('日志默认只留最近 5 条', panelCode.includes('LOG_KEEP = 5'), true);
+t('日志默认只留最近 3 条（v1.14.0 瘦身：5 → 3）', panelCode.includes('LOG_KEEP = 3'), true);
 t('有「全部日志」开关', panelCode.includes('unrivalExamLogToggle'), true);
 t('设置区按 schema 渲染（不再手写 checkbox）', panelCode.includes('this.hooks.schema'), true);
 t('设置区有状态区（状态大字 + 提示 + 进度）',

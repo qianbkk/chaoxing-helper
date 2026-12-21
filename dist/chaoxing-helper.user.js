@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name          超星学习通小助手（AI 版）
 // @namespace    https://github.com/qianbkk/chaoxing-helper
-// @version      1.13.9-AI
+// @version      1.14.0-AI
 // @description  超星学习通小助手（AI 版）：自动刷视频/文档，自动做章节测验与作业。章节测验先用免费题库作答（多源并发 + 打分匹配），查不到再自动降级到 AI（任何 OpenAI 兼容接口）；超星加密字体自动解密，题干与选项都能正常识别。完全免费开源：无广告、无挖矿、不上传任何数据，API Key 只存在你自己的浏览器里。全部设置在本页浮层，改完即生效。
 // @name:en      Chaoxing Learning Assistant (AI Edition)
 // @description:en  Auto-play videos/documents and auto-answer chapter quizzes and assignments on Chaoxing. Quizzes are answered by free question banks first (multi-source with similarity scoring) and fall back to AI (any OpenAI-compatible endpoint); Chaoxing encrypted fonts are decoded automatically. Free and open source: no ads, no mining, nothing is uploaded, and your API key never leaves your browser. Every setting lives in an in-page panel and applies instantly.
@@ -3687,13 +3687,19 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
 })();
 //==================== v1.13.9 考试状态（纯逻辑）结束 ====================
 
-//==================== v1.13.9 考场临时设置（schema 驱动）开始 ====================
+//==================== v1.14.0 考场临时设置（schema 驱动）开始 ====================
 /* 【这个文件是什么】
  *   考场上那个「设置」抽屉里的**全部内容**，也是它的**唯一定义处**。
  *   面板按 SCHEMA 自动渲染（不再在 HTML 字符串里手写 checkbox），
  *   于是「界面上有什么」「逻辑里认什么」永远是同一份，不会对不上。
  *
- * 【为什么只有这三项 —— v1.13.9 逐个查过代码里真实生效的调用点】
+ * 【设计原则：一套开关，两个入口】（v1.14.0 定型）
+ *   · **设置中心** = 全局默认（刷课、章节测验/作业、考试都吃这一份）；
+ *   · **考场面板** = 本次考试的**临时覆盖**（只对这一场生效，不写回全局）。
+ *   ⇒ 不是「两边各有一份独立开关」（那样必然对不上、也容易互相打架），
+ *     而是**同一个键的两个视图**：上面定默认，考场上临时改。
+ *
+ * 【为什么要有这些 —— v1.14.0 逐个查过代码里真实生效的调用点】
  *   ✅ 自动作答（unrivalExExam）
  *        → examEnabled()：决定脚本动不动题目。
  *   ✅ 强制重答（unrivalExExamForce）
@@ -3701,6 +3707,17 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
  *   ✅ AI 答不上时怎么办（unrivalAiFallback）
  *        → fallbackMode()：题库与 AI 都没结果时，**最后写进答题框的是什么**，
  *          直接决定这一题的分。
+ *   ✅ **先查什么（unrivalExExamSource）** —— v1.14.0 新增
+ *        → 决定这一题**先问题库还是先问 AI**（用户可切换）。
+ *   ✅ **连着失败几次就跳过（unrivalExExamSourceFail）** —— v1.14.0 新增
+ *        → 某个来源连着失败 N 次 ⇒ 本次考试（或指定时间内）不再用它。
+ *   ✅ **跳过多长时间（unrivalExExamSourceBreak）** —— v1.14.0 新增
+ *        → 0 = 本次考试内一直跳过；>0 = N 分钟内跳过（到点自动恢复）。
+ *   ✅ **随机抖动（unrivalGuardRandomDelay）** —— v1.14.0 **新增接线点**
+ *        → 之前它只接在刷课与章节测验/作业上，**考试端一个接线点都没有**；
+ *          现在考试答题每题之前也会按档位随机等一会儿。
+ *   ✅ **每题间隔（unrivalGuardPerQDelay）** —— v1.14.0 **新增接线点**
+ *        → 同上：考试答题每答一题之间至少等这么久。
  *   ❌ DOM 探针（unrivalExExamProbe）
  *        → 只读探测，不碰任何答案，对结果零影响；
  *          改由网址后面加 &unrivalprobe=1 触发（开发期摸页面结构用）。
@@ -3708,10 +3725,9 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
  *        → 脚本是**直接写答案域 / 点选项**，不走粘贴通道；
  *          这个开关只影响「你自己手动复制题干去搜题」，不影响自动作答
  *          ⇒ 留在设置中心（那里才是它该在的地方），不占考场面板。
- *   ❌ 防检测五项（随机延迟 / 每题间隔 / 每日上限 / 故意答错 / 1:1）
- *        → 它们的接线点**全在刷课与章节测验/作业**那条链路上，
- *          考试答题这条链路一个接线点都没有 ⇒ 在考试里开着也不起作用
- *          （设置中心那边会写清楚，免得以为考试也吃这套）。
+ *   ❌ 防检测里的「故意答错 / 每日上限 / 1:1」
+ *        → 「故意答错」会**真实拉低考试的分数**，考试场景不该开；
+ *          「每日上限 / 1:1」是刷课场景的设定，与考试无关。
  *
  * 【生效规则】
  *   临时设置（override）**优先于**全局设置；而且只对本次考试页面生效，
@@ -3746,6 +3762,58 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
                 { v: 'keep', t: '保留原来的答案（默认）' },
                 { v: 'first', t: '随便选第一个' }
             ]
+        },
+        /* ===== v1.14.0 新增：来源顺序 + 失败熔断 + 节奏（都真接在考试链路上） ===== */
+        {
+            key: 'examSource',
+            gm: 'unrivalExExamSource',
+            type: 'enum',
+            label: '先查什么',
+            desc: '这一题先问谁；另一个查不到就换它',
+            options: [
+                { v: 'bank', t: '先题库，查不到再问 AI（默认）' },
+                { v: 'ai', t: '先问 AI，答不上再查题库' }
+            ]
+        },
+        {
+            key: 'examSourceFail',
+            gm: 'unrivalExExamSourceFail',
+            type: 'number',
+            def: 0, min: 0, max: 20,
+            label: '连着失败几次就跳过',
+            desc: '同一个来源连着失败这么多次，就暂时不用它（0 = 不跳过）',
+            unit: ' 次'
+        },
+        {
+            key: 'examSourceBreak',
+            gm: 'unrivalExExamSourceBreak',
+            type: 'number',
+            def: 0, min: 0, max: 1440,
+            label: '跳过多长时间',
+            desc: '0 = 本次考试内一直跳过；填分钟数就是只跳过这么久',
+            unit: ' 分钟'
+        },
+        {
+            key: 'guardRandomDelay',
+            gm: 'unrivalGuardRandomDelay',
+            type: 'enum',
+            label: '随机抖动',
+            desc: '每题之前随机等一会儿，让节奏不那么规律（考试里也生效）',
+            options: [
+                { v: 'off', t: '关（不额外等待）' },
+                { v: 'low', t: '低（每次操作前等 1~3 秒）' },
+                { v: 'mid', t: '中（3~8 秒）' },
+                { v: 'high', t: '高（8~20 秒）' }
+            ]
+        },
+        {
+            key: 'guardPerQDelay',
+            gm: 'unrivalGuardPerQDelay',
+            type: 'number',
+            def: 0, min: 0, max: 120,
+            label: '每题间隔',
+            desc: '每答一题之间至少等这么久（考试里也生效）',
+            unit: ' 秒'
         }
     ];
 
@@ -3783,6 +3851,19 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
         return v;
     }
 
+    /* v1.14.0：全局数值项（读 GM、夹在 min/max、缺省用 def） */
+    function globalNumber(item) {
+        var def = (item.def === undefined || item.def === null) ? 0 : Number(item.def);
+        if (isNaN(def)) def = 0;
+        var v = globalValue(item);
+        if (v === '') return def;
+        var n = Number(v);
+        if (isNaN(n)) return def;
+        if (typeof item.min === 'number' && n < item.min) n = item.min;
+        if (typeof item.max === 'number' && n > item.max) n = item.max;
+        return n;
+    }
+
     var api = {
         SCHEMA: SCHEMA,
 
@@ -3813,9 +3894,19 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
             var item = this.item(key);
             if (!item) return null;
             if (has(key)) {
-                return (item.type === 'bool') ? !!overrides[key] : String(overrides[key]);
+                if (item.type === 'bool') return !!overrides[key];
+                if (item.type === 'number') {
+                    var n = Number(overrides[key]);
+                    if (isNaN(n)) n = globalNumber(item);
+                    if (typeof item.min === 'number' && n < item.min) n = item.min;
+                    if (typeof item.max === 'number' && n > item.max) n = item.max;
+                    return n;
+                }
+                return String(overrides[key]);
             }
-            return (item.type === 'bool') ? globalBool(item) : globalEnum(item);
+            if (item.type === 'bool') return globalBool(item);
+            if (item.type === 'number') return globalNumber(item);
+            return globalEnum(item);
         },
 
         /* 界面上显示的文案（人话） */
@@ -3827,11 +3918,12 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
             var item = this.item(key);
             return item ? item.desc : '';
         },
-        /* 布尔项显示 开/关，枚举项显示选项文案 */
+        /* 布尔项显示 开/关，枚举项显示选项文案，数值项显示数字+单位 */
         displayValue: function (key) {
             var item = this.item(key);
             if (!item) return '';
             if (item.type === 'bool') return this.effective(key) ? '开' : '关';
+            if (item.type === 'number') return String(this.effective(key)) + (item.unit ? item.unit : '');
             var v = String(this.effective(key));
             for (var i = 0; i < item.options.length; i++) {
                 if (item.options[i].v === v) return item.options[i].t;
@@ -3846,9 +3938,393 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
         globalThis.unrivalExamSettings = api;
     }
 })();
-//==================== v1.13.9 考场临时设置（schema 驱动）结束 ====================
+//==================== v1.14.0 考场临时设置（schema 驱动）结束 ====================
 
-//==================== v1.13.9 考场面板（UI 层）开始 ====================
+//==================== v1.14.0 考试速览（纯逻辑）开始 ====================
+/* 【这个文件是什么】
+ *   把**页面上看不见、但 DOM 里藏着**的「本场考试的规矩」读出来，
+ *   翻译成**几句人话**，让用户在**进考试之前**就知道这场是怎么考的。
+ *
+ * 【为什么需要它】
+ *   用户原话：「页面上有的就不重复了，页面上没有的比如说本场考试没有那个
+ *   摄像头、没有人脸；比如说考试要十分钟提前交卷，好像是可以提前探出来的；
+ *   如果能探出来那就要提示出来，简短信息、简洁提示出来。」
+ *   ⇒ 之前只有「DOM 探针」，它吐的是一堆 class 名和 outerHTML ——
+ *     开发有用，**用户看不到有用信息**。这一层负责把同样的数据**翻译成人话**。
+ *
+ * 【数据来源（全部有实测依据，见 exam-research/）】
+ *   工作区 exam-research/README.md §1 与 answer-page-run-2026-12-20-round5-course-exam.md §1.2：
+ *   考试说明页 / 入口页有 **42 个 input[type=hidden]**，记录了本场考试的全部规则：
+ *     needFaceRecognition / webNeedFaceRecognition / faceRecognitionCompare / facekey / faceimgs
+ *       → 人脸识别（实测那一场全是 0/空 ⇒ 不用人脸）
+ *     snapshotMonitor / webSnapshotMonitor / electronSnapshotMonitor
+ *       → 抓屏（实测那一场全是 0 ⇒ 不抓屏）
+ *     submitLimitTime（答题页）/ groupMinLimitTime
+ *       → 开考后多少分钟内**服务端拒绝交卷**（实测：10 分钟；另一场老师改成 1 分钟）
+ *     captchaCheck → 进入要不要过超星验证码
+ *     forbidMultiterminal / checkSecondDeviceLive → 多终端限制
+ *     needCode → 要不要考试口令
+ *     expiredAutoSubmit → 到点是不是自动交卷
+ *     examPreparationTime(MillSeconds) → 进考场前有没有准备倒计时
+ *     reset → 是不是重考（重考会带出上一次的答案）
+ *
+ * 【两条铁律】
+ *   ① **没有依据就不下结论**：字段根本不在页面上 ⇒ 这一条**不出现**，
+ *      绝不猜「应该是…」（比如说明页上没有 submitLimitTime，就不说交卷限制）。
+ *   ② **页面上已经看得见的不重复**：考试名称、时长、考试时间窗口、考试说明
+ *      都在说明页上明明白白写着 ⇒ 这一层**不输出**它们。
+ *
+ * 【分层约定】
+ *   这一层是**纯逻辑**：只吃「字段字典」，吐出「短句列表」，不认识 DOM、也不认识界面。
+ *   → 可以直接单测（tests/v140-module.test.js 里就是拿假字段喂它）。
+ */
+(function () {
+    'use strict';
+
+    /* ---------- 字段取值小工具 ---------- */
+    function g(f, k) {
+        var v = f ? f[k] : null;
+        if (v === undefined || v === null) return '';
+        return String(v).trim();
+    }
+    /* 字段在不在（区分「没有这个字段」与「这个字段是空」） */
+    function has(f, k) {
+        return !!(f && Object.prototype.hasOwnProperty.call(f, k));
+    }
+    /* 数值字段：拿不到就返回 null（别当成 0） */
+    function num(f, k) {
+        if (!has(f, k)) return null;
+        var s = g(f, k);
+        if (s === '') return null;
+        var n = Number(s);
+        return isNaN(n) ? null : n;
+    }
+    /* 开关字段：1/true 算开，0/false/空 算关 */
+    function isOn(f, k) {
+        var s = g(f, k).toLowerCase();
+        return s === '1' || s === 'true' || s === 'yes';
+    }
+
+    /* ---------- 读页面上的隐藏字段 ---------- */
+    /*   id 或 name 都认；同名取第一个非空值 */
+    function readFields(doc) {
+        var out = {};
+        try {
+            if (!doc) return out;
+            var list = doc.querySelectorAll('input[type=hidden]');
+            for (var i = 0; i < list.length; i++) {
+                var el = list[i];
+                var k = el.id || el.getAttribute('name') || '';
+                if (!k) continue;
+                var v = el.value == null ? '' : String(el.value);
+                if (out[k] === undefined || out[k] === '') out[k] = v;
+            }
+        } catch (e) { }
+        return out;
+    }
+
+    /* ---------- 翻译成人话 ---------- */
+    function brief(f) {
+        var out = [];
+        if (!f) return out;
+
+        /* ① 人脸识别 */
+        var faceKeys = ['needFaceRecognition', 'webNeedFaceRecognition', 'faceRecognitionCompare', 'facekey', 'faceimgs'];
+        var faceSeen = false, faceOn = false;
+        for (var i = 0; i < faceKeys.length; i++) {
+            var k = faceKeys[i];
+            if (!has(f, k)) continue;
+            var v = g(f, k);
+            if (v === '') continue;            /* 空 = 这个功能没开 */
+            faceSeen = true;
+            if (k === 'needFaceRecognition' || k === 'webNeedFaceRecognition') {
+                if (isOn(f, k)) faceOn = true;
+            } else {
+                faceOn = true;                  /* 有 facekey / faceimgs / 比对串 ⇒ 用了人脸 */
+            }
+        }
+        if (faceSeen) {
+            out.push({ k: 'face', tone: faceOn ? 'warn' : 'ok', text: faceOn ? '要人脸识别' : '不用人脸识别' });
+        }
+
+        /* ② 抓屏 */
+        var shotKeys = ['snapshotMonitor', 'webSnapshotMonitor', 'electronSnapshotMonitor'];
+        var shotSeen = false, shotOn = false;
+        for (var s = 0; s < shotKeys.length; s++) {
+            if (!has(f, shotKeys[s])) continue;
+            var sv = g(f, shotKeys[s]);
+            if (sv === '') continue;
+            shotSeen = true;
+            if (sv !== '0' && sv.toLowerCase() !== 'false') shotOn = true;
+        }
+        if (shotSeen) {
+            out.push({ k: 'shot', tone: shotOn ? 'warn' : 'ok', text: shotOn ? '会抓屏' : '不抓屏' });
+        }
+
+        /* ③ 交卷时间限制（开考后多少分钟内服务端拒绝交卷） */
+        var lim = num(f, 'submitLimitTime');
+        var limKey = 'submitLimitTime';
+        if (lim === null) { lim = num(f, 'groupMinLimitTime'); limKey = 'groupMinLimitTime'; }
+        if (lim !== null) {
+            out.push(lim > 0
+                ? { k: 'submit', tone: 'info', text: '开考 ' + lim + ' 分钟内不能交卷' }
+                : { k: 'submit', tone: 'ok', text: '没有交卷时间限制' });
+        }
+
+        /* ④ 进入要不要过验证码 */
+        if (has(f, 'captchaCheck') && isOn(f, 'captchaCheck')) {
+            out.push({ k: 'captcha', tone: 'info', text: '进入要过超星验证码' });
+        }
+
+        /* ⑤ 多终端限制 */
+        if (has(f, 'forbidMultiterminal') && isOn(f, 'forbidMultiterminal')) {
+            var strong = g(f, 'checkSecondDeviceLive') !== '';
+            out.push({
+                k: 'multi', tone: 'info',
+                text: strong ? '会查多终端（别在别的设备同时开）' : '限多终端（别在别的设备同时开）'
+            });
+        }
+
+        /* ⑥ 考试口令 */
+        if (has(f, 'needCode') && isOn(f, 'needCode')) {
+            out.push({ k: 'code', tone: 'info', text: '要考试口令' });
+        }
+
+        /* ⑦ 到点自动交卷 */
+        if (has(f, 'expiredAutoSubmit') && isOn(f, 'expiredAutoSubmit')) {
+            out.push({ k: 'auto', tone: 'info', text: '到时间会自动交卷' });
+        }
+
+        /* ⑧ 进考场前的准备倒计时 */
+        var prep = num(f, 'examPreparationTime');
+        if (prep === null) prep = num(f, 'examPreparationTimeMillSeconds');
+        if (prep !== null && prep > 0) {
+            out.push({ k: 'prep', tone: 'info', text: '进考场前有 ' + Math.round(prep / 1000) + ' 秒准备时间' });
+        }
+
+        /* ⑨ 是不是重考 */
+        if (has(f, 'reset') && g(f, 'reset').toLowerCase() === 'true') {
+            out.push({ k: 'reset', tone: 'warn', text: '这是重考（会带出上次的答案）' });
+        }
+
+        return out;
+    }
+
+    var api = {
+        readFields: readFields,
+        brief: brief
+    };
+
+    if (typeof window !== 'undefined') {
+        window.unrivalExamInfo = api;
+    } else if (typeof globalThis !== 'undefined') {
+        globalThis.unrivalExamInfo = api;
+    }
+
+    if (typeof module !== 'undefined' && module.exports) {
+        module.exports = api;
+    }
+})();
+//==================== v1.14.0 考试速览（纯逻辑）结束 ====================
+
+//==================== v1.14.0 答题来源策略（纯逻辑）开始 ====================
+/* 【这个文件是什么】
+ *   管「一题先问谁、谁连着失败了就不再问」这件事：
+ *     · **顺序**：先查免费题库，还是先问 AI（用户可选）；
+ *     · **熔断**：某个来源连着失败 N 次 ⇒ 本次考试（或指定时间内）不再用它。
+ *
+ * 【为什么单独一层】
+ *   题库与 AI 是两个**来源**，它们的先后顺序、失败次数、什么时候该被跳过，
+ *   属于同一件事 ⇒ 单独成层，业务层只问「下一题先问谁 / 这个来源还能用吗」。
+ *
+ * 【用户原话】
+ *   「AI 模型，这个先后顺序有影响吗？可以设置先后顺序吗？比如说第一个先走这个，
+ *     如果这个失败的话，再走下一个；如果比如说本次的时候它连着失败了两三次，
+ *     连着失败三次吧，或者指定次数，那么本次这个考试或者本次这个课程就不用它了，
+ *     或者半个小时、一个小时内暂时不用它。」
+ *
+ * 【两条边界（写死在代码里，避免误解）】
+ *   ① **「题库没查到」不算失败** —— 那只是「这道题题库里没有」，
+ *      不是题库坏了；只有**真的报错**（AI 请求失败 / 超时 / 返回没法解析）才计数。
+ *   ② 熔断粒度 = **本次考试**（sessionStorage，按考试身份存）：
+ *      换一场考试重新计数；「N 分钟内不用」用时间戳实现。
+ *
+ * 【分层约定】
+ *   纯逻辑：吃什么（状态字典）吐什么（顺序 / 该不该跳过），
+ *   不认识 DOM、不认识界面、不发请求 ⇒ 可以直接单测。
+ */
+(function () {
+    'use strict';
+
+    var SESSION_KEY = 'unrivalExamSources';   // 本次考试的来源状态（sessionStorage）
+
+    function nowMs() {
+        try { return (new Date()).getTime(); } catch (e) { return 0; }
+    }
+
+    /* ---------- 状态字典（纯逻辑，可单测） ---------- */
+    function emptyState() { return { bank: null, ai: null }; }
+
+    function slot(state, src) {
+        if (!state) state = emptyState();
+        if (!state[src]) state[src] = { n: 0, tripped: false, until: 0 };
+        return state[src];
+    }
+
+    /* 这个来源现在该不该被跳过 */
+    function isTripped(state, src, now) {
+        var st = (state && state[src]) ? state[src] : null;
+        if (!st || !st.tripped) return false;
+        var until = Number(st.until || 0);
+        if (until === 0) return true;              /* 0 = 本次考试内一直跳过 */
+        return Number(now || nowMs()) < until;      /* 到点自动恢复 */
+    }
+
+    /* 失败一次：计数 +1；达到阈值就熔断 */
+    function recordFail(state, src, failLimit, breakMins, now) {
+        var st = slot(state, src);
+        st.n = (Number(st.n || 0)) + 1;
+        var lim = parseInt(failLimit, 10);
+        if (!isNaN(lim) && lim > 0 && st.n >= lim) {
+            st.tripped = true;
+            var mins = parseInt(breakMins, 10);
+            if (isNaN(mins) || mins <= 0) st.until = 0;              /* 本次考试内 */
+            else st.until = Number(now || nowMs()) + mins * 60000;   /* N 分钟内 */
+        }
+        return st;
+    }
+
+    /* 成功一次：清零（不再累计） */
+    function recordOk(state, src) {
+        var st = slot(state, src);
+        st.n = 0;
+        st.tripped = false;
+        st.until = 0;
+        return st;
+    }
+
+    /* 顺序：'bank' ⇒ 题库优先；'ai' ⇒ AI 优先 */
+    function plan(order) {
+        var o = String(order === null || order === undefined ? '' : order).toLowerCase();
+        if (o === 'ai') {
+            return [{ src: 'ai', label: 'AI' }, { src: 'bank', label: '题库' }];
+        }
+        return [{ src: 'bank', label: '题库' }, { src: 'ai', label: 'AI' }];
+    }
+
+    /* ---------- 存储适配（默认：sessionStorage；测试可注入） ---------- */
+    function defaultStore() {
+        return {
+            get: function (k) {
+                try {
+                    if (typeof sessionStorage === 'undefined') return null;
+                    return sessionStorage.getItem(k);
+                } catch (e) { return null; }
+            },
+            set: function (k, v) {
+                try {
+                    if (typeof sessionStorage === 'undefined') return;
+                    sessionStorage.setItem(k, v);
+                } catch (e) { }
+            }
+        };
+    }
+
+    function createApi(store) {
+        var st = store || defaultStore();
+        var cache = null;
+        var scope = '';          /* 当前考试身份（换场考试 ⇒ 计数清零） */
+
+        function load() {
+            if (cache) return cache;
+            cache = emptyState();
+            try {
+                var raw = st.get(SESSION_KEY);
+                if (raw) {
+                    var o = JSON.parse(String(raw));
+                    if (o && typeof o === 'object') {
+                        /* 换场考试 ⇒ 上一场的失败计数不带过来 */
+                        if (!scope || o.ident === scope) {
+                            cache = o;
+                            cache.ident = o.ident || '';
+                        }
+                    }
+                }
+            } catch (e) { }
+            return cache;
+        }
+
+        function save() {
+            try {
+                var o = cache || emptyState();
+                o.ident = scope;
+                st.set(SESSION_KEY, JSON.stringify(o));
+            } catch (e) { }
+        }
+
+        return {
+            SESSION_KEY: SESSION_KEY,
+            /* 声明「现在是哪一场考试」—— 换场 ⇒ 失败计数清零 */
+            scope: function (ident) {
+                var id = String(ident || '');
+                if (id !== scope) {
+                    scope = id;
+                    cache = null;
+                    load();
+                    save();
+                }
+                return scope;
+            },
+            /* 这一题的来源顺序 */
+            plan: function (order) { return plan(order); },
+            /* 这个来源现在还能不能用 */
+            isTripped: function (src) { return isTripped(load(), src, nowMs()); },
+            /* 失败 / 成功记账 */
+            recordFail: function (src, failLimit, breakMins) {
+                var s = recordFail(load(), src, failLimit, breakMins, nowMs());
+                save();
+                return s;
+            },
+            recordOk: function (src) {
+                var s = recordOk(load(), src);
+                save();
+                return s;
+            },
+            /* 连续失败次数（给日志用） */
+            failCount: function (src) {
+                var s = load();
+                return (s && s[src]) ? (Number(s[src].n || 0)) : 0;
+            },
+            /* 换场考试 / 重新开始 ⇒ 计数清零 */
+            reset: function () {
+                cache = emptyState();
+                save();
+            },
+            /* 纯逻辑版本（给单测直接喂状态用） */
+            _pure: {
+                isTripped: isTripped,
+                recordFail: recordFail,
+                recordOk: recordOk,
+                plan: plan,
+                emptyState: emptyState
+            }
+        };
+    }
+
+    var api = createApi(null);
+
+    if (typeof window !== 'undefined') {
+        window.unrivalSources = api;
+    } else if (typeof globalThis !== 'undefined') {
+        globalThis.unrivalSources = api;
+    }
+    if (typeof module !== 'undefined' && module.exports) {
+        module.exports = api;
+    }
+})();
+//==================== v1.14.0 答题来源策略（纯逻辑）结束 ====================
+
+//==================== v1.14.0 考场面板（UI 层）开始 ====================
 /* 【这个文件是什么】
  *   考试页上那个浮动面板的**全部界面逻辑**：长什么样、点一下干什么、
  *   拖到哪、日志怎么显示。它**不认识考试**，只认识「按钮点了要回调谁」。
@@ -3863,12 +4339,16 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
  *   ⇒ 面板里**不允许**出现任何业务判断（什么「自动作答没开就别开始」之类），
  *     那是业务层的活；面板只负责把状态显示对、把点击转出去。
  *
- * 【界面为什么长这样（v1.13.9 重做）】
- *   · **一个主按钮**：开始 / 暂停 / 继续，同一时刻只显示一个 ——
- *     之前两个按钮并排放，用户不知道现在该点哪个；
- *   · **状态一句话 + 一行提示**：现在在干嘛、要不要你管，一眼看完；
- *   · **日志默认只留最近 5 条**：之前的日志一屏全是技术词；
- *   · **设置区按 schema 自动渲染**（来自 examsettings 模块）：
+ * 【界面为什么长这样（v1.14.0 再瘦身一轮）】
+ *   · v1.13.9 起：**一个主按钮**（开始 / 暂停 / 继续，同一时刻只显示一个）；
+ *   · v1.14.0：**本场考试速览**（几行短句，来自 examinfo 层）——
+ *     用户要的是「进考试之前就知道这场有没有人脸、能不能提前交卷」，
+ *     不是一大坨 class 名；
+ *   · v1.14.0：日志默认只留最近 **3 条**、日志区更矮
+ *     （用户原话：「日志显示依旧非常非常大，完全看不到有用的信息」）；
+ *   · v1.14.0：**原始探针结果不再直接铺在面板里** ——
+ *     挪到一个默认收起的「原始探针结果」块里，要看再点开、复制走。
+ *   · 设置区按 schema 自动渲染（来自 examsettings 模块）：
  *     界面里出现的每一项，都是**真的会影响答题结果**的那一项。
  */
 (function () {
@@ -3878,8 +4358,10 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
     var HD_ID = 'unrivalExamLogHd';
     var BODY_ID = 'unrivalExamLogBody';
     var CFG_ID = 'unrivalExamCfgBox';
+    var BRIEF_ID = 'unrivalExamBrief';
+    var PROBE_ID = 'unrivalExamProbeBox';
     var POS_KEY = 'unrivalExamPanelPos';
-    var LOG_KEEP = 5;              // 默认显示最近几条日志
+    var LOG_KEEP = 3;              // 默认显示最近几条日志（v1.14.0：5 → 3，面板要小）
 
     var doc = (typeof document !== 'undefined') ? document : null;
     var win = (typeof window !== 'undefined') ? window : null;
@@ -3918,6 +4400,7 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
         _body: null,
         _done: false,
         _logFull: false,
+        _probeOpen: false,
         _state: 'ready',
 
         /* ---------- 建面板 ---------- */
@@ -3974,11 +4457,24 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
                     '<button type="button" id="unrivalExamCfgBtn" style="' + bs + '">设置</button>' +
                     '<button type="button" id="unrivalExamLogToggle" style="' + bs + '">全部日志</button>';
 
+                /* v1.14.0：**本场考试速览**（几行短句，默认隐藏；没有内容就不占地方） */
+                var brief = doc.createElement('div');
+                brief.id = BRIEF_ID;
+                brief.style.cssText = 'display:none;margin:4px 2px 0;padding:6px 8px;border:1px solid #e3eef9;' +
+                    'border-radius:6px;background:#f7fbff;font-size:12px;line-height:1.7';
+
                 /* 日志正文 */
                 var body = doc.createElement('div');
                 body.id = BODY_ID;
-                body.style.cssText = 'flex:1 1 auto;min-height:44px;max-height:170px;overflow:auto;' +
+                body.style.cssText = 'flex:1 1 auto;min-height:36px;max-height:110px;overflow:auto;' +
                     'padding:2px;font-size:12px;line-height:1.7';
+
+                /* v1.14.0：**原始探针结果**独立成块、默认收起 ——
+                   以前是一大坨 class 名 + outerHTML 直接铺在日志里，把面板撑得巨大。 */
+                var probeBox = doc.createElement('div');
+                probeBox.id = PROBE_ID;
+                probeBox.style.cssText = 'display:none;border-top:1px solid #e3eef9;margin-top:6px;padding-top:6px;' +
+                    'flex:0 0 auto;max-height:240px;overflow:auto';
 
                 /* 设置区（默认收起，内容由 schema 渲染） */
                 var cfg = doc.createElement('div');
@@ -3988,8 +4484,10 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
 
                 box.appendChild(hd);
                 box.appendChild(st);
+                box.appendChild(brief);
                 box.appendChild(bar);
                 box.appendChild(body);
+                box.appendChild(probeBox);
                 box.appendChild(cfg);
                 doc.body.appendChild(box);
 
@@ -4063,6 +4561,15 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
                         }
                         html += '<label style="display:block;margin:4px 0">' + esc(it.label) +
                             '<select id="' + id + '" style="font:12px/1.4 sans-serif;margin-left:4px">' + opts + '</select></label>' + desc;
+                    } else if (it.type === 'number') {
+                        /* v1.14.0：数值项（如「连着失败几次」「每题间隔」） */
+                        var mn = (typeof it.min === 'number') ? it.min : 0;
+                        var mx = (typeof it.max === 'number') ? it.max : 999;
+                        html += '<label style="display:block;margin:4px 0">' + esc(it.label) +
+                            '<input type="number" id="' + id + '" min="' + mn + '" max="' + mx + '" step="1" ' +
+                            'style="width:74px;font:12px/1.4 sans-serif;margin-left:4px">' +
+                            (it.unit ? '<span style="color:#8a97a5;font-size:11px;margin-left:3px">' + esc(it.unit) + '</span>' : '') +
+                            '</label>' + desc;
                     }
                 }
                 box.innerHTML = html;
@@ -4200,14 +4707,81 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
                 this.render();
             } catch (e) { }
         },
-        /* 文本块（探针结果这类） */
+        /* v1.14.0：**原始探针结果**独立成块、默认收起。
+           以前是把 class 清单 + outerHTML 直接塞进日志正文 ⇒ 面板被撑得巨大、
+           用户根本看不到有用的东西。现在：日志区只留人话短句，
+           原始数据在这个块里，要看再点开。 */
         addText: function (title, text) {
             try {
                 if (!this._box) this.init();
                 if (!this._box) return;
                 this.texts.push(title + '\n' + text);
                 if (this.texts.length > 3) this.texts.shift();
-                this.render();
+                this.renderProbe();
+            } catch (e) { }
+        },
+        /* v1.14.0：**本场考试速览**（几行短句，来自 examinfo 层） */
+        setBrief: function (list) {
+            try {
+                var node = el(BRIEF_ID);
+                if (!node) return;
+                var arr = (list && list.length) ? list : [];
+                if (!arr.length) { node.style.display = 'none'; node.innerHTML = ''; return; }
+                var html = '<div style="font-weight:600;color:#33475c;margin-bottom:2px">本场考试速览</div>';
+                for (var i = 0; i < arr.length; i++) {
+                    var it = arr[i] || {};
+                    var color = (it.tone === 'warn') ? '#b26a00' : ((it.tone === 'ok') ? '#1a7f37' : '#41576b');
+                    html += '<div style="color:' + color + '">· ' + esc(it.text || '') + '</div>';
+                }
+                node.innerHTML = html;
+                node.style.display = 'block';
+            } catch (e) { }
+        },
+        /* 原始探针结果块：默认收起，点标题才展开 */
+        renderProbe: function () {
+            try {
+                var self = this;
+                var box = el(PROBE_ID);
+                if (!box) return;
+                if (!this.texts.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+                var open = !!this._probeOpen;
+                var html = '<div style="display:flex;align-items:center;gap:6px">' +
+                    '<button type="button" id="unrivalExamProbeToggle" style="font-size:12px;cursor:pointer;padding:2px 8px;' +
+                    'border:1px solid #c9dcf0;border-radius:4px;background:#fff">' + (open ? '收起原始结果' : '原始探针结果') + '</button>' +
+                    '<button type="button" id="unrivalExamProbeCopy" style="font-size:12px;cursor:pointer;padding:2px 8px;' +
+                    'border:1px solid #c9dcf0;border-radius:4px;background:#fff">复制</button>' +
+                    '<span style="font-size:11px;color:#9aa6b3">只在网址加 &amp;unrivalprobe=1 时才有</span></div>';
+                if (open) {
+                    html += this.texts.map(function (t) {
+                        return '<pre style="white-space:pre-wrap;word-break:break-all;max-height:200px;overflow:auto;' +
+                            'background:#f7fbff;border:1px solid #dceaf7;padding:6px;margin:6px 0 0">' +
+                            esc(t) + '</pre>';
+                    }).join('');
+                }
+                box.innerHTML = html;
+                box.style.display = 'block';
+                var tgl = el('unrivalExamProbeToggle');
+                if (tgl) {
+                    tgl.onclick = function () {
+                        try { self._probeOpen = !self._probeOpen; self.renderProbe(); } catch (e) { }
+                    };
+                }
+                var btn = el('unrivalExamProbeCopy');
+                if (btn) {
+                    btn.onclick = function () {
+                        var payload = '';
+                        try { payload = String(GM_getValue('unrivalExamProbe', '')); } catch (e) { }
+                        if (!payload) payload = '（没有探针结果）';
+                        var ta = doc.createElement('textarea');
+                        ta.value = payload;
+                        ta.style.cssText = 'position:fixed;left:-9999px';
+                        doc.body.appendChild(ta);
+                        ta.select();
+                        try { doc.execCommand('copy'); } catch (e1) { }
+                        try { doc.body.removeChild(ta); } catch (e2) { }
+                        btn.innerHTML = '已复制（' + payload.length + ' 字节）';
+                    };
+                }
             } catch (e) { }
         },
         render: function () {
@@ -4225,33 +4799,8 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
                     html += '<div style="color:#9aa6b3">（上面还有 ' + hidden + ' 条，点「全部日志」看全部）</div>';
                 }
                 html += ls.join('<br>');
-                if (this.texts.length) {
-                    html += '<div style="margin-top:6px;border-top:1px solid #c9dcf0;padding-top:6px">' +
-                        '<button id="unrivalExamProbeCopy" style="font-size:12px;cursor:pointer">复制探针结果</button>' +
-                        this.texts.map(function (t) {
-                            return '<pre style="white-space:pre-wrap;word-break:break-all;max-height:220px;overflow:auto;' +
-                                'background:#f7fbff;border:1px solid #dceaf7;padding:6px;margin:6px 0 0">' +
-                                esc(t) + '</pre>';
-                        }).join('') + '</div>';
-                }
                 target.innerHTML = html;
                 target.scrollTop = target.scrollHeight;
-                var btn = el('unrivalExamProbeCopy');
-                if (btn) {
-                    btn.onclick = function () {
-                        var payload = '';
-                        try { payload = String(GM_getValue('unrivalExamProbe', '')); } catch (e) { }
-                        if (!payload) payload = '（没有探针结果）';
-                        var ta = doc.createElement('textarea');
-                        ta.value = payload;
-                        ta.style.cssText = 'position:fixed;left:-9999px';
-                        doc.body.appendChild(ta);
-                        ta.select();
-                        try { doc.execCommand('copy'); } catch (e1) { }
-                        try { doc.body.removeChild(ta); } catch (e2) { }
-                        btn.innerHTML = '已复制（' + payload.length + ' 字节）';
-                    };
-                }
             } catch (e) { }
         },
 
@@ -4289,9 +4838,9 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
         globalThis.unrivalExamPanel = panel;
     }
 })();
-//==================== v1.13.9 考场面板（UI 层）结束 ====================
+//==================== v1.14.0 考场面板（UI 层）结束 ====================
 
-//==================== v1.13.9 考试端（续跑 + 人话日志 + 简洁面板）开始 ====================
+//==================== v1.14.0 考试端（速览 + 瘦身 + 续跑）开始 ====================
 // 【v1.13.9 为什么做 —— 用户实测 v1.13.8 后提了三条】
 //   ① 「开始」之后每翻一题都要再点一次开始。
 //      根因：考试页**一屏一题、翻页是整页刷新**，刷新后脚本被重新注入并再跑一次
@@ -4394,7 +4943,7 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
 //   · 2026-12-20 实测原始 DOM / 交互语义 / 交卷规则：工作区
 //     exam-research/{README.md, answer-page-dom.md, golden-answer-paper.json}（仓库外，不入库）。
 //   · 2026-12-06 静态取证（样式包）：src/tools/exam-probe/exam-css-evidence.md。
-//==================== v1.13.9 考试端（续跑 + 人话日志 + 简洁面板）开始 ====================
+//==================== v1.14.0 考试端（速览 + 瘦身 + 续跑）开始 ====================
 //===== v1.12.9：AI 失败原因文案（HTTP 状态码 + 服务端给的文案）=====
 //  面板的「测试连通性」和考试端的 AI 作答**共用这一个函数** ——
 //  二者在同一条构建链、同一个作用域里（面板那段代码写在考试端模块之前，
@@ -5393,6 +5942,93 @@ var examDom = {
         }
         return (m === 'first') ? 'first' : 'keep';
     },
+    //===== v1.14.0：答题来源策略（顺序 + 熔断 + 节奏）=====
+    //  用户原话：「这个先后顺序有影响吗？可以设置先后顺序吗？……如果它连着失败了两三次，
+    //  连着失败三次吧，或者指定次数，那么本次这个考试就不用它了，或者半个小时内暂时不用它。」
+    //  · **顺序**：先题库还是先 AI（考场临时设置里可切，全局也有默认）
+    //  · **熔断**：某个来源连着失败 N 次 ⇒ 本次考试（或 N 分钟内）不再用它
+    //  · **节奏**：随机抖动 + 每题间隔（之前只接在刷课/作业上，考试端现在也接）
+    sourceApi: function () {
+        try { return (typeof window !== 'undefined') ? window.unrivalSources : null; } catch (e) { return null; }
+    },
+    /* v1.14.0：把「现在是哪一场考试」告诉来源策略层 ——
+       换一场考试 ⇒ 上一场的失败计数不带过来（连着失败 3 次是「这场」的事）。 */
+    sourceScope: function () {
+        try {
+            var api = this.sourceApi();
+            if (!api || !api.scope) return '';
+            var id = '';
+            try {
+                var st = (typeof window !== 'undefined') ? window.unrivalExamState : null;
+                if (st && st.currentIdentity) id = String(st.currentIdentity() || '');
+            } catch (e0) { }
+            return String(api.scope(id) || '');
+        } catch (e) { return ''; }
+    },
+    sourceOrder: function () {
+        var v = 'bank';
+        try {
+            var s = examSettings();
+            if (s) v = String(s.effective('examSource') || 'bank');
+        } catch (e) { }
+        return (v === 'ai') ? 'ai' : 'bank';
+    },
+    sourcePlan: function () {
+        var api = this.sourceApi();
+        var order = this.sourceOrder();
+        try {
+            if (api && api.plan) return api.plan(order);
+        } catch (e) { }
+        return (order === 'ai')
+            ? [{ src: 'ai', label: 'AI' }, { src: 'bank', label: '题库' }]
+            : [{ src: 'bank', label: '题库' }, { src: 'ai', label: 'AI' }];
+    },
+    sourceLimit: function (key) {
+        try {
+            var s = examSettings();
+            if (!s) return 0;
+            var n = parseInt(s.effective(key), 10);
+            return (isNaN(n) || n < 0) ? 0 : n;
+        } catch (e) { return 0; }
+    },
+    sourceTripped: function (src) {
+        try {
+            var api = this.sourceApi();
+            return !!(api && api.isTripped && api.isTripped(src));
+        } catch (e) { return false; }
+    },
+    sourceFail: function (src) {
+        try {
+            var api = this.sourceApi();
+            if (!api || !api.recordFail) return null;
+            return api.recordFail(src, this.sourceLimit('examSourceFail'), this.sourceLimit('examSourceBreak'));
+        } catch (e) { return null; }
+    },
+    sourceOk: function (src) {
+        try {
+            var api = this.sourceApi();
+            if (api && api.recordOk) api.recordOk(src);
+        } catch (e) { }
+    },
+    //===== v1.14.0：考试端的节奏（随机抖动 + 每题间隔）=====
+    //  这两个开关**本来就有一套全局设置**（刷课与章节测验/作业在用），
+    //  v1.14.0 给**考试链路补上接线点** —— 考场上还能临时改档位/秒数（只对这一场生效）。
+    examExtraDelay: function () {
+        var d = 0;
+        try {
+            var s = examSettings();
+            var lvl = s ? String(s.effective('guardRandomDelay') || 'off') : 'off';
+            var g = (typeof window !== 'undefined') ? window.unrivalGuard : null;
+            if (g && g.randomDelayRange && lvl && lvl !== 'off') {
+                var r = g.randomDelayRange(lvl);
+                var mn = r[0], mx = r[1];
+                d += (mx <= mn) ? mn : (mn + Math.floor(Math.random() * (mx - mn + 1)));
+            }
+            var per = s ? parseInt(s.effective('guardPerQDelay'), 10) : 0;
+            if (!isNaN(per) && per > 0) d += per * 1000;
+        } catch (e) { }
+        return d > 0 ? d : 0;
+    },
     //===== AI 作答（复用 AI 模块的 aiState / parseAnswerIndex）=====
     examAiAsk: function (q, cb) {
         var self = this;
@@ -5450,7 +6086,10 @@ var examDom = {
             });
         } catch (e) { cb(null, 'AI请求异常'); }
     },
-    //===== 单题作答：题库 → AI → 兜底 =====
+    //===== 单题作答：按「来源顺序」走（题库 ↔ AI 可切换）+ 失败熔断 + 兜底 =====
+    //  v1.14.0：原来写死「题库 → AI」；现在顺序由考场设置决定（先题库 / 先 AI）。
+    //  · **题库没查到不算失败**（只是这道题题库里没有）⇒ 不计入熔断计数；
+    //  · **AI 请求失败 / 超时 / 返回没法解析才算失败** ⇒ 计入熔断计数。
     answerExamQuestion: function (q, cb) {
         var self = this;
         //点完要**回读答案域**确认真落上了（实测：点了但没选上的情况真实存在）
@@ -5464,33 +6103,60 @@ var examDom = {
             }
             cb(good, src, reason);
         };
-        this.ctAsk(q.question, q.type, function (text) {
-            if (text) {
-                var hit = self.matchAnswerText(text, q.options, q.type);
-                if (hit.length) {
-                    apply(hit, '题库', true);
-                    return;
-                }
-            }
-            self.examAiAsk(q, function (idxs, err) {
-                if (idxs && idxs.length) {
-                    var zero = [];
-                    for (var i = 0; i < idxs.length; i++) zero.push(idxs[i] - 1);
-                    apply(zero, 'AI', true);
-                    return;
-                }
-                //v1.12.9：AI 不可用时的兜底策略**由面板决定**（默认：保留原答案、不作答）。
+        var plan = this.sourcePlan();
+        var i = 0;
+        var lastErr = '';
+        var next = function () {
+            if (i >= plan.length) {
+                //两个来源都没结果 ⇒ 兜底策略由面板决定（默认：保留原答案、不作答）。
                 //  旧行为（'first'）：只选第一项 —— 会**覆盖已答对的题**；
                 //  超星多选**错选直接 0 分**，多勾一个错项就全错。
                 if (self.fallbackMode() === 'first') {
-                    var pick = [0];
-                    apply(pick, '兜底', false, err || 'AI 不可用');
+                    apply([0], '兜底', false, lastErr || '没有可用答案');
                     return;
                 }
-                //默认策略：**什么都不写** —— 保留服务端已有的作答，不覆盖。
-                cb(false, '未作答', err || 'AI 不可用');
+                cb(false, '未作答', lastErr || '题库和 AI 都没结果');
+                return;
+            }
+            var step = plan[i++];
+            if (self.sourceTripped(step.src)) {
+                self.log('[答题] ' + step.label + '暂时不用了（连着失败太多次）', 'orange');
+                next();
+                return;
+            }
+            if (step.src === 'bank') {
+                self.ctAsk(q.question, q.type, function (text) {
+                    if (text) {
+                        var hit = self.matchAnswerText(text, q.options, q.type);
+                        if (hit.length) {
+                            self.sourceOk('bank');
+                            apply(hit, '题库', true);
+                            return;
+                        }
+                    }
+                    //题库没查到 —— **不算失败**，只是换下一个来源
+                    next();
+                });
+                return;
+            }
+            self.examAiAsk(q, function (idxs, err) {
+                if (idxs && idxs.length) {
+                    self.sourceOk('ai');
+                    var zero = [];
+                    for (var k = 0; k < idxs.length; k++) zero.push(idxs[k] - 1);
+                    apply(zero, 'AI', true);
+                    return;
+                }
+                lastErr = err || 'AI 不可用';
+                //v1.14.0：真的失败（请求失败 / 超时 / 返回没法解析）才计入熔断
+                var st = self.sourceFail('ai');
+                if (st && st.tripped) {
+                    self.log('[答题] AI 连着失败 ' + st.n + ' 次了，暂时不用它', 'orange');
+                }
+                next();
             });
-        });
+        };
+        next();
     },
     //===== 本场考试的「最早可交卷时间」限制（**读页面实际设置**，不写死）=====
     //  实测（2026-12-20）：超星的交卷限制是**每场考试自己配的**，页面里有两个来源：
@@ -5582,7 +6248,8 @@ var examDom = {
                     if (good) ok++;
                     self.log('[答题] ' + (good ? ('这题已答（' + src + '）：') : ('这题没答上（' + (src || '未知原因') + '）：')) +
                         String(q.question).substring(0, 30), good ? 'green' : 'orange');
-                    setTimeout(step, 1200);
+                    /* v1.14.0：考试端也吃「随机抖动 + 每题间隔」 */
+                    setTimeout(step, 1200 + self.examExtraDelay());
                 });
                 return;
             }
@@ -5593,7 +6260,8 @@ var examDom = {
                     (src === '未作答' ? ('这题没答上（' + (reason || 'AI 用不了') + '），保留原来的答案：') :
                         ('这题没查到答案，随便选了一个（' + (reason || 'AI 用不了') + '）：'));
                 self.log('[答题] ' + head + String(q.question).substring(0, 30), good ? 'green' : 'orange');
-                setTimeout(step, 1200);
+                /* v1.14.0：考试端也吃「随机抖动 + 每题间隔」（之前只接在刷课/作业上） */
+                setTimeout(step, 1200 + self.examExtraDelay());
             });
         };
         step();
@@ -5617,6 +6285,19 @@ var examDom = {
             }
         } catch (e) { }
         if (next) {
+            /* v1.14.0：翻页前也吃「随机抖动」（全局那项的说明就是「翻章、切页、点选项之前随机等一会儿」） */
+            var wait = this.examExtraDelay();
+            if (wait > 0) {
+                var go = function () {
+                    try {
+                        next.click();
+                        self.log('[答题] 翻到下一题，接着做', 'green');
+                        self.examNavFallback();
+                    } catch (e1) { }
+                };
+                setTimeout(go, wait);
+                return;
+            }
             try {
                 next.click();
                 this.log('[答题] 翻到下一题，接着做', 'green');
@@ -5845,6 +6526,42 @@ var examDom = {
         this.log('[答题] 调试探针跑完了（只看页面，没作答）', 'green');
         return rep;
     },
+    //===== v1.14.0：本场考试速览（把页面藏着的规矩翻成短句）=====
+    //  用户原话：「页面上有的就不重复了……本场考试没有那个摄像头、没有人脸，
+    //  考试要十分钟提前交卷好像是可以提前探寻出来的，如果能探出来那就要提示出来。」
+    //  · 数据层 = examinfo 模块（纯逻辑）：吃隐藏字段，吐短句列表；
+    //  · 这一层只负责：读字段 → 交给面板显示；
+    //  · **页面上已经看得见的**（考试名称 / 时长 / 时间窗口 / 考试说明）不重复输出。
+    showBrief: function () {
+        try {
+            var info = (typeof window !== 'undefined') ? window.unrivalExamInfo : null;
+            if (!info || !info.readFields) return null;
+            var fields = info.readFields(_d);
+            var list = info.brief(fields);
+            this._briefList = list;
+            try { this.panel.setBrief(list); } catch (e1) { }
+            return list;
+        } catch (e2) { return null; }
+    },
+    //===== 探针**等页面渲染完再跑**（v1.14.0）=====
+    //  以前是脚本注入那一刻立刻跑 —— 那时超星的题目 DOM 还没渲染出来，
+    //  探针看到的往往是空页面（用户看到的现象是「探针没起作用」）。
+    //  现在改成：等题目出现（最多 15 秒）再跑，跑完再提示。
+    runProbeWhenReady: function (kind) {
+        var self = this;
+        var tries = 0;
+        var wait = function () {
+            tries++;
+            var hasQ = false;
+            try { hasQ = _d.querySelectorAll('.questionLi, .stem_answer, [id^=typeName]').length > 0; } catch (e) { }
+            if (hasQ || tries >= 15) {
+                try { self.runProbe(kind); } catch (e1) { }
+                return;
+            }
+            setTimeout(wait, 1000);
+        };
+        setTimeout(wait, 800);
+    },
     //===== 面板（UI 实现在 exampanel.v1.13.9.js；这里只做转发）=====
     //  分层约定：UI 层不认识考试，只把「点了开始 / 点了暂停 / 改了某个设置」
     //  通过 hooks 回调给业务层；业务层也不知道 DOM 长什么样。
@@ -5863,6 +6580,8 @@ var examDom = {
         setState: function (t, s) { try { var p = this._p(); if (p) p.setState(t, s); } catch (e) { } },
         setHint: function (t) { try { var p = this._p(); if (p) p.setHint(t); } catch (e) { } },
         setProgress: function (n) { try { var p = this._p(); if (p) p.setProgress(n); } catch (e) { } },
+        /* v1.14.0：本场考试速览（几行短句） */
+        setBrief: function (list) { try { var p = this._p(); if (p) p.setBrief(list); } catch (e) { } },
         _p: function () {
             try {
                 if (typeof window !== 'undefined' && window.unrivalExamPanel) return window.unrivalExamPanel;
@@ -5891,8 +6610,15 @@ var examDom = {
         this._kind = kind;
         this._mode = mode;
         this.panel.init();
-        /* v1.13.9：调试用探针不再放在考场设置里 —— 改成 URL 带 ?unrivalprobe=1 才跑 */
-        try { if (this.probeRequested()) { this.runProbe(kind); } } catch (e9) { }
+        /* v1.14.0：来源策略按「这场考试」分桶（换场 ⇒ 失败计数清零） */
+        try { this.sourceScope(); } catch (e7b) { }
+        /* v1.14.0：**本场考试速览** —— 进考试之前就把「页面看不见的规矩」摆出来
+           （有没有人脸、会不会抓屏、开考几分钟内不能交卷、要不过验证码……）。
+           这一步只读页面，不作答、不请求。 */
+        try { this.showBrief(); } catch (e8) { }
+        /* v1.13.9：调试用探针不再放在考场设置里 —— 改成 URL 带 ?unrivalprobe=1 才跑；
+           v1.14.0：改成**等题目渲染完再跑**（以前跑太早，看到的是空页面）。 */
+        try { if (this.probeRequested()) { this.runProbeWhenReady(kind); } } catch (e9) { }
         //v1.12.8：整卷预览页 —— 上面是全部题目，但不是答题页（拿不到答案域、也不该在这里作答）。
         if (kind === 'examPreview') {
             this.log('[答题] 这里是整卷预览页，不作答（回到答题页继续）', 'orange');
@@ -5908,6 +6634,18 @@ var examDom = {
             this.setState('还没进答题页', 'ready');
             try { this.panel.setHint('点「开始作答」后，进到答题页就会自动接着做（不用再点一次）'); } catch (e0) { }
             this.log('[答题] 这是进考试之前的页面，还没有题目可答；点「开始作答」后进到答题页会自动接着做', 'green');
+            /* v1.14.0：把探明的结果说一句话（细节在面板的「本场考试速览」里） */
+            try {
+                var bl = this._briefList || null;
+                if (!bl) {
+                    var info = (typeof window !== 'undefined') ? window.unrivalExamInfo : null;
+                    bl = (info && info.readFields) ? info.brief(info.readFields(_d)) : null;
+                    this._briefList = bl;
+                }
+                if (bl && bl.length) {
+                    this.log('[答题] 已探明本场考试的 ' + bl.length + ' 条规矩（看面板上的「本场考试速览」）', 'green');
+                }
+            } catch (e7) { }
             return;
         }
         this._state = 'ready';
@@ -5960,6 +6698,25 @@ var examDom = {
         this.setPaused(false);
         this.setStarted();
         this.log('[答题] 开始作答（不会自动交卷）', 'green');
+        /* v1.14.0：把「这次考试生效的口径」说清楚（来源顺序 / 熔断 / 节奏） */
+        try {
+            var ord = this.sourceOrder() === 'ai' ? '先问 AI，再查题库' : '先查题库，再问 AI';
+            this.log('[答题] 答题来源：' + ord, 'gray');
+            var fl = this.sourceLimit('examSourceFail');
+            if (fl > 0) {
+                this.log('[答题] 某个来源连着失败 ' + fl + ' 次就先不用它了', 'gray');
+            }
+            var per = this.sourceLimit('guardPerQDelay');
+            var lvl = '';
+            try {
+                var s2 = examSettings();
+                lvl = s2 ? String(s2.effective('guardRandomDelay') || 'off') : 'off';
+            } catch (e2) { }
+            if (per > 0 || (lvl && lvl !== 'off')) {
+                this.log('[答题] 节奏：' + (lvl && lvl !== 'off' ? ('随机抖动 ' + lvl) : '不抖动') +
+                    (per > 0 ? ('，每题之间至少等 ' + per + ' 秒') : ''), 'gray');
+            }
+        } catch (e1) { }
         this.runAuto(kind, mode, false);
     },
     //===== v1.13.9：真正的作答流程（点「开始」和翻页后自动续跑都走这里）=====
@@ -6134,10 +6891,10 @@ var examDom = {
 //   · 仍然**只作答、不自动交卷**；三个只读页仍然不识别；探针仍然只读；
 //     「下一步」仍然不点；「强制重答」开关仍然默认关。
 //
-//==================== v1.13.9 考试端（续跑 + 人话日志 + 简洁面板）结束 ====================
+//==================== v1.14.0 考试端（速览 + 瘦身 + 续跑）结束 ====================
 
     //==================== v1.13.1 统一配置存储（设置与取值的唯一真相源）====================
-//==================== v1.13.9 统一配置存储开始 ====================
+//==================== v1.14.0 统一配置存储开始 ====================
 /* v1.13.9：= v1.13.4 的 schema **逐字不动**，只改了**说明文字**。
  *   改文案的原因是「说实话」：查过代码里真实生效的调用点之后发现，
  *   · 「防检测与稳健性」五项的接线点**全在刷课与章节测验/作业**那条链路上，
@@ -6386,13 +7143,13 @@ var cfgStore = (function () {
                 { v: 'mid', t: '中（3~8 秒）' },
                 { v: 'high', t: '高（8~20 秒）' }
             ],
-            desc: '翻章、切页、点选项之前随机等一会儿，让操作节奏不那么规律。会拖慢整体流程。**只作用于刷课与章节测验/作业**，网页考试作答这条链路目前没有接线，在考试里开不生效。'
+            desc: '翻章、切页、点选项之前随机等一会儿，让操作节奏不那么规律。会拖慢整体流程。**v1.14.0 起网页考试作答也接上了**（每题之前、翻页之前都等）；考试现场还能在考场面板里临时改档位（只对这一场生效）。'
         },
         {
             key: 'guardPerQDelay', gm: 'unrivalGuardPerQDelay', id: 'unrivalGuardPerQDelay',
             type: 'number', def: 0, store: 'num', min: 0, max: 120,
             group: 'dev', saver: 'saveAiButton', label: '每题间隔', unit: ' 秒',
-            desc: '每答一题之间至少等这么久。0 = 不等待。一份几十道题的测验会明显变慢。**只作用于章节测验/作业**，网页考试作答这条链路目前没有接线，在考试里开不生效。'
+            desc: '每答一题之间至少等这么久。0 = 不等待。一份几十道题的测验会明显变慢。**v1.14.0 起网页考试作答也接上了**；考试现场还能在考场面板里临时改秒数（只对这一场生效）。'
         },
         {
             key: 'guardDailyLimit', gm: 'unrivalGuardDailyLimit', id: 'unrivalGuardDailyLimit',
@@ -6623,11 +7380,28 @@ var cfgStore = (function () {
         watchRemoteChanges: watchRemoteChanges
     };
 })();
-//==================== v1.13.9 统一配置存储结束 ====================
+//==================== v1.14.0 统一配置存储结束 ====================
 
 //==================== v1.13.1 设置中心（独立的设置页面）====================
-//==================== v1.13.8 设置中心开始 ====================
-/* v1.13.8：设置中心改成**显式保存**模型，并修掉三个真 bug。
+//==================== v1.14.0 设置中心开始 ====================
+/* v1.14.0：修「在课程页点设置，往下滑会自动往上滑」。
+ *
+ * 【用户原话】
+ *   「我在课程的时候点设置，然后设置页面，我往下滑的看下面东西的时候还是会自动往上滑」
+ *
+ * 【这一版改了三处（都是「去掉副作用 / 加守卫」，不改界面）】
+ *   ① **不再改地址栏、也不再因为宿主页改 hash 就关掉设置页**
+ *      （以前打开设置页会把地址改成 「…#/settings」，并监听 hashchange：
+ *        hash 里没有 '/settings' 就 close()。
+ *        而超星课程页自己就用 hash 路由 —— 切章节、播放器更新地址都会动 hash
+ *        ⇒ 宿主页随便改一下 hash，**设置页就被关掉了**
+ *        ⇒ 用户看到的就是「往下滑的时候页面自己弹回上面去了」。）
+ *   ② **浮层开着时锁住背后的页面**（html/body overflow:hidden，关闭时还原）
+ *      ⇒ 宿主页不会在背后偷偷滚，也不会被拽到顶部。
+ *   ③ **滚动守卫**：用户最近没有任何滚轮/触摸/按键操作，
+ *      滚动位置却自己往上跳 ⇒ 不是用户滚的 ⇒ 立刻还原到跳之前的位置。
+ *
+ * 【v1.13.8 的设置中心改成**显式保存**模型，并修掉三个真 bug。
  *
  * 【v1.13.8 相对 v1.13.2 改了什么】
  *
@@ -6990,7 +7764,7 @@ var settingsCenter = (function () {
         }
     }
 
-    /* ================= 滚动（v1.13.8 修「莫名其妙自动向上」） ================= */
+    /* ================= 滚动（v1.13.8 修「莫名其妙自动向上」，v1.14.0 加守卫） ================= */
 
     function viewScrollTop() {
         try {
@@ -7006,11 +7780,55 @@ var settingsCenter = (function () {
         } catch (e) { }
     }
 
+    /* v1.14.0：滚动守卫 ——
+     *   用户反馈：「往下滑看下面东西的时候还是会自动往上滑」（在课程页上）。
+     *   这个守卫处理的是**宿主页抢滚动**这一类情况：
+     *   用户最近没有做任何滚轮/触摸/按键操作，滚动位置却突然往上跳
+     *   ⇒ 不是用户滚的 ⇒ 立刻还原到跳之前的位置。
+     *   （用户自己往上滚时，滚轮/键盘事件会先刷新 lastGesture ⇒ 不会被拦。） */
+    var lastGesture = 0;          // 用户最近一次操作的时间戳
+    var guardTop = 0;             // 跳之前的滚动位置
+    var guardTimer = null;
+
+    function nowMs() {
+        try { return (new Date()).getTime(); } catch (e) { return 0; }
+    }
+
+    function onViewScroll() {
+        var top = viewScrollTop();
+        var moved = top - guardTop;
+        var noGesture = (nowMs() - lastGesture) > 260;
+        if (moved < -40 && noGesture) {
+            /* 没人操作却往上跳 ⇒ 被抢了 ⇒ 还原 */
+            setViewScrollTop(guardTop);
+            return;
+        }
+        guardTop = top;
+        lastScroll = top;
+        /* 每 400ms 再核对一次（有些抢滚动是渐进的，不会立刻触发 scroll） */
+        try {
+            if (guardTimer) clearTimeout(guardTimer);
+            guardTimer = setTimeout(function () {
+                try {
+                    var v = D().getElementById(VIEW_ID);
+                    if (!v || v.className.indexOf('open') < 0) return;
+                    var now = viewScrollTop();
+                    if (now < guardTop - 40 && (nowMs() - lastGesture) > 400) {
+                        setViewScrollTop(guardTop);
+                    } else {
+                        guardTop = now;
+                    }
+                } catch (e) { }
+            }, 400);
+        } catch (e1) { }
+    }
+
     /* 会重建 DOM 的动作前后，把滚动位置记住再还原 */
     function keepScroll(fn) {
         var top = viewScrollTop();
         try { fn(); } catch (e) { }
         setViewScrollTop(top);
+        guardTop = top;
     }
 
     /* ================= 未保存的改动 ================= */
@@ -7286,14 +8104,40 @@ var settingsCenter = (function () {
 
     /* ================= 打开 / 关闭 ================= */
 
+    /* v1.14.0：**不再改地址栏**。
+     *   以前打开设置页会把地址改成 「…#/settings」，并且**监听 hashchange**：
+     *   一旦地址里的 hash 不是 '/settings' 就把设置页关掉。
+     *   ⇒ 超星课程页自己也在用 hash 路由（切章节、播放器更新地址都会动 hash），
+     *     宿主页随便改一下 hash，**我们的设置页就被关掉了** ——
+     *     用户看到的就是「页面自己跳回去了 / 往下滑就弹回上面」。
+     *   现在：地址栏一律不动；hashchange 只用来「打开」，**永远不因为宿主页改 hash 而关闭**。 */
     function setUrl(on) {
+        /* v1.14.0：保留函数名与调用点（避免动其它模块），但**什么都不做**。 */
+        try { return; } catch (e) { }
+    }
+
+    /* v1.14.0：浮层开着的时候**锁住背后的页面**。
+     *   宿主页（超星课程页）自己也在滚动，有些页面还带平滑滚动；
+     *   一旦背后的页面被滚动/被抢滚动，用户就会觉得「设置页自己往上跑」。
+     *   ⇒ 打开时把 html/body 的滚动锁掉，关闭时原样还原。 */
+    var lockSaved = null;
+    function lockPageScroll(on) {
         try {
-            if (typeof history === 'undefined' || !history.replaceState) return;
             if (on) {
-                if (baseUrl === null) baseUrl = location.href.split('#')[0];
-                history.replaceState(null, '', baseUrl + '#/settings');
-            } else if (baseUrl) {
-                history.replaceState(null, '', baseUrl);
+                if (lockSaved) return;
+                var de = D().documentElement, bd = D().body;
+                lockSaved = {
+                    de: de ? de.style.overflow : '',
+                    bd: bd ? bd.style.overflow : ''
+                };
+                if (de) de.style.overflow = 'hidden';
+                if (bd) bd.style.overflow = 'hidden';
+            } else {
+                if (!lockSaved) return;
+                var de2 = D().documentElement, bd2 = D().body;
+                if (de2) de2.style.overflow = lockSaved.de;
+                if (bd2) bd2.style.overflow = lockSaved.bd;
+                lockSaved = null;
             }
         } catch (e) { }
     }
@@ -7303,8 +8147,11 @@ var settingsCenter = (function () {
         if (!view) return;
         if (view.className.indexOf('open') < 0) view.className = view.className + ' open';
         setUrl(true);
+        lockPageScroll(true);
         /* v1.13.8：还原上次的滚动位置（不再每次打开都回到顶部） */
         try { setViewScrollTop(lastScroll); } catch (e) { }
+        /* v1.14.0：守卫的基准位置同步成「刚打开时在哪」 */
+        guardTop = viewScrollTop();
         if (groupId) scrollToGroup(groupId);
     }
 
@@ -7313,6 +8160,8 @@ var settingsCenter = (function () {
         if (!view) return;
         view.className = view.className.replace(/\s*open\b/g, '');
         setUrl(false);
+        lockPageScroll(false);
+        try { if (guardTimer) { clearTimeout(guardTimer); guardTimer = null; } } catch (e) { }
     }
 
     function toggle() {
@@ -7447,10 +8296,16 @@ var settingsCenter = (function () {
         aiBind();
         /* 2.2) 考试组默认收起，可点开 */
         bindExamToggle();
-        /* 2.3) 记录设置页的滚动位置（关掉再打开要还原） */
+        /* 2.3) 记录设置页的滚动位置（关掉再打开要还原）+ **滚动守卫** */
         try {
             if (view.addEventListener) {
-                view.addEventListener('scroll', function () { lastScroll = viewScrollTop(); }, false);
+                view.addEventListener('scroll', function () { onViewScroll(); }, false);
+                /* v1.14.0：看门狗 —— 用户没在动鼠标/滚轮/键盘时，
+                   滚动位置却自己往上跳 ⇒ 是宿主页抢了滚动 ⇒ 立刻还原。
+                   （用户原话：「我往下滑的看下面东西的时候还是会自动往上滑」） */
+                ['wheel', 'touchstart', 'touchmove', 'keydown', 'mousedown'].forEach(function (ev) {
+                    view.addEventListener(ev, function () { lastGesture = nowMs(); }, false);
+                });
             }
         } catch (e) { }
         /* 唯一入口：在本页展开整屏设置 */
@@ -7480,9 +8335,14 @@ var settingsCenter = (function () {
             };
         }
         try {
+            /* v1.14.0：**只负责开，不负责关**。
+               以前是「hash 里没有 /settings 就 close()」——
+               而超星课程页自己就用 hash 路由（切章节、播放器更新地址都会动 hash），
+               宿主页随便改一下 hash，我们的设置页就被关掉了 ⇒ 用户看到的是
+               「页面自己跳回上面去了」。现在宿主页怎么改 hash 都跟我们无关。 */
             window.addEventListener('hashchange', function () {
                 var h = String(location.hash || '');
-                if (h.indexOf('/settings') >= 0) open(''); else close();
+                if (h.indexOf('/settings') >= 0) open('');
             }, false);
         } catch (e) { }
         try {
@@ -7509,7 +8369,7 @@ var settingsCenter = (function () {
         dirtyCount: dirtyCount
     };
 })();
-//==================== v1.13.8 设置中心结束 ====================
+//==================== v1.14.0 设置中心结束 ====================
 
 
 
@@ -7757,7 +8617,9 @@ var UNRIVAL_PANEL_HTML = `
   display:none;position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483000;
   background:#f2f5f8;overflow:auto;-webkit-overflow-scrolling:touch;
   /* v1.13.8：滚到底不要再把滚动「接力」给后面的页面（那会让页面自己往上跑） */
-  overscroll-behavior:contain;
+  /* v1.14.0：contain → none（更严格：滚到头也不许传出去）
+     + scroll-behavior:auto（宿主页的平滑滚动不许影响这个浮层） */
+  overscroll-behavior:none;scroll-behavior:auto;
 }
 #unrivalSettingsView.open{display:block;}
 .unrival-ui .unrival-settings-inner{max-width:1220px;margin:0 auto;padding:16px 18px 40px;}
