@@ -25,7 +25,7 @@
 9. **不打断用户正在跑的东西**：常驻服务 8123 / 8124、客户端开关、端口映射 —— 动之前先确认。
 10. **默认关闭的开关不许擅自打开**：调试 / 直播 / 阅读 / 全程托管 / 考试端。
 11. **考试真机红线**：只允许在 `examId=11739453` 那一场上做；严禁碰其他任何考试；探针只读。
-12. **更新通道的硬规则**（v1.13.6 起）—— ① 两个地址是**同一个地址**；② ref 必须 **`@main`**（不许再用 `@latest`）；③ CDN 是唯一出口（GitHub Releases 降级为备用安装地址）；④ 节点必须是 **`fastly`**（实测只有它 purge 后最先跟上）；⑤ **安装地址与更新通道是两个角色** —— 安装 = `gcore` + 不可变 tag `@vX.Y.Z`（内容确定），更新 = `fastly` + `@main`（会前进），**别写成同一个** → 详解 §21；
+12. **更新通道的硬规则**（v1.13.7 起）—— ① 两个地址是**同一个地址**；② ref 必须 **`@latest`**（`@main` 只许用在静态的 `@icon` 上）；③ 节点必须是 **`cdn.jsdelivr.net`**（两轮逐节点实测都跟得上当时的最新，且 Cloudflare 前置 ⇒ 官方 purge 刷得到）；④ **禁止**用 `gcore.jsdelivr.net` 与 `jsd.onmicrosoft.cn` 做更新通道（实测 `@latest` 分别停在 1.13.2-AI / 1.11.7-AI）；⑤ **安装地址与更新通道是两个角色** —— 安装 = `gcore` + 不可变 tag `@vX.Y.Z`（内容确定），更新 = `cdn` + `@latest`（会前进），**别写成同一个** → 详解 §21；
     考试 DOM 纪律 → §23；直播边界 → §22；面板写法 → §24；配置契约 → §26；界面契约 → §30。
 
 ## 指针
@@ -42,7 +42,7 @@
 
 ```powershell
 pwsh -File src\build.ps1   # 重建（official + debug 双变体 + node --check）
-npm test                    # 31 套 / 2201 项断言；npm run test:json 出机器可读统计
+npm test                    # 32 套 / 2240 项断言；npm run test:json 出机器可读统计
 npm run links               # 文档相对链接自检
 npm run panel:harness       # 本地静态预览页（离线，不碰超星）
 npm run panel:shoot         # 真实浏览器截图 + 实测数字 → build/shots/

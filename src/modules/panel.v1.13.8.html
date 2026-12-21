@@ -1,0 +1,991 @@
+<div class="col-md-10 col-md-offset-1">
+<style id="unrivalPanelStyle">
+/* =============================================================================
+   超星学习通小助手 · 面板样式 v1.13.2
+   基调：浅色、克制、留白清楚、信息层级分明。
+   作用域：外观规则一律挂在 .unrival-ui 之下（作用域化），不与宿主页 Bootstrap 抢优先级；
+           全局只保留 .unrival-mainrow（桌面端不许换行）与折叠态隐藏规则。
+   运行时写死的类名（.unrival-chip / .unrival-saved / .unrival-status /
+   .unrival-switch-label / .unrival-switch-desc / .unrival-clickable /
+   .unrival-arrow / .unrival-collapsed）在此一并定义。
+   ========================================================================== */
+
+.unrival-ui{
+  font-family:"Microsoft YaHei","PingFang SC","Hiragino Sans GB","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  font-size:13.5px;line-height:1.6;color:#22313f;
+  background:#f2f5f8;min-height:100vh;padding:14px;
+  -webkit-font-smoothing:antialiased;
+}
+.unrival-ui *{box-sizing:border-box;}
+
+/* ---------- 顶栏 ---------- */
+.unrival-ui .unrival-topbar{
+  display:flex;align-items:center;gap:12px;
+  background:#fff;border:1px solid #e4e9ef;border-radius:6px;
+  padding:9px 14px;margin-bottom:14px;
+}
+.unrival-ui .unrival-brand{display:flex;align-items:baseline;gap:8px;min-width:0;}
+.unrival-ui .unrival-brand-name{font-size:15px;font-weight:600;color:#1b2b3a;letter-spacing:.2px;}
+.unrival-ui .unrival-brand-ver{font-size:12px;color:#8b98a6;}
+.unrival-ui .unrival-brand-author{font-size:12px;font-weight:400;color:#8b98a6;margin-left:6px;}
+.unrival-ui .unrival-topbar-hint{font-size:12.5px;color:#6b7a8c;line-height:1.6;min-width:0;}
+.unrival-ui .unrival-topbar-right{margin-left:auto;display:flex;align-items:center;gap:10px;flex:0 0 auto;}
+/* 窄屏：提示语与作者名先让位，标题不折行，设置按钮不被挤走 */
+@media (max-width:640px){
+  .unrival-ui .unrival-topbar{flex-wrap:wrap;gap:6px 10px;padding:8px 10px;}
+  .unrival-ui .unrival-topbar-hint{display:none;}
+  .unrival-ui .unrival-brand-author{display:none;}
+  .unrival-ui .unrival-brand-name{white-space:nowrap;font-size:14px;}
+  .unrival-ui .unrival-brand{flex:1 1 auto;}
+}
+
+/* ---------- 两栏主区（桌面端永不换行） ---------- */
+.unrival-mainrow{display:flex;flex-wrap:nowrap !important;gap:14px;align-items:flex-start;}
+.unrival-ui .unrival-maincol{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:14px;}
+.unrival-ui .unrival-sidecol{flex:0 0 286px;width:286px;display:flex;flex-direction:column;gap:14px;}
+@media (max-width:991px){
+  .unrival-ui .unrival-mainrow{flex-wrap:wrap !important;}
+  .unrival-ui .unrival-sidecol{order:-1;flex:1 1 100%;width:auto;}
+}
+
+/* ---------- 卡片 ---------- */
+.unrival-ui .unrival-card{background:#fff;border:1px solid #e4e9ef;border-radius:6px;}
+.unrival-ui .unrival-card-hd{display:flex;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid #eef2f6;}
+.unrival-ui .unrival-card-hd h3{margin:0;font-size:13.5px;font-weight:600;color:#1b2b3a;}
+.unrival-ui .unrival-card-hd .unrival-hd-right{margin-left:auto;display:flex;align-items:center;gap:8px;}
+.unrival-ui .unrival-card-bd{padding:12px 14px;}
+
+/* ---------- 运行日志 ---------- */
+.unrival-ui .unrival-log{
+  max-height:38vh;min-height:150px;overflow:auto;
+  background:#fbfcfd;border:1px solid #eef2f6;border-radius:4px;padding:8px 10px;
+}
+.unrival-ui .unrival-log-body{font-size:12.5px;line-height:1.8;color:#41576b;word-break:break-word;}
+.unrival-ui .unrival-log-body > div{padding:1px 0;border-bottom:1px dashed #eef2f6;}
+.unrival-ui .unrival-log-body > div:last-child{border-bottom:0;}
+
+/* ---------- 任务列表（条目由脚本渲染） ---------- */
+.unrival-ui .unrival-joblist{max-height:36vh;overflow:auto;}
+.unrival-ui .unrival-joblist .panel{margin:0 0 8px;border:1px solid #e4e9ef;border-radius:4px;box-shadow:none;background:#fff;}
+.unrival-ui .unrival-joblist .panel:last-child{margin-bottom:0;}
+.unrival-ui .unrival-joblist .panel-heading{
+  padding:8px 11px;background:#f8fafc;border-bottom:1px solid #eef2f6;
+  font-size:13px;font-weight:600;color:#33475c;border-radius:3px 3px 0 0;
+}
+.unrival-ui .unrival-joblist .panel-body{padding:10px 11px;font-size:12.5px;color:#5b6b7c;line-height:1.7;}
+.unrival-ui .unrival-clickable{cursor:pointer;}
+.unrival-ui .unrival-clickable:hover{background:#f4f8fc;}
+.unrival-ui .unrival-arrow{
+  display:inline-block;width:0;height:0;vertical-align:middle;margin-right:8px;
+  border-left:5px solid #8b98a6;border-top:4px solid transparent;border-bottom:4px solid transparent;
+  transition:transform .16s ease;transform:rotate(90deg);
+  /* 运行时往这个箭头里写 '▾' / '▸' 两个字形（innerHTML）——
+     三角是 CSS 画的，所以把字形缩到 0，否则会看到「三角 + 字形」两个箭头。 */
+  font-size:0;line-height:0;
+}
+.unrival-ui .unrival-collapsed .unrival-arrow{transform:rotate(0deg);}
+.unrival-collapsed .panel-body{display:none;}
+/* 新面板的卡片内容区（折叠时收起它）—— v1.13.2 的运行时适配配套 */
+.unrival-collapsed .unrival-card-bd{display:none;}
+
+/* ---------- 运行控制 ---------- */
+/* ⚠️ 「开始/继续」「暂停」这两个按钮的 class 被运行时的 _syncPauseUI()
+   **整体改写**成 'btn btn-success btn-lg btn-block' 这类组合，
+   所以样式必须按 **Bootstrap 的类名组合**来写 —— 写成自定义类名的话，
+   状态一同步，样式就被冲回 Bootstrap 外观了。
+   主按钮 = 绿色大号，次按钮 = 红色小号（v1.11.2 起的约定，别改）。 */
+.unrival-ui .unrival-runbtns{display:flex;flex-direction:column;align-items:stretch;gap:8px;margin-bottom:10px;}
+.unrival-ui .unrival-runbtns .btn.btn-success{background:#2f9e63;border-color:#2f9e63;color:#fff;}
+.unrival-ui .unrival-runbtns .btn.btn-success:hover{background:#278554;border-color:#278554;color:#fff;}
+.unrival-ui .unrival-runbtns .btn.btn-danger{background:#d0483c;border-color:#d0483c;color:#fff;}
+.unrival-ui .unrival-runbtns .btn.btn-danger:hover{background:#b83c31;border-color:#b83c31;color:#fff;}
+.unrival-ui .unrival-runbtns .btn.btn-lg{height:38px;font-size:15px;font-weight:600;border-radius:5px;}
+.unrival-ui .unrival-runbtns .btn.btn-sm{height:28px;font-size:13px;border-radius:5px;}
+.unrival-ui .unrival-runbtns .btn.disabled{opacity:.55;}
+.unrival-ui .unrival-kv{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:13px;}
+.unrival-ui .unrival-kv .unrival-k{color:#8b98a6;flex:0 0 52px;font-size:12.5px;}
+.unrival-ui .unrival-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid #f0f3f6;}
+
+/* ---------- 配置摘要（JS 写入 .unrival-chip） ---------- */
+.unrival-ui .unrival-summary{display:flex;flex-wrap:wrap;gap:6px;}
+.unrival-ui .unrival-chip{
+  display:inline-flex;align-items:center;gap:5px;
+  padding:3px 9px;font-size:12px;border:1px solid #e4e9ef;border-radius:12px;
+  background:#fbfcfd;color:#5b6b7c;cursor:pointer;
+  transition:border-color .15s,background .15s;
+}
+.unrival-ui .unrival-chip:hover{border-color:#b9cbdd;background:#f2f7fc;}
+.unrival-ui .unrival-chip b{font-weight:600;color:#22313f;}
+.unrival-ui .unrival-chip.on{border-color:#bfe3cf;background:#f2faf5;color:#2f7d54;}
+.unrival-ui .unrival-chip.on b{color:#2f7d54;}
+.unrival-ui .unrival-chip.off{border-color:#e6eaef;background:#fbfcfd;color:#9aa6b3;}
+.unrival-ui .unrival-chip.off b{color:#8b98a6;font-weight:500;}
+
+/* ---------- 按钮 ---------- */
+.unrival-ui .unrival-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  height:30px;padding:0 12px;font-size:13px;line-height:1;
+  border:1px solid #d3dbe4;border-radius:4px;background:#fff;color:#3d4d5e;
+  cursor:pointer;white-space:nowrap;text-decoration:none;
+  transition:background .15s,border-color .15s,color .15s;
+}
+.unrival-ui .unrival-btn:hover{background:#f4f7fa;border-color:#c2ccd8;color:#2c3b4a;}
+.unrival-ui .unrival-btn:active{background:#eef2f6;}
+.unrival-ui .unrival-btn:focus{outline:0;border-color:#7aa7d0;box-shadow:0 0 0 2px rgba(31,78,121,.12);}
+.unrival-ui .btn.unrival-primary{background:#1f4e79;border-color:#1f4e79;color:#fff;}
+.unrival-ui .btn.unrival-primary:hover{background:#17405f;border-color:#17405f;color:#fff;}
+.unrival-ui .unrival-btn-lg{height:38px;padding:0 20px;font-size:14.5px;font-weight:600;}
+.unrival-ui .unrival-btn-sm{height:26px;padding:0 10px;font-size:12.5px;}
+.unrival-ui .unrival-btn-xs{height:22px;padding:0 8px;font-size:12px;}
+.unrival-ui .unrival-btn-go{background:#2f9e63;border-color:#2f9e63;color:#fff;}
+.unrival-ui .unrival-btn-go:hover{background:#278554;border-color:#278554;color:#fff;}
+.unrival-ui .unrival-btn-stop{background:#d0483c;border-color:#d0483c;color:#fff;}
+.unrival-ui .unrival-btn-stop:hover{background:#b83c31;border-color:#b83c31;color:#fff;}
+.unrival-ui .unrival-btn-danger{color:#c0392b;border-color:#e6c4bf;background:#fff;}
+.unrival-ui .unrival-btn-danger:hover{background:#fdf4f3;border-color:#d99b94;color:#a83227;}
+
+/* ---------- 开关 ---------- */
+.unrival-ui .unrival-switch{position:relative;display:inline-flex;flex:0 0 auto;cursor:pointer;}
+/* v1.13.8：开关点不动 —— input 是 absolute、track 是 relative，
+   两者 z-index 都是 auto 时**后出现的 track 会画在 input 之上**（DOM 顺序决定），
+   于是鼠标点在可见的滑块上时命中的是 track 而不是 checkbox ⇒ 开关永远点不动。
+   修法：把透明的 input 抬到 track 之上（z-index），轨道压到下面。
+   兄弟选择器 input:checked + .unrival-switch-track 仍然成立（DOM 结构没变）。 */
+.unrival-ui .unrival-switch input{position:absolute;left:0;top:0;width:40px;height:22px;opacity:0;margin:0;cursor:pointer;z-index:3;}
+.unrival-ui .unrival-switch-track{
+  position:relative;z-index:1;display:block;width:40px;height:22px;border-radius:11px;
+  background:#cfd8e1;transition:background .18s ease;
+}
+.unrival-ui .unrival-switch-knob{
+  position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;
+  background:#fff;box-shadow:0 1px 2px rgba(16,32,48,.25);transition:transform .18s ease;
+}
+.unrival-ui .unrival-switch input:checked + .unrival-switch-track{background:#2f9e63;}
+.unrival-ui .unrival-switch input:checked + .unrival-switch-track .unrival-switch-knob{transform:translateX(18px);}
+.unrival-ui .unrival-switch input:focus + .unrival-switch-track{box-shadow:0 0 0 2px rgba(31,78,121,.22);}
+
+/* ---------- 设置项行 ---------- */
+.unrival-ui .unrival-row{display:flex;align-items:center;gap:16px;padding:11px 0;border-bottom:1px solid #f1f4f7;}
+.unrival-ui .unrival-row:last-child{border-bottom:0;}
+.unrival-ui .unrival-row-main{flex:1 1 auto;min-width:0;}
+.unrival-ui .unrival-cfg-title,
+.unrival-ui .unrival-switch-label{
+  display:block;font-size:13.5px;font-weight:600;color:#22313f;line-height:1.5;
+}
+.unrival-ui .unrival-row-switch .unrival-cfg-title,
+.unrival-ui .unrival-row-switch .unrival-switch-label{cursor:pointer;}
+.unrival-ui .unrival-cfg-desc,
+.unrival-ui .unrival-switch-desc{
+  display:block;font-size:12.5px;color:#6b7a8c;margin-top:3px;line-height:1.65;
+}
+.unrival-ui .unrival-row-ctl{flex:0 0 auto;display:flex;align-items:center;gap:7px;}
+.unrival-ui .unrival-cfg-unit{font-size:12.5px;color:#8b98a6;min-width:12px;}
+.unrival-ui .unrival-cfg-unit:empty{display:none;}
+.unrival-ui .unrival-row-stack{flex-direction:column;align-items:stretch;gap:8px;}
+.unrival-ui .unrival-row-stack .unrival-row-ctl{width:100%;}
+.unrival-ui .unrival-row-stack .unrival-input,
+.unrival-ui .unrival-row-stack .unrival-select{width:100%;max-width:none;}
+
+/* ---------- 输入控件 ---------- */
+.unrival-ui .unrival-input,.unrival-ui .unrival-select{
+  height:30px;padding:0 9px;font-size:13px;color:#22313f;background:#fff;
+  border:1px solid #d3dbe4;border-radius:4px;
+  transition:border-color .15s,box-shadow .15s;
+}
+.unrival-ui .unrival-input:focus,.unrival-ui .unrival-select:focus{
+  outline:0;border-color:#7aa7d0;box-shadow:0 0 0 2px rgba(31,78,121,.12);
+}
+.unrival-ui .unrival-input-num{width:92px;text-align:right;}
+.unrival-ui .unrival-input-text{min-width:200px;width:100%;max-width:360px;}
+.unrival-ui .unrival-input-pass{min-width:200px;width:100%;max-width:360px;}
+.unrival-ui .unrival-select{min-width:160px;}
+
+/* ---------- 状态文本（JS 写 .unrival-status / .ok / .warn） ---------- */
+.unrival-ui .unrival-status{font-size:12.5px;color:#6b7a8c;}
+.unrival-ui .unrival-status.ok{color:#2f9e63;}
+.unrival-ui .unrival-status.warn{color:#c98a1b;}
+.unrival-ui .unrival-status.err,
+.unrival-ui .unrival-status.bad,
+.unrival-ui .unrival-status.fail{color:#c0392b;}
+
+/* ---------- 保存回执（JS 写 .unrival-saved / .unrival-saved.ok / .unrival-saved.warn） ---------- */
+.unrival-ui .unrival-saved{font-size:12.5px;color:#8b98a6;}
+.unrival-ui .unrival-saved.ok{color:#2f9e63;}
+/* v1.13.8：有未保存的改动时顶栏提示走这个色 */
+.unrival-ui .unrival-saved.warn{color:#c98a1b;font-weight:600;}
+
+/* =============================================================================
+   设置中心浮层 #unrivalSettingsView
+   运行时行为：view.className = view.className + ' open'  /  去掉 ' open'
+   ⇒ 默认隐藏，带 open 时可见；整屏浮层，自身可滚动。
+   ========================================================================== */
+#unrivalSettingsView{
+  display:none;position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483000;
+  background:#f2f5f8;overflow:auto;-webkit-overflow-scrolling:touch;
+  /* v1.13.8：滚到底不要再把滚动「接力」给后面的页面（那会让页面自己往上跑） */
+  overscroll-behavior:contain;
+}
+#unrivalSettingsView.open{display:block;}
+.unrival-ui .unrival-settings-inner{max-width:1220px;margin:0 auto;padding:16px 18px 40px;}
+
+.unrival-ui .unrival-settings-bar{
+  position:sticky;top:0;z-index:6;
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  background:#fff;border:1px solid #e4e9ef;border-radius:6px;
+  padding:11px 16px;margin-bottom:14px;
+}
+.unrival-ui .unrival-settings-title{margin:0;font-size:15.5px;font-weight:600;color:#1b2b3a;}
+.unrival-ui .unrival-bar-sep{width:1px;height:16px;background:#e4e9ef;}
+.unrival-ui .unrival-settings-bar-right{margin-left:auto;display:flex;align-items:center;gap:10px;}
+
+/* ---------- 分组导航（JS 往 #unrivalSettingsNav 里塞 <a>，当前项 class=active） ---------- */
+#unrivalSettingsNav{
+  display:flex;gap:6px;flex-wrap:wrap;align-items:center;
+  padding:7px 11px;background:#fff;border:1px solid #e4e9ef;border-radius:6px;margin-bottom:14px;
+}
+#unrivalSettingsNav a{
+  display:inline-flex;align-items:center;gap:5px;
+  padding:3px 10px;font-size:12.5px;border:1px solid #e4e9ef;border-radius:13px;
+  background:#fbfcfd;color:#4a5b6e;cursor:pointer;text-decoration:none;white-space:nowrap;
+  transition:border-color .15s,background .15s,color .15s;
+}
+#unrivalSettingsNav a:hover{border-color:#b9cbdd;background:#f2f7fc;}
+#unrivalSettingsNav a.active{border-color:#1f4e79;background:#1f4e79;color:#fff;}
+
+.unrival-ui .unrival-settings-cols{display:flex;gap:16px;align-items:flex-start;}
+.unrival-ui .unrival-settings-col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:12px;}
+@media (max-width:960px){
+  .unrival-ui .unrival-settings-cols{flex-direction:column;}
+  .unrival-ui .unrival-settings-col{width:100%;}
+}
+.unrival-ui .unrival-col-head{display:flex;align-items:center;gap:9px;padding:0 2px;flex-wrap:wrap;}
+.unrival-ui .unrival-col-bar{display:block;width:3px;height:13px;border-radius:2px;background:#1f4e79;}
+.unrival-ui .unrival-col-bar-alt{background:#9aa6b3;}
+.unrival-ui .unrival-col-title{font-size:13px;font-weight:600;color:#3d4d5e;letter-spacing:.04em;}
+.unrival-ui .unrival-col-note{font-size:12px;color:#9aa6b3;}
+
+/* ---------- 分组 ---------- */
+.unrival-ui .unrival-group{background:#fff;border:1px solid #e4e9ef;border-radius:6px;overflow:hidden;scroll-margin-top:74px;}
+.unrival-ui .unrival-group-hd{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  padding:10px 14px;border-bottom:1px solid #eef2f6;background:#fbfcfd;
+}
+.unrival-ui .unrival-group-dot{display:block;width:8px;height:8px;border-radius:50%;background:#9aa6b3;flex:0 0 auto;}
+.unrival-ui .unrival-group-name{margin:0;font-size:13.5px;font-weight:600;color:#1b2b3a;}
+.unrival-ui .unrival-group-note{font-size:12px;color:#9aa6b3;}
+.unrival-ui .unrival-group-bd{padding:2px 14px 10px;}
+.unrival-ui .unrival-group-ft{padding:8px 14px;border-top:1px solid #f1f4f7;background:#fbfcfd;font-size:12.5px;color:#6b7a8c;}
+/* v1.13.8：分组可以收起（考试组默认收起，点标题右边的按钮展开） */
+.unrival-ui .unrival-group-collapsed .unrival-group-bd,
+.unrival-ui .unrival-group-collapsed .unrival-group-ft{display:none;}
+.unrival-ui .unrival-group-toggle{margin-left:auto;}
+.unrival-ui .unrival-group-hd .unrival-group-dot{flex:0 0 auto;}
+.unrival-ui .unrival-group-play .unrival-group-dot{background:#3f7fbf;}
+.unrival-ui .unrival-group-bank .unrival-group-dot{background:#2b8a8a;}
+.unrival-ui .unrival-group-ai .unrival-group-dot{background:#6b5ca5;}
+.unrival-ui .unrival-group-quiz .unrival-group-dot{background:#c98a1b;}
+.unrival-ui .unrival-group-live .unrival-group-dot{background:#c2557a;}
+.unrival-ui .unrival-group-read .unrival-group-dot{background:#4a8f5d;}
+.unrival-ui .unrival-group-exam .unrival-group-dot{background:#c96a2b;}
+.unrival-ui .unrival-group-dev .unrival-group-dot{background:#6b7785;}
+
+/* ---------- 子区块（供应商管理 / 导入导出） ---------- */
+.unrival-ui .unrival-subblock{margin:12px 0 2px;padding:10px 12px;border:1px solid #eef2f6;border-radius:5px;background:#fbfcfd;}
+.unrival-ui .unrival-subblock-hd{font-size:12.5px;font-weight:600;color:#4a5b6e;margin-bottom:8px;}
+.unrival-ui .unrival-provider-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.unrival-ui .unrival-provider-sel{min-width:190px;flex:0 1 auto;}
+.unrival-ui .unrival-provider-status{margin-top:8px;font-size:12.5px;color:#6b7a8c;}
+.unrival-ui .unrival-io-actions{display:flex;flex-wrap:wrap;gap:8px;}
+#unrivalCfgIo{display:none;margin-top:10px;}
+#unrivalCfgIo.open,#unrivalCfgIo.unrival-io-open{display:block;}
+.unrival-ui .unrival-io-text{
+  display:block;width:100%;min-height:150px;padding:9px 11px;
+  font-family:Consolas,Menlo,Courier New,monospace;font-size:12px;line-height:1.6;
+  color:#33475c;background:#fbfcfd;border:1px solid #e4e9ef;border-radius:4px;resize:vertical;
+}
+.unrival-ui .unrival-io-text:focus{outline:0;border-color:#7aa7d0;box-shadow:0 0 0 2px rgba(31,78,121,.12);}
+
+/* =============================================================================
+   浮层（学习进度 / 章节测试）
+   ========================================================================== */
+.unrival-modal{
+  display:none;position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483100;
+  background:rgba(20,32,45,.45);padding:36px 20px;overflow:auto;
+}
+.unrival-modal.open,.unrival-modal.is-open,.unrival-modal.active,.unrival-modal.show{display:block;}
+.unrival-ui .unrival-modal-card{max-width:1000px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;border:1px solid #dde3ea;}
+.unrival-ui .unrival-modal-hd{padding:9px 14px;border-bottom:1px solid #eef2f6;font-size:13px;font-weight:600;color:#1b2b3a;background:#fbfcfd;}
+.unrival-ui .unrival-modal-frame{display:block;width:100%;height:72vh;border:0;background:#fff;}
+
+/* ---------- 兼容层（脚本点这些按钮完成落盘，界面不可见） ---------- */
+.unrival-ui .unrival-compat{display:none;}
+</style>
+ <div class="unrival-ui">
+
+  <!-- ===================== A · 运行视图 ===================== -->
+  <div class="unrival-topbar">
+   <div class="unrival-brand">
+    <span id="unrivalTitle" class="unrival-brand-name">超星学习通小助手（AI 版）<span class="unrival-brand-author">qianbkk</span></span>
+    <span id="unrivalVer" class="unrival-brand-ver">v?</span>
+   </div>
+   <span class="unrival-topbar-hint">改动后点「<b>保存设置</b>」才写入本机浏览器（不联网、不上传）</span>
+   <span id="onlineNum" class="unrival-online"></span>
+   <div class="unrival-topbar-right">
+    <button type="button" id="unrivalOpenSettings" class="unrival-btn unrival-btn-sm btn unrival-primary">设置</button>
+   </div>
+  </div>
+
+  <div class="unrival-mainrow">
+
+   <!-- 左栏：运行日志 → 任务列表 -->
+   <div class="unrival-maincol">
+
+    <section class="unrival-card" id="logPanel">
+     <div class="unrival-card-hd">
+      <h3>运行日志</h3>
+      <div class="unrival-hd-right">
+       <button type="button" id="clearLogButton" class="unrival-btn unrival-btn-xs">清空运行日志</button>
+      </div>
+     </div>
+     <div class="unrival-card-bd">
+      <div id="log" class="unrival-log">
+       <div id="result" class="unrival-log-body"></div>
+      </div>
+     </div>
+    </section>
+
+    <section class="unrival-card" id="jobPanel">
+     <div class="unrival-card-hd">
+      <h3>任务列表</h3>
+     </div>
+     <div class="unrival-card-bd">
+      <div id="joblist" class="unrival-joblist"></div>
+     </div>
+    </section>
+
+   </div>
+
+   <!-- 右栏：运行控制 → 当前配置摘要 -->
+   <aside class="unrival-sidecol">
+
+    <section class="unrival-card" id="runCtlPanel">
+     <div class="unrival-card-hd">
+      <h3>运行控制</h3>
+     </div>
+     <div class="unrival-card-bd">
+      <div class="unrival-runbtns">
+       <!-- ⚠️ 这两个按钮的 class 由运行时的 _syncPauseUI() **整体改写**
+            （setAttribute('class', 'btn btn-success btn-lg btn-block …')），
+            所以这里必须用 Bootstrap 的类名 —— 写成自定义类名的话，
+            状态一同步样式就被冲回 Bootstrap 外观了。
+            主按钮 = 绿色大号，次按钮 = 红色小号（v1.11.2 起的约定）。 -->
+       <button type="button" id="pauseStartButton" class="btn btn-success btn-lg btn-block">开始/继续</button>
+       <button type="button" id="pauseToggleButton" class="btn btn-danger btn-sm btn-block">暂停</button>
+      </div>
+      <div class="unrival-kv">
+       <span class="unrival-k">状态</span>
+       <span id="pauseStatusText" class="unrival-status"></span>
+      </div>
+      <div class="unrival-acts">
+       <button type="button" id="videoTimeButton" class="unrival-btn unrival-btn-sm">查看学习进度</button>
+       <button type="button" id="backGround" class="unrival-btn unrival-btn-sm">激活挂机</button>
+      </div>
+     </div>
+    </section>
+
+    <section class="unrival-card" id="cfgSummaryPanel">
+     <div class="unrival-card-hd">
+      <h3>当前配置</h3>
+     </div>
+     <div class="unrival-card-bd">
+      <div id="unrivalCfgSummary" class="unrival-summary"></div>
+     </div>
+    </section>
+
+   </aside>
+  </div>
+
+  <!-- ===================== B · 设置中心（整屏浮层） ===================== -->
+  <div id="unrivalSettingsView" class="unrival-settings">
+   <div class="unrival-settings-inner">
+
+    <div class="unrival-settings-bar">
+     <h1 class="unrival-settings-title">设置中心</h1>
+     <span class="unrival-bar-sep"></span>
+     <span id="unrivalCfgSavedAt" class="unrival-saved"></span>
+     <div class="unrival-settings-bar-right">
+      <button type="button" id="unrivalCfgSave" class="unrival-btn unrival-btn-sm btn unrival-primary">保存设置</button>
+      <button type="button" id="unrivalCloseSettings" class="unrival-btn unrival-btn-sm">返回运行面板</button>
+     </div>
+    </div>
+
+    <nav id="unrivalSettingsNav"></nav>
+
+    <div class="unrival-settings-cols">
+
+     <!-- 常用 -->
+     <div class="unrival-settings-col">
+      <div class="unrival-col-head">
+       <span class="unrival-col-bar"></span>
+       <span class="unrival-col-title">常用</span>
+       <span class="unrival-col-note">每天会动的开关</span>
+      </div>
+
+      <section class="unrival-group unrival-group-play" id="normalQuery" data-cfg-group="play">
+       <div class="unrival-group-hd">
+        <span class="unrival-group-dot"></span>
+        <h3 class="unrival-group-name">播放与刷课</h3>
+        <span class="unrival-group-note">倍速、复习模式、全程托管</span>
+       </div>
+       <div class="unrival-group-bd">
+
+        <div class="unrival-row" data-cfg-key="rate">
+         <div class="unrival-row-main">
+          <span class="unrival-cfg-title"></span>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <input type="number" id="unrivalRate" class="unrival-input unrival-input-num">
+          <span class="unrival-cfg-unit"></span>
+         </div>
+        </div>
+
+        <div class="unrival-row unrival-row-switch" data-cfg-key="review">
+         <div class="unrival-row-main">
+          <label class="unrival-cfg-title" for="reviewModeButton"></label>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <span class="unrival-switch">
+           <input type="checkbox" id="reviewModeButton">
+           <span class="unrival-switch-track"><span class="unrival-switch-knob"></span></span>
+          </span>
+         </div>
+        </div>
+
+        <div class="unrival-row unrival-row-switch" data-cfg-key="autoRun">
+         <div class="unrival-row-main">
+          <label class="unrival-cfg-title" for="unrivalAutoRun"></label>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <span class="unrival-switch">
+           <input type="checkbox" id="unrivalAutoRun">
+           <span class="unrival-switch-track"><span class="unrival-switch-knob"></span></span>
+          </span>
+         </div>
+        </div>
+
+       </div>
+      </section>
+
+      <section class="unrival-group unrival-group-bank" id="ctPanel" data-cfg-group="bank">
+       <div class="unrival-group-hd">
+        <span class="unrival-group-dot"></span>
+        <h3 class="unrival-group-name">题库</h3>
+        <span class="unrival-group-note">三个免费源同时查，按选项文字相似度匹配；查不到才转 AI</span>
+       </div>
+       <div class="unrival-group-bd">
+
+        <div class="unrival-row unrival-row-stack" data-cfg-key="ctToken">
+         <div class="unrival-row-main">
+          <span class="unrival-cfg-title"></span>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <input type="password" id="unrivalCtToken" class="unrival-input unrival-input-pass" autocomplete="off">
+         </div>
+        </div>
+
+        <div class="unrival-row" data-cfg-key="accuracy">
+         <div class="unrival-row-main">
+          <span class="unrival-cfg-title"></span>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <input type="number" id="unrivalAccuracy" class="unrival-input unrival-input-num" min="0" max="100" step="1">
+          <span class="unrival-cfg-unit"></span>
+         </div>
+        </div>
+
+        <div class="unrival-row" data-cfg-key="jumpType">
+         <div class="unrival-row-main">
+          <span class="unrival-cfg-title"></span>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <select id="unrivalJumpType" class="unrival-select">
+           <option value="1">遍历（做完自动翻下一节）</option>
+           <option value="2">不跳转（只做当前这节）</option>
+          </select>
+         </div>
+        </div>
+
+       </div>
+       <div class="unrival-group-ft"><span id="ctStatusText" class="unrival-status"></span></div>
+      </section>
+
+      <section class="unrival-group unrival-group-ai" id="aiPanel" data-cfg-group="ai">
+       <div class="unrival-group-hd">
+        <span class="unrival-group-dot"></span>
+        <h3 class="unrival-group-name">AI 接口</h3>
+        <span class="unrival-group-note">题库查不到时的兜底作答；可存多套供应商</span>
+       </div>
+       <div class="unrival-group-bd">
+
+        <div class="unrival-subblock">
+         <div class="unrival-subblock-hd">供应商</div>
+         <div class="unrival-provider-row">
+          <select id="unrivalAiProviderSel" class="unrival-select unrival-provider-sel"></select>
+          <button type="button" id="addAiProviderButton" class="unrival-btn unrival-btn-sm">新增</button>
+          <button type="button" id="delAiProviderButton" class="unrival-btn unrival-btn-sm unrival-btn-danger">删除</button>
+          <button type="button" id="testAiButton" class="unrival-btn unrival-btn-sm">测试连通性</button>
+         </div>
+         <div class="unrival-provider-status"><span id="aiStatusText" class="unrival-status"></span></div>
+        </div>
+
+        <div class="unrival-row unrival-row-stack" data-cfg-key="aiProviderName">
+         <div class="unrival-row-main">
+          <span class="unrival-cfg-title"></span>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <input type="text" id="unrivalAiProviderName" class="unrival-input unrival-input-text" autocomplete="off">
+         </div>
+        </div>
+
+        <div class="unrival-row unrival-row-stack" data-cfg-key="aiBaseUrl">
+         <div class="unrival-row-main">
+          <span class="unrival-cfg-title"></span>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <input type="text" id="unrivalAiBaseUrl" class="unrival-input unrival-input-text" autocomplete="off">
+         </div>
+        </div>
+
+        <div class="unrival-row unrival-row-stack" data-cfg-key="aiModel">
+         <div class="unrival-row-main">
+          <span class="unrival-cfg-title"></span>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <input type="text" id="unrivalAiModel" class="unrival-input unrival-input-text" autocomplete="off">
+         </div>
+        </div>
+
+        <div class="unrival-row unrival-row-stack" data-cfg-key="aiKey">
+         <div class="unrival-row-main">
+          <span class="unrival-cfg-title"></span>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <input type="password" id="unrivalAiKey" class="unrival-input unrival-input-pass" autocomplete="off">
+         </div>
+        </div>
+
+        <div class="unrival-row" data-cfg-key="aiFallback">
+         <div class="unrival-row-main">
+          <span class="unrival-cfg-title"></span>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <select id="unrivalAiFallback" class="unrival-select">
+           <option value="keep">保留原答案（默认）</option>
+           <option value="first">只选第一项</option>
+          </select>
+         </div>
+        </div>
+
+       </div>
+      </section>
+
+      <section class="unrival-group unrival-group-quiz" id="workAutoPanel" data-cfg-group="quiz">
+       <div class="unrival-group-hd">
+        <span class="unrival-group-dot"></span>
+        <h3 class="unrival-group-name">章节测验与作业</h3>
+        <span class="unrival-group-note">「要不要自动做」与「做完提不提交」分开管</span>
+       </div>
+       <div class="unrival-group-bd">
+
+        <div class="unrival-row unrival-row-switch" data-cfg-key="doWork">
+         <div class="unrival-row-main">
+          <label class="unrival-cfg-title" for="autoDoWorkButton"></label>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <span class="unrival-switch">
+           <input type="checkbox" id="autoDoWorkButton">
+           <span class="unrival-switch-track"><span class="unrival-switch-knob"></span></span>
+          </span>
+         </div>
+        </div>
+
+        <div class="unrival-row unrival-row-switch" data-cfg-key="autoSubmit">
+         <div class="unrival-row-main">
+          <label class="unrival-cfg-title" for="autoSubmitButton"></label>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <span class="unrival-switch">
+           <input type="checkbox" id="autoSubmitButton">
+           <span class="unrival-switch-track"><span class="unrival-switch-knob"></span></span>
+          </span>
+         </div>
+        </div>
+
+        <div class="unrival-row unrival-row-switch" data-cfg-key="autoSave">
+         <div class="unrival-row-main">
+          <label class="unrival-cfg-title" for="autoSaveButton"></label>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <span class="unrival-switch">
+           <input type="checkbox" id="autoSaveButton">
+           <span class="unrival-switch-track"><span class="unrival-switch-knob"></span></span>
+          </span>
+         </div>
+        </div>
+
+        <div class="unrival-row unrival-row-switch" data-cfg-key="workAuto">
+         <div class="unrival-row-main">
+          <label class="unrival-cfg-title" for="unrivalWorkAuto"></label>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <span class="unrival-switch">
+           <input type="checkbox" id="unrivalWorkAuto">
+           <span class="unrival-switch-track"><span class="unrival-switch-knob"></span></span>
+          </span>
+         </div>
+        </div>
+
+        <div class="unrival-row unrival-row-switch" data-cfg-key="workSubmit">
+         <div class="unrival-row-main">
+          <label class="unrival-cfg-title" for="unrivalWorkSubmit"></label>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <span class="unrival-switch">
+           <input type="checkbox" id="unrivalWorkSubmit">
+           <span class="unrival-switch-track"><span class="unrival-switch-knob"></span></span>
+          </span>
+         </div>
+        </div>
+
+       </div>
+       <div class="unrival-group-ft"><span id="workAutoStatusText" class="unrival-status"></span></div>
+      </section>
+
+     </div>
+
+     <!-- 实验与高级 -->
+     <div class="unrival-settings-col">
+      <div class="unrival-col-head">
+       <span class="unrival-col-bar unrival-col-bar-alt"></span>
+       <span class="unrival-col-title">实验与高级</span>
+       <span class="unrival-col-note">默认关闭，按需开启</span>
+       <span id="exStatusText" class="unrival-status"></span>
+      </div>
+
+      <section class="unrival-group unrival-group-live" id="livePanel" data-cfg-group="live">
+       <div class="unrival-group-hd">
+        <span class="unrival-group-dot"></span>
+        <h3 class="unrival-group-name">直播任务点</h3>
+        <span class="unrival-group-note">回放页后台盯盘与达标判定</span>
+       </div>
+       <div class="unrival-group-bd">
+
+        <div class="unrival-row unrival-row-switch" data-cfg-key="liveAssist">
+         <div class="unrival-row-main">
+          <label class="unrival-cfg-title" for="unrivalLiveAssist"></label>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <span class="unrival-switch">
+           <input type="checkbox" id="unrivalLiveAssist">
+           <span class="unrival-switch-track"><span class="unrival-switch-knob"></span></span>
+          </span>
+         </div>
+        </div>
+
+        <div class="unrival-row" data-cfg-key="liveRatio">
+         <div class="unrival-row-main">
+          <span class="unrival-cfg-title"></span>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <input type="number" id="unrivalLiveRatio" class="unrival-input unrival-input-num" min="0.1" max="1" step="0.05">
+          <span class="unrival-cfg-unit"></span>
+         </div>
+        </div>
+
+        <div class="unrival-row" data-cfg-key="liveMode">
+         <div class="unrival-row-main">
+          <span class="unrival-cfg-title"></span>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <select id="unrivalLiveMode" class="unrival-select">
+           <option value="play">真实播放（开回放页）</option>
+           <option value="auto">无人值守（只发心跳）</option>
+          </select>
+         </div>
+        </div>
+
+       </div>
+      </section>
+
+      <section class="unrival-group unrival-group-read" id="readPanel" data-cfg-group="read">
+       <div class="unrival-group-hd">
+        <span class="unrival-group-dot"></span>
+        <h3 class="unrival-group-name">阅读助手</h3>
+        <span class="unrival-group-note">自动逐段滚读（只滚动，不发任何请求）</span>
+       </div>
+       <div class="unrival-group-bd">
+
+        <div class="unrival-row unrival-row-switch" data-cfg-key="readAssist">
+         <div class="unrival-row-main">
+          <label class="unrival-cfg-title" for="unrivalReadAssist"></label>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <span class="unrival-switch">
+           <input type="checkbox" id="unrivalReadAssist">
+           <span class="unrival-switch-track"><span class="unrival-switch-knob"></span></span>
+          </span>
+         </div>
+        </div>
+
+        <div class="unrival-row" data-cfg-key="readSpeed">
+         <div class="unrival-row-main">
+          <span class="unrival-cfg-title"></span>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <input type="number" id="unrivalReadSpeed" class="unrival-input unrival-input-num" min="0.3" max="10" step="0.1">
+          <span class="unrival-cfg-unit"></span>
+         </div>
+        </div>
+
+       </div>
+      </section>
+
+      <!-- v1.13.8：考试组默认收起（挂在「实验与高级」这一列里），
+           点右上角的「展开 / 收起」才显示具体项目 —— 考试相关设置平时用不着。 -->
+      <section class="unrival-group unrival-group-exam unrival-group-collapsed" id="examPanel" data-cfg-group="exam">
+       <div class="unrival-group-hd">
+        <span class="unrival-group-dot"></span>
+        <h3 class="unrival-group-name">考试</h3>
+        <span class="unrival-group-note">只管网页端；学习通 App 客户端的考试不在范围内</span>
+        <button type="button" id="unrivalExamGroupToggle" class="unrival-btn unrival-btn-xs unrival-group-toggle">展开 / 收起</button>
+       </div>
+       <div class="unrival-group-bd">
+
+        <div class="unrival-row unrival-row-switch" data-cfg-key="exExam">
+         <div class="unrival-row-main">
+          <label class="unrival-cfg-title" for="unrivalExExam"></label>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <span class="unrival-switch">
+           <input type="checkbox" id="unrivalExExam">
+           <span class="unrival-switch-track"><span class="unrival-switch-knob"></span></span>
+          </span>
+         </div>
+        </div>
+
+        <div class="unrival-row unrival-row-switch" data-cfg-key="exExamProbe">
+         <div class="unrival-row-main">
+          <label class="unrival-cfg-title" for="unrivalExExamProbe"></label>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <span class="unrival-switch">
+           <input type="checkbox" id="unrivalExExamProbe">
+           <span class="unrival-switch-track"><span class="unrival-switch-knob"></span></span>
+          </span>
+         </div>
+        </div>
+
+        <div class="unrival-row unrival-row-switch" data-cfg-key="exExamForce">
+         <div class="unrival-row-main">
+          <label class="unrival-cfg-title" for="unrivalExExamForce"></label>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <span class="unrival-switch">
+           <input type="checkbox" id="unrivalExExamForce">
+           <span class="unrival-switch-track"><span class="unrival-switch-knob"></span></span>
+          </span>
+         </div>
+        </div>
+
+        <div class="unrival-row unrival-row-switch" data-cfg-key="exPaste">
+         <div class="unrival-row-main">
+          <label class="unrival-cfg-title" for="unrivalExPaste"></label>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <span class="unrival-switch">
+           <input type="checkbox" id="unrivalExPaste">
+           <span class="unrival-switch-track"><span class="unrival-switch-knob"></span></span>
+          </span>
+         </div>
+        </div>
+
+       </div>
+      </section>
+
+      <section class="unrival-group unrival-group-dev" id="debugPanel" data-cfg-group="dev">
+       <div class="unrival-group-hd">
+        <span class="unrival-group-dot"></span>
+        <h3 class="unrival-group-name">高级与调试</h3>
+        <span class="unrival-group-note">仅开发时使用：需先在本机运行 log-sink（端口 8124）</span>
+       </div>
+       <div class="unrival-group-bd">
+
+        <div class="unrival-row unrival-row-switch" data-cfg-key="dbgEnabled">
+         <div class="unrival-row-main">
+          <label class="unrival-cfg-title" for="unrivalDbgEnabled"></label>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <span class="unrival-switch">
+           <input type="checkbox" id="unrivalDbgEnabled">
+           <span class="unrival-switch-track"><span class="unrival-switch-knob"></span></span>
+          </span>
+         </div>
+        </div>
+
+        <div class="unrival-row unrival-row-stack" data-cfg-key="dbgSink">
+         <div class="unrival-row-main">
+          <span class="unrival-cfg-title"></span>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <input type="text" id="unrivalDbgSink" class="unrival-input unrival-input-text" autocomplete="off">
+         </div>
+        </div>
+
+        <!--v1.13.4：风控与节奏（可选，默认全关；默认关时行为与上一版逐字等价）-->
+        <div class="unrival-row" data-cfg-key="guardRandomDelay">
+         <div class="unrival-row-main">
+          <span class="unrival-cfg-title"></span>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <select id="unrivalGuardRandomDelaySel" class="unrival-select">
+           <option value="off">关（不额外等待）</option>
+           <option value="low">低（1~3 秒）</option>
+           <option value="mid">中（3~8 秒）</option>
+           <option value="high">高（8~20 秒）</option>
+          </select>
+         </div>
+        </div>
+
+        <div class="unrival-row" data-cfg-key="guardPerQDelay">
+         <div class="unrival-row-main">
+          <span class="unrival-cfg-title"></span>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <input type="number" id="unrivalGuardPerQDelay" class="unrival-input unrival-input-num" min="0" max="120" step="1">
+         </div>
+        </div>
+
+        <div class="unrival-row" data-cfg-key="guardDailyLimit">
+         <div class="unrival-row-main">
+          <span class="unrival-cfg-title"></span>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <input type="number" id="unrivalGuardDailyLimit" class="unrival-input unrival-input-num" min="0" max="1440" step="1">
+         </div>
+        </div>
+
+        <div class="unrival-row" data-cfg-key="guardWrongRate">
+         <div class="unrival-row-main">
+          <span class="unrival-cfg-title"></span>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <input type="number" id="unrivalGuardWrongRate" class="unrival-input unrival-input-num" min="0" max="30" step="1">
+         </div>
+        </div>
+
+        <div class="unrival-row unrival-row-switch" data-cfg-key="guardRealTime">
+         <div class="unrival-row-main">
+          <label class="unrival-cfg-title" for="unrivalGuardRealTime"></label>
+          <span class="unrival-cfg-desc"></span>
+         </div>
+         <div class="unrival-row-ctl">
+          <span class="unrival-switch">
+           <input type="checkbox" id="unrivalGuardRealTime">
+           <span class="unrival-switch-track"><span class="unrival-switch-knob"></span></span>
+          </span>
+         </div>
+        </div>
+
+       </div>
+       <div class="unrival-group-ft"><span id="dbgStatusText" class="unrival-status"></span></div>
+      </section>
+
+     </div>
+    </div>
+
+    <!-- 配置备份与恢复 -->
+    <section class="unrival-group unrival-group-io">
+     <div class="unrival-group-hd">
+      <span class="unrival-group-dot"></span>
+      <h3 class="unrival-group-name">配置备份与恢复</h3>
+      <span class="unrival-group-note">导出的 JSON 只含设置项本身</span>
+     </div>
+     <div class="unrival-group-bd">
+      <div class="unrival-io-actions">
+       <button type="button" id="unrivalCfgExport" class="unrival-btn unrival-btn-sm">导出配置</button>
+       <button type="button" id="unrivalCfgImport" class="unrival-btn unrival-btn-sm">展开导入框</button>
+       <button type="button" id="unrivalCfgDoImport" class="unrival-btn unrival-btn-sm btn unrival-primary">导入并应用</button>
+       <button type="button" id="unrivalCfgCopy" class="unrival-btn unrival-btn-sm">复制</button>
+       <button type="button" id="unrivalCfgIoClose" class="unrival-btn unrival-btn-sm">收起</button>
+       <button type="button" id="unrivalCfgReset" class="unrival-btn unrival-btn-sm unrival-btn-danger">恢复默认</button>
+      </div>
+      <div id="unrivalCfgIo">
+       <textarea id="unrivalCfgText" class="unrival-io-text" spellcheck="false"></textarea>
+      </div>
+     </div>
+    </section>
+
+   </div>
+  </div>
+
+  <!-- ===================== 隐藏面板 ===================== -->
+  <div id="videoTime" class="unrival-modal">
+   <div class="unrival-modal-card">
+    <div class="unrival-modal-hd">学习进度</div>
+    <iframe id="videoTimeContent" class="unrival-modal-frame"></iframe>
+   </div>
+  </div>
+
+  <div id="workPanel" class="unrival-modal">
+   <div class="unrival-modal-card">
+    <div class="unrival-modal-hd">章节测试</div>
+    <iframe id="frame_content" class="unrival-modal-frame"></iframe>
+   </div>
+  </div>
+
+  <!-- ===================== 兼容层（不可见，落盘靠脚本点这些按钮） ===================== -->
+  <div class="unrival-compat">
+   <a id="updateRateButton"></a>
+   <a id="saveCtButton"></a>
+   <a id="saveAiButton"></a>
+   <a id="saveWorkAutoButton"></a>
+   <a id="saveExButton"></a>
+   <a id="saveDbgButton"></a>
+   <a id="fuckMeModeButton" target="view_window" title="当前版本没有接通"></a>
+  </div>
+ </div>
+</div>
+    </div>
+    </body>
+</html>

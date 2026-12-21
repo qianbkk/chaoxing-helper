@@ -5,6 +5,81 @@
 
 ---
 
+## v1.13.7-AI —— 2026-12-21 · 更新通道最终定型（`cdn.jsdelivr.net` + `@latest`）（**✅ 已打 tag `v1.13.7` / GitHub Release 已创建**）
+
+**背景**
+
+v1.13.5 把 ref 换成 `@main`、v1.13.6 把节点换成 `fastly`，但**两轮的结论都建立在「一轮观测」上**。
+2026-12-21 又做了**两轮逐节点实测**（16:30 与 17:45），发现可变引用的解析缓存是
+**按 POP 分配**的 —— 同一节点不同机房能差一两个版本 ⇒ 单轮结论不可靠。
+
+**这一版改了什么（只动元数据的三个 URL，运行时代码零改动）**
+
+1. **`@updateURL` / `@downloadURL` 改成 `cdn.jsdelivr.net` + `@latest`**
+   （节点 `fastly` → `cdn`，ref `@main` → `@latest`；**两个地址仍是同一个地址**）：
+   `https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@latest/dist/chaoxing-helper.user.js`
+2. **`@icon` 改成 `cdn.jsdelivr.net` + `@main`**：
+   `https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/src/assets/icon.png`
+   —— 静态文件用 `@main`；`src/assets/icon.png` 从 **v1.13.3** 起才有，用 `@latest` 可能 404。
+3. **依据（2026-12-21 两轮逐节点实测，16:30 与 17:45）**
+
+   | 节点 | `@latest` 实际返回 | `@main` 实际返回 | 直连延迟 |
+   |---|---|---|---|
+   | **`cdn.jsdelivr.net`** | **1.13.6-AI ✅（两轮都跟上了当时的最新）** | 1.13.5-AI | 1,362 ms |
+   | `fastly.jsdelivr.net` | 1.13.4-AI | 1.13.4 / 1.13.5-AI | 7,558 ms |
+   | `testingcf.jsdelivr.net` | 1.13.4-AI | 1.13.4-AI | 1,989 ms |
+   | `gcore.jsdelivr.net` | **1.13.2-AI ❌ 停两版** | 1.13.4-AI | 3,741 ms |
+   | `jsd.onmicrosoft.cn` | **1.11.7-AI ❌ 毒化缓存，停三版** | 1.13.4-AI | 163 ms |
+
+   **关键观察**：不可变的 `@v1.13.6` 在**五个节点都精确正确** ⇒ 问题出在
+   「**可变引用 → 具体 commit**」这层**边缘缓存**（**按 POP 分配**），**不是内容问题**。
+
+   ⇒ **三条结论**：
+   1. **节点必须选 `cdn`** —— 两轮都跟上了当时的最新（16:30 那轮 = 1.13.4，17:45 那轮 = 1.13.6，
+      两次都是当时的最新）；而且它 **Cloudflare 前置 ⇒ 官方 purge 接口刷得到**
+      （实测 purge 后 `cdn@latest` 立刻 = 1.13.7，且与本地**逐字节一致**）⇒ 发版后可主动强制刷新；
+   2. **`gcore.jsdelivr.net` 与 `jsd.onmicrosoft.cn` 永远不要做更新通道**
+      （`@latest` 分别停在 **1.13.2**（停两版）与 **1.11.7**（毒化缓存、停三版））；
+   3. **不要用 `@main` 做更新通道** —— 分支→commit 的映射同样滞后（实测 `cdn@main` 停在 1.13.5）；
+      `@main` 只用于**静态的 `@icon`**。
+4. **安装地址不变角色**：仍是 `gcore` 的**不可变 tag 路径**
+   `https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.7/dist/chaoxing-helper.user.js`
+   —— ⚠️ **安装地址与更新通道是两个角色，别混为一谈**：
+   **安装**要「内容确定」（不可变 tag），**更新**要「会前进」（可变引用 `@latest`）。
+5. **发版流程要点**：tag 推上去之后要跑 **`node src/tools/purge-cdn.cjs --ref latest`**
+   （⚠️ 工具的**默认 ref 是 `main`**，更新通道走的是 `latest` ⇒ 要显式传 `--ref latest`），
+   否则边缘可能还指着上一个 tag。
+6. **市场页状态**：脚本猫已上架（<https://scriptcat.org/zh-CN/script-show-page/9781>），
+   当前 **3 个版本、最新 1.13.7-AI**，且**已开启「源代码同步 → 自动同步」**
+   （同步地址 = cdn@latest 的完整脚本）⇒ 实测 **v1.13.7 是系统自动同步更新上去的**；
+   **Greasy Fork 正在提交中**（还没完成）。
+7. **新增** `src/patches/patch-v1.13.7.ps1`（链条：… → v1.13.5 → v1.13.6 → **v1.13.7**）
+   与 `tests/v137-module.test.js`（35 项，含「去掉元数据块后与 v1.13.6 产物逐字相同」）。
+8. **调试变体不动** —— 更新地址仍指向本机接收端 `127.0.0.1:8124`。
+
+**怎么验证的**
+
+| 项目 | 结果 |
+|---|---|
+| 全量回归 | **32 套 / 2240 项断言全绿**（v1.13.6 是 31 套 / 2201 项；新增 `tests/v137-module.test.js` 35 项） |
+| 零运行时改动 | 去掉元数据块后与 v1.13.6 的产物**逐字相同**（由 `tests/v137-module.test.js` 自动比对） |
+| 产物语法 | `node --check` 正式版 + 调试变体均通过 |
+| 元数据体检 | `@updateURL` = `@downloadURL` = `cdn @latest`；`@icon` = `cdn @main`；调试变体仍指向本机 `127.0.0.1:8124` |
+| 产物字节 | 818,613 B → **818,608 B**（−5 B：两个更新地址的主机名各短 3 B、`@main`→`@latest` 各长 2 B；`@icon` 主机名短 3 B） |
+| 产物 sha256 | `036834FC1BAE5FC23B65926B9596E58A85AE4E5269F74E753C706A1C26F74A9C` |
+| 元数据块 sha256 | `ACFAA530D129B3B136A11E3B3DFF54AD3FBC8D1041DF86072C38997AE5095CE5`（2,717 B） |
+| CDN 强制刷新 | purge 之后 `cdn@latest` 立刻 = **1.13.7-AI**，且与本地 `dist/` **逐字节一致** |
+| 发布 | tag `v1.13.7` 已推送；GitHub Release 已创建 |
+
+**⚠️ 未验证**
+
+- **未在真实超星页真机复测**（沿用 v1.13.5 / v1.13.6 的状态 —— 这一版只动元数据，不碰运行时）；
+- **更新通道的新鲜度未做长周期观察**：两轮实测都是发版当天的短时观测，
+  没有跑满 12 小时的逐节点数据；边缘缓存**按 POP 分配**，不同机房的滞后量仍未逐一测过；
+- **Greasy Fork 上架未完成**（还在提交中，未拿到脚本号）。
+
+---
+
 ## v1.13.6-AI —— 2026-12-21 · 更新通道换节点（`gcore` → `fastly`）（**✅ 已打 tag `v1.13.6` / GitHub Release 已创建**）
 
 **背景**
@@ -79,6 +154,30 @@ v1.13.5 把 ref 从 `@latest` 换成 `@main`，治好了「标签别名解析缓
 - **更新通道的新鲜度未做长周期观察**：只在发版后连测三轮，
   没有逐节点跑满 12 小时的观测数据。
 
+**⚠️ 更正（v1.13.7）—— 本条的更新通道口径已被取代**
+
+v1.13.6 的结论（**节点 `fastly` + ref `@main`**）只建立在**一轮**观测上，而可变引用的
+解析缓存是**按 POP 分配**的 —— 同一节点不同机房能差一两个版本。
+2026-12-21 又做了**两轮**逐节点实测（16:30 与 17:45）：
+
+| 节点 | `@latest` 实际返回 | `@main` 实际返回 | 直连延迟 |
+|---|---|---|---|
+| **`cdn.jsdelivr.net`** | **1.13.6-AI ✅（两轮都跟上了当时的最新）** | 1.13.5-AI | 1,362 ms |
+| `fastly.jsdelivr.net` | 1.13.4-AI | 1.13.4 / 1.13.5-AI | 7,558 ms |
+| `testingcf.jsdelivr.net` | 1.13.4-AI | 1.13.4-AI | 1,989 ms |
+| `gcore.jsdelivr.net` | **1.13.2-AI ❌ 停两版** | 1.13.4-AI | 3,741 ms |
+| `jsd.onmicrosoft.cn` | **1.11.7-AI ❌ 毒化缓存，停三版** | 1.13.4-AI | 163 ms |
+
+不可变的 `@v1.13.6` 在五个节点都精确正确 ⇒ 问题出在「**可变引用 → 具体 commit**」这层
+**边缘缓存**，不是内容问题。
+
+⇒ **v1.13.7 把更新通道最终定型为 `cdn.jsdelivr.net` + `@latest`**（cdn 两轮都跟得上，
+且 Cloudflare 前置 ⇒ 官方 purge 刷得到；实测 purge 后 `cdn@latest` 立刻 = 1.13.7
+且与本地逐字节一致）；**`gcore` 与 `jsd.onmicrosoft.cn` 永远不要做更新通道**；
+**`@main` 也不要做更新通道**（分支→commit 映射同样滞后），`@main` 只用于静态的 `@icon`。
+
+**本条其余内容原样保留（历史记录），未被改写。**
+
 ---
 
 ## v1.13.5-AI —— 2026-12-21 · 修好更新通道（ref 从 `@latest` 换成 `@main`）（**✅ 已打 tag `v1.13.5` / GitHub Release 已创建**）
@@ -142,6 +241,16 @@ v1.13.2 把更新通道换到了 `gcore.jsdelivr.net`，当时的判断是「`gc
 > `gcore` 的 `@main` 停在 **1.13.4-AI**（与 `cdn` / `testingcf` / `jsd` 一样），
 > 只有 **`fastly` 的 `@main` 返回 1.13.5-AI**（purge 后最先跟上）
 > ⇒ **v1.13.6 把更新通道的节点换成了 `fastly`**。
+> 本版以下的原始描述**原样保留**（历史记录），未被改写。
+>
+> ⚠️ **更正（v1.13.7）**：本版「ref 用 `@main`」的结论**也被取代** ——
+> **`@main`（分支→commit 映射）同样滞后**：2026-12-21 两轮逐节点实测（16:30 / 17:45）
+> `cdn@main` 停在 **1.13.5-AI**，而 **`cdn@latest` 两轮都跟上了当时的最新**
+> （16:30 那轮 1.13.4、17:45 那轮 1.13.6）；
+> `gcore@latest` 停在 **1.13.2-AI**、`jsd.onmicrosoft.cn@latest` 停在 **1.11.7-AI**（毒化缓存）。
+> ⇒ **v1.13.7 把更新通道最终定型为 `cdn.jsdelivr.net` + `@latest`**
+> （cdn Cloudflare 前置 ⇒ 官方 purge 刷得到；实测 purge 后 `cdn@latest` 立刻 = 1.13.7
+> 且与本地逐字节一致）；**`@main` 只用于静态的 `@icon`**。
 > 本版以下的原始描述**原样保留**（历史记录），未被改写。
 
 ---

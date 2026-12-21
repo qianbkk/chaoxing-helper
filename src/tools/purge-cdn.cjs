@@ -1,7 +1,7 @@
 // 清 jsDelivr 的缓存（发版后必须跑，否则 CDN 可能还在发旧文件）
 //
 // 用法：
-//   node src/tools/purge-cdn.cjs                        # 刷 @main（更新通道用的 ref）
+//   node src/tools/purge-cdn.cjs                        # 刷 @latest（更新通道用的 ref）
 //   node src/tools/purge-cdn.cjs --ref v1.13.6
 //   node src/tools/purge-cdn.cjs --ref v1.11.8 --file dist/chaoxing-helper.meta.js
 //
@@ -32,7 +32,7 @@ function arg(name, dflt) {
     return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : dflt;
 }
 
-const ref = arg('ref', 'main');
+const ref = arg('ref', 'latest');
 const files = process.argv.includes('--file')
     ? [arg('file', '')]
     : ['dist/chaoxing-helper.meta.js', 'dist/chaoxing-helper.user.js'];

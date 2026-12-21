@@ -49,7 +49,8 @@ src/baseline/chaoxing-helper.base.js
    │                                                                                                             │                                                           └─ patch-v1.13.4 ─→ build/chaoxing-helper.v1.13.4.js
    │                                                                                                             │                                                              └─ patch-v1.13.5 ─→ build/chaoxing-helper.v1.13.5.js
    │                                                                                                             │                                                                 └─ patch-v1.13.6 ─→ build/chaoxing-helper.v1.13.6.js
-   │                                                                                                             │                                                                   └─ → build/chaoxing-helper.user.js
+   │                                                                                                             │                                                                   └─ patch-v1.13.7 ─→ build/chaoxing-helper.v1.13.7.js
+   │                                                                                                             │                                                                        └─ → build/chaoxing-helper.user.js
    │                                                                                                             │                                                        └─ → dist/chaoxing-helper.user.js
    │                                                                                                             │                                                        └─ → dist/chaoxing-helper.meta.js
    │                                                                                                             └─ patch-v1.13.0 (debug) ─→ build/chaoxing-helper.debug.user.js
@@ -63,22 +64,30 @@ src/baseline/chaoxing-helper.base.js
 
 **两种变体只差两行元数据**（`@updateURL` / `@downloadURL`）：
 
-- **正式版** → `@updateURL` 与 `@downloadURL` **是同一个地址**：jsDelivr 的 **`fastly`** 节点
-  `fastly.jsdelivr.net` 的 **`@main`** 完整脚本（版本号会前进、内容确定，且检查与下载
+- **正式版** → `@updateURL` 与 `@downloadURL` **是同一个地址**：jsDelivr 的 **`cdn`** 节点
+  `cdn.jsdelivr.net` 的 **`@latest`** 完整脚本（版本号会前进、内容确定，且检查与下载
   复用同一份字节 —— 结构上不可能下到旧版）；别人装的就是它。
-  ⚠️ v1.13.2 起从 `jsd.onmicrosoft.cn` 换到 `gcore`；⚠️ **v1.13.5 起把 ref 从 `@latest`
-  换成 `@main`** —— 实测 `gcore@latest` 停在 **1.13.2**、`jsd.onmicrosoft.cn@latest` 停在 **1.12.6**
-  （2026-12-21 16:30 逐节点实测）：`@latest` 是**标签别名**，解析结果走另一套边缘缓存
-  （TTL 最长 12 小时），官方 `purge.jsdelivr.net` 刷不到 gcore / 大陆镜像两层接入 ⇒
-  用 `@latest` 会让用户**永远升不到新版本**；`@main` 是分支，有 **GitHub webhook 失效机制**
-  （push 后清缓存）⇒ 会前进。
-  ⚠️ **v1.13.6 起把节点换成 `fastly`** —— 光换 ref 还不够：实测 `gcore` 这层的 `@main` 映射
-  同样不跟着 push 走（2026-12-21 17:00~17:20 发完 v1.13.5 连测三轮：fastly 的 `@main` 返回
-  1.13.5-AI ✅，而 `cdn` / `testingcf` / `gcore` / `jsd` 全停在 1.13.4-AI ❌；五个节点都取得到
-  不可变的 `@v1.13.5`，差的只是「可变引用 → 具体 commit」这层边缘缓存，官方 purge 只刷得到
-  CF / FY 两层 ⇒ **purge 之后只有 fastly 最先跟上**）。
+  ⚠️ v1.13.2 起从 `jsd.onmicrosoft.cn` 换到 `gcore`；v1.13.5 把 ref 从 `@latest`
+  换成 `@main`；v1.13.6 把节点换成 `fastly`；
+  ⚠️ **v1.13.7 最终定型为 `cdn.jsdelivr.net` + `@latest`** —— 2026-12-21 **两轮**逐节点实测
+  （16:30 与 17:45）：
+
+  | 节点 | `@latest` 实际返回 | `@main` 实际返回 | 直连延迟 |
+  |---|---|---|---|
+  | **`cdn.jsdelivr.net`** | **1.13.6-AI ✅（两轮都跟上了当时的最新）** | 1.13.5-AI | 1,362 ms |
+  | `fastly.jsdelivr.net` | 1.13.4-AI | 1.13.4 / 1.13.5-AI | 7,558 ms |
+  | `testingcf.jsdelivr.net` | 1.13.4-AI | 1.13.4-AI | 1,989 ms |
+  | `gcore.jsdelivr.net` | **1.13.2-AI ❌ 停两版** | 1.13.4-AI | 3,741 ms |
+  | `jsd.onmicrosoft.cn` | **1.11.7-AI ❌ 毒化缓存，停三版** | 1.13.4-AI | 163 ms |
+
+  不可变的 `@v1.13.6` 在五个节点都精确正确 ⇒ 问题出在「**可变引用 → 具体 commit**」这层
+  **边缘缓存**（**按 POP 分配**，同一节点不同机房能差一两个版本），不是内容问题。
+  ⇒ 三条结论：① **节点必须选 `cdn`**（两轮都跟得上，且 Cloudflare 前置 ⇒ 官方 purge 刷得到；
+  实测 purge 后 `cdn@latest` 立刻 = 1.13.7 且与本地逐字节一致）；
+  ② **`gcore` 与 `jsd.onmicrosoft.cn` 永远不要做更新通道**；
+  ③ **不要用 `@main` 做更新通道**（分支→commit 映射同样滞后），`@main` 只用于静态的 `@icon`。
   **安装地址不走这里** —— 用 `gcore` 的**不可变 tag 路径**
-  （`https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.6/dist/chaoxing-helper.user.js`）——
+  （`https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.7/dist/chaoxing-helper.user.js`）——
   **安装地址与更新通道是两个角色**（安装要「内容确定」，更新要「会前进」）；
 - **调试变体** → 本机接收端 `127.0.0.1:8124`，维护者自用，
   能被 AI agent 通过命令通道远程操控（`pause` / `resume` / `status` / `reload` / `goto` / `set` / `dump`）。
@@ -223,12 +232,12 @@ src/baseline/chaoxing-helper.base.js
 6. **重建 + 全测**：
    ```powershell
    pwsh -File src\build.ps1
-   npm test              # = node scripts/run-tests.cjs（31 套 / 2201 项断言）
+   npm test              # = node scripts/run-tests.cjs（32 套 / 2240 项断言）
    npm run test:json     # 机器可读统计：文档里的数字引用它，别手数
    ```
-   （`tests/` 里 31 个测试文件、共 2201 项断言，全部指向 `dist/chaoxing-helper.user.js`。
-   v1.13.6 起的实测：**31 个文件 / 2201 项**（v1.13.5 是 30 / 2168，v1.13.4 是 29 / 2133，v1.13.3 是 28 / 2039，v1.13.2 是 27 / 1997）
-   （v1.13.5 新增 `tests/v135-module.test.js` 33 项、v1.13.6 新增 `tests/v136-module.test.js` 34 项）。
+   （`tests/` 里 32 个测试文件、共 2240 项断言，全部指向 `dist/chaoxing-helper.user.js`。
+   v1.13.7 起的实测：**32 个文件 / 2240 项**（v1.13.6 是 31 / 2201，v1.13.5 是 30 / 2168，v1.13.4 是 29 / 2133，v1.13.3 是 28 / 2039，v1.13.2 是 27 / 1997）
+   （v1.13.5 新增 `tests/v135-module.test.js` 33 项、v1.13.6 新增 `tests/v136-module.test.js` 34 项、v1.13.7 新增 `tests/v137-module.test.js` 35 项）。
    ⚠️ 测基线时要把调试变体放进 `build/chaoxing-helper.debug.user.js` ——
    `release-meta.test.js` 里有 5 条断言是条件执行的，缺文件会得到偏小的假数。）
 7. **界面改动要有实证**（v1.13.0 起的硬要求）：
@@ -243,20 +252,24 @@ src/baseline/chaoxing-helper.base.js
    ```powershell
    git push origin main
    git tag vX.Y.Z ; git push origin vX.Y.Z
+   # ⚠️ tag 推上去之后要 purge 更新通道那条 ref（v1.13.7 起是 @latest；
+   #    工具默认 ref 是 main，要显式传 --ref latest），否则边缘还指着上一个 tag
+   node src\tools\purge-cdn.cjs --ref latest
    gh release create vX.Y.Z --title "vX.Y.Z" --notes "……" `
        dist\chaoxing-helper.user.js dist\chaoxing-helper.meta.js
    # 发版必须校验字节（只看 @version 会得到假结论）
    node src\tools\verify-cdn.cjs --ref vX.Y.Z
    ```
-   更新通道是**同一个 CDN 地址**（**`fastly.jsdelivr.net`** 的 **`@main`** 完整脚本，同时作
-   `@updateURL` 与 `@downloadURL`）—— `@main` 指向默认分支的 HEAD，**每次发版把新构建的
-   `dist/` 提交进 `main` 就前进**（jsDelivr 对分支文件有 GitHub webhook 失效机制，push 后清缓存）。
-   ⚠️ **别再用 `@latest` 做更新通道**（v1.13.5 起）：实测 `gcore@latest` 停在 **1.13.2**、
-   `jsd.onmicrosoft.cn@latest` 停在 **1.12.6**（2026-12-21 16:30 逐节点实测）—— `@latest` 是
-   **标签别名**，解析结果走另一套边缘缓存（TTL 最长 12 小时），官方 purge 刷不到 gcore / 大陆镜像
-   两层接入 ⇒ 用户会**永远升不到新版本**。详见 README §3 与 `docs/安装与自动更新.md` §4。
-   ⚠️ **节点必须是 `fastly`**（v1.13.6 起）：实测只有 fastly 的 `@main` 在 purge 后**最先跟上**，
-   `gcore` / `cdn` / `testingcf` / 大陆镜像的 `@main` 实测仍停在上一版。
+   更新通道是**同一个 CDN 地址**（**`cdn.jsdelivr.net`** 的 **`@latest`** 完整脚本，同时作
+   `@updateURL` 与 `@downloadURL`）—— `@latest` 解析到**最新 tag**，**每次发完 tag 就前进**。
+   ⚠️ **节点必须是 `cdn`**（v1.13.7 起）：2026-12-21 **两轮**逐节点实测（16:30 / 17:45）——
+   `cdn@latest` **两轮都跟上了当时的最新**（1.13.4 → 1.13.6），而且它 **Cloudflare 前置 ⇒
+   官方 purge 刷得到**（实测 purge 后 `cdn@latest` 立刻 = 1.13.7 且与本地逐字节一致）。
+   ⚠️ **绝不要用 `gcore` / `jsd.onmicrosoft.cn`**：实测它们的 `@latest` 停在 **1.13.2** /
+   **1.11.7**（毒化缓存）。
+   ⚠️ **不要用 `@main` 做更新通道**：分支→commit 映射同样滞后（实测 `cdn@main` 停在 1.13.5），
+   `@main` 只用于**静态的 `@icon`**。
+   详见 README §3 与 `docs/安装与自动更新.md` §4。
    **安装地址**走 `gcore` 的不可变 tag 路径（`@vX.Y.Z`，内容确定，不会装到上一版）——
    ⚠️ **安装地址与更新通道是两个角色**，别写成同一个。
    发布件用**固定文件名**，发新版只是往新 tag 的 Release 挂同名资产，不改任何地址。
@@ -280,11 +293,11 @@ src/baseline/chaoxing-helper.base.js
 | `tools/serve-dist.ps1` | 启动上面的服务（包装脚本） |
 | `tools/log-sink.cjs` | 本机调试通道：日志落盘 + 远程操控 + 版本自检 + 提供 `/latest.*` |
 | `tools/check-links.cjs` | 自检：扫描全部 `.md` 的相对链接，报告失效链接（退出码 1 = 有缺失） |
-| `tools/purge-cdn.cjs` | 清 jsDelivr 缓存（默认刷 `@latest`；实测只覆盖 Cloudflare + Fastly，刷不到大陆镜像；接口必须用 GET）。⚠️ v1.13.5 起更新通道走 `@main`，分支文件靠 GitHub webhook 自动失效，purge 只是锦上添花 |
+| `tools/purge-cdn.cjs` | 清 jsDelivr 缓存（⚠️ **默认 ref 是 `main`**，更新通道 v1.13.7 起走 `@latest` ⇒ 要显式 `--ref latest`；实测只覆盖 Cloudflare + Fastly，刷不到 gcore / 大陆镜像；接口必须用 GET）。cdn 是 Cloudflare 前置 ⇒ purge 刷得到，发版后可主动强制刷新 |
 | `tools/probe-baidu.cjs` | 探针：实测「百度不挂科」题库接口 + XOR 解密 + 相似度（调研留档，发布件不依赖） |
 | `tools/make-panel-harness.cjs` | **界面实证（v1.13.0 起）**：从发布件里抽出「面板 + 设置中心 + 两个新模块」，拼成一个**本地静态预览页** `build/panel-harness.html`（配一套内存版 GM 存储，跑的是发布件里的真代码）。**离线，不碰超星** |
 | `tools/shoot-panel.cjs` | **界面实证（v1.13.0 起）**：用系统 Edge/Chrome 打开上面那个本地页，截图 5 张（运行面板 / 设置中心全屏 / 窄屏 / 运行面板窄屏 / 设置中心下半屏）并统计实测数字（可见面板数、设置项行数、开关数、导航项数、摘要标签数、页面高度、JS 报错数），结果写 `build/shots/report.json` |
 | `tools/shoot-baseline-panel.cjs` | **前后对照（v1.13.0 起）**：把**改动前的发布件**（默认 `build/chaoxing-helper.v1.12.9.js`，可用 `--dist` 换别的历史版本）用**与上面完全相同的量法**渲染并截图，产出 `build/shots/00-改动前-运行面板.png` 与 `report-baseline.json` —— 两组数字直接可比 |
-| `tools/verify-cdn.cjs` | **发布件字节校验**：把 CDN 上某个 ref（`--ref vX.Y.Z`）的 `user.js` 与本地 `dist/` 逐字节比对（只看 `@version` 会得到假结论）。⚠️ **默认主机仍是 `gcore.jsdelivr.net`**（v1.13.2 起的默认值，工具本身没改）；但 **v1.13.6 起更新通道节点是 `fastly`** ⇒ 校验更新通道时要显式加 `--host fastly.jsdelivr.net` |
+| `tools/verify-cdn.cjs` | **发布件字节校验**：把 CDN 上某个 ref（`--ref vX.Y.Z`）的 `user.js` 与本地 `dist/` 逐字节比对（只看 `@version` 会得到假结论）。⚠️ **默认主机仍是 `gcore.jsdelivr.net`**（v1.13.2 起的默认值，工具本身没改）；但 **v1.13.7 起更新通道节点是 `cdn`** ⇒ 校验更新通道时要显式加 `--host cdn.jsdelivr.net` |
 | `../scripts/run-tests.cjs` | **统一测试 runner**（v1.13.2 起）：跑 `tests/*.test.js` 全部测试，兼容 3 种汇总行语序，输出总套数 / 断言数；`--json` 出机器可读统计。**文档里的测试数字一律引用它，别手数** |
 | `tools/page-probe/page-probe.js` | **真机只读取证（v1.13.2 起）**：在真实超星章节测验页的控制台整段粘入运行，一次采齐 ① 面板实测数字（可见面板 / 按钮 / 设置项 / 开关 / 导航 / 摘要）② 本页题型分布 ③ **填空题 DOM 结构**（input 的 name/id/class/路径、表单 action、附近按钮）。**只读**：不点击、不填写、不提交、不发请求；不用于考试页 |

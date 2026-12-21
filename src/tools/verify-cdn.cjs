@@ -1,14 +1,14 @@
 // 自检：校验 CDN 上的发布件与本地 dist/ **逐字节一致**
 //
 // 用法：
-//   node src/tools/verify-cdn.cjs                       # 校验更新通道（fastly + @main）
+//   node src/tools/verify-cdn.cjs                       # 校验更新通道（cdn + @latest）
 //   node src/tools/verify-cdn.cjs --ref v1.13.6          # 校验不可变 tag 路径（发版后立刻可用）
 //   node src/tools/verify-cdn.cjs --host cdn.jsdelivr.net
 //   node src/tools/verify-cdn.cjs --wait 300             # 最多等 300 秒等它同步
 //
-// 【v1.13.6 起校验的是「更新通道」：fastly.jsdelivr.net + @main】
+// 【v1.13.7 起校验的是「更新通道」：cdn.jsdelivr.net + @latest】
 //   正式版的 @updateURL 与 @downloadURL 是**同一个地址**
-//   （`https://fastly.jsdelivr.net/gh/…@main/dist/chaoxing-helper.user.js`），
+//   （`https://cdn.jsdelivr.net/gh/…@latest/dist/chaoxing-helper.user.js`），
 //   所以要校验的就是这条路径。
 //   ⚠️ 「安装地址」是另一条路径（gcore + 不可变 tag `@v1.13.6`）—— 角色不同，别混。
 //     要校验安装地址用：`--host gcore.jsdelivr.net --ref v1.13.6`
@@ -45,17 +45,17 @@ const crypto = require('crypto');
 const ROOT = path.resolve(__dirname, '..', '..');
 const DIST = path.join(ROOT, 'dist');
 
-// 正式版的更新通道（v1.13.6 起）
+// 正式版的更新通道（v1.13.7 起）
 //   v1.11.8 ~ v1.13.1 用的是 jsd.onmicrosoft.cn（jsDelivr 大陆镜像），
 //   但实测（2026-12-21）那个镜像的 @latest 是**毒化缓存**：
 //   Age 恒为 0、EO-Cache-Status HIT、同一小时内返回过 1.11.7 与 1.12.6（会倒退），
 //   ⇒ 用户点「检查更新」永远升不到新版本。
-//   v1.13.2 ~ v1.13.5 换成 gcore.jsdelivr.net + @latest / @main，
-//   实测那层的可变引用映射落后一到两版；
-//   v1.13.6 起用 **fastly.jsdelivr.net + @main** —— 实测五个节点里它最早跟上新版本，
-//   且官方 purge 接口覆盖得到（FY 层）。
-const DEFAULT_HOST = 'fastly.jsdelivr.net';
-const DEFAULT_REF = 'main';
+//   v1.13.2 ~ v1.13.6 换过 gcore + fastly，实测可变引用的解析缓存是**按 POP** 的：
+//   gcore@latest 停在 1.13.2、fastly@latest 停在 1.13.4。
+//   v1.13.7 起用 **cdn.jsdelivr.net + @latest** —— 实测两轮都跟上了当时的最新，
+//   且 cdn 是 Cloudflare 前置 ⇒ 官方 purge 接口刷得到（CF/FY 两层之一）。
+const DEFAULT_HOST = 'cdn.jsdelivr.net';
+const DEFAULT_REF = 'latest';
 
 function arg(name, dflt) {
     const i = process.argv.indexOf('--' + name);

@@ -17,33 +17,46 @@ ScriptCat 会把「安装时的来源地址」记成脚本的来源，之后点�
 
 所以这里用**固定文件名**，发布新版时原地覆盖。
 
-> 📌 **v1.13.6 起的实际地址**（与本文件旧描述不同，以这里为准）：
+> 📌 **v1.13.7 起的实际地址**（与本文件旧描述不同，以这里为准）：
 >
 > | 用途 | 地址 |
 > |---|---|
-> | **更新通道**（`@updateURL` = `@downloadURL`，同一个地址） | `https://fastly.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/dist/chaoxing-helper.user.js` |
-> | **安装地址**（不可变 tag 路径，内容确定） | `https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.6/dist/chaoxing-helper.user.js` |
+> | **更新通道**（`@updateURL` = `@downloadURL`，同一个地址） | `https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@latest/dist/chaoxing-helper.user.js` |
+> | **安装地址**（不可变 tag 路径，内容确定） | `https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.13.7/dist/chaoxing-helper.user.js` |
 > | **备用安装地址**（GitHub，慢） | `https://github.com/qianbkk/chaoxing-helper/releases/latest/download/chaoxing-helper.user.js` |
 >
 > ⚠️ **两个地址角色不同，别混为一谈**：**安装地址**要「内容确定」（不可变 tag），
-> **更新通道**要「会前进」（可变引用 `@main`）—— 所以安装用 `gcore` + `@v1.13.6`，
-> 更新用 `fastly` + `@main`。
+> **更新通道**要「会前进」（可变引用 `@latest`）—— 所以安装用 `gcore` + `@v1.13.7`，
+> 更新用 `cdn` + `@latest`。
 >
 > 为什么更新通道不走 GitHub Releases：v1.11.6 起更新走 CDN（**不需要能连 GitHub**）；
 > v1.13.2 把 CDN 节点从 `jsd.onmicrosoft.cn` 换成 `gcore.jsdelivr.net`；
-> ⚠️ **v1.13.5 又把 ref 从 `@latest` 换成 `@main`** —— 实测（2026-12-21 16:30 逐节点）
-> `gcore@latest` 停在 **1.13.2**、`jsd.onmicrosoft.cn@latest` 停在 **1.12.6**：`@latest` 是**标签别名**，
-> 解析结果走另一套边缘缓存（TTL 最长 12 小时），官方 purge 刷不到 gcore / 大陆镜像两层接入 ⇒
-> 用 `@latest` 会让用户**永远升不到新版本**；`@main` 是分支，有 **GitHub webhook 失效机制**
-> （push 后清缓存）⇒ 会前进。
-> ⚠️ **v1.13.6 又把节点从 `gcore` 换成 `fastly`** —— 实测（2026-12-21 17:00~17:20，发完 v1.13.5 连测三轮）
-> **fastly 的 `@main` 返回 1.13.5-AI ✅（purge 后立刻前进）**，而 `cdn` / `testingcf` / `gcore` /
-> `jsd` 的 `@main` 全停在 **1.13.4-AI ❌**：五个节点都取得到不可变的 `@v1.13.5`，
-> 差的只是「可变引用 → 具体 commit」这层边缘缓存，而官方 purge **只刷得到 CF 与 FY 两层**。详见
-> [../docs/安装与自动更新.md](../docs/安装与自动更新.md) §4。
+> v1.13.5 把 ref 从 `@latest` 换成 `@main`；v1.13.6 把节点从 `gcore` 换成 `fastly`；
+> ⚠️ **v1.13.7 最终定型为 `cdn.jsdelivr.net` + `@latest`** —— 2026-12-21 两轮逐节点实测
+> （16:30 与 17:45）：
 >
-> ⚠️ **`@icon` 同样换成了 `fastly` + `@main`**：`https://fastly.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/src/assets/icon.png`
-> （旧版本根本没有 `src/assets/icon.png`，用 `@latest` 会 404）。
+> | 节点 | `@latest` 实际返回 | `@main` 实际返回 | 直连延迟 |
+> |---|---|---|---|
+> | **`cdn.jsdelivr.net`** | **1.13.6-AI ✅（两轮都跟上了当时的最新）** | 1.13.5-AI | 1,362 ms |
+> | `fastly.jsdelivr.net` | 1.13.4-AI | 1.13.4 / 1.13.5-AI | 7,558 ms |
+> | `testingcf.jsdelivr.net` | 1.13.4-AI | 1.13.4-AI | 1,989 ms |
+> | `gcore.jsdelivr.net` | **1.13.2-AI ❌ 停两版** | 1.13.4-AI | 3,741 ms |
+> | `jsd.onmicrosoft.cn` | **1.11.7-AI ❌ 毒化缓存，停三版** | 1.13.4-AI | 163 ms |
+>
+> 不可变的 `@v1.13.6` 在五个节点都精确正确 ⇒ 问题出在「**可变引用 → 具体 commit**」这层
+> **边缘缓存**（**按 POP 分配**，同一节点不同机房能差一两个版本），不是内容问题。
+> 三条结论：① **节点必须选 `cdn`**（两轮都跟得上，且 Cloudflare 前置 ⇒ 官方 purge 接口刷得到；
+> 实测 purge 后 `cdn@latest` 立刻 = 1.13.7 且与本地逐字节一致）；
+> ② **`gcore` 与 `jsd.onmicrosoft.cn` 永远不要做更新通道**；
+> ③ **不要用 `@main` 做更新通道**（分支→commit 映射同样滞后），`@main` 只用于静态的 `@icon`。
+> 完整数据见 [../docs/安装与自动更新.md](../docs/安装与自动更新.md) §4。
+>
+> ⚠️ **`@icon` 用的是 `cdn` + `@main`**：`https://cdn.jsdelivr.net/gh/qianbkk/chaoxing-helper@main/src/assets/icon.png`
+> （`src/assets/icon.png` 从 v1.13.3 起才有，用 `@latest` 可能 404）。
+>
+> 📌 **发版后记得清缓存**：`node src/tools/purge-cdn.cjs --ref latest`
+> （默认 ref 是 `main`，更新通道走的是 `latest` ⇒ 要显式传 `--ref latest`），
+> 否则边缘可能还指着上一个 tag。
 
 ## 发版步骤
 
