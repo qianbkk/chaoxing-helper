@@ -36,7 +36,9 @@ const panelHtml = pmVar ? pmVar[1] : '';
 
 // =============================================================================
 section('1) 版本与构建输入');
-t('@version 为 1.13.2-AI', src.includes('// @version      1.13.2-AI'), true);
+// v1.13.3 起不再钉死具体版本号（发版不该要求改测试文件）—— 断言「不低于 1.13.2-AI」
+t('@version 不低于 1.13.2-AI',
+    (src.match(/@version\s+(\d+)\.(\d+)\.(\d+)/) || []).slice(1).join('.').localeCompare('1.13.2', undefined, { numeric: true }) >= 0, true);
 ['settings.v1.13.2.js', 'panel.v1.13.2.html'].forEach(f =>
     t('构建输入存在：src/modules/' + f, fs.existsSync(path.join(root, 'src', 'modules', f)), true));
 t('补丁脚本存在：src/patches/patch-v1.13.2.ps1', fs.existsSync(path.join(root, 'src', 'patches', 'patch-v1.13.2.ps1')), true);

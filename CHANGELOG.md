@@ -137,6 +137,79 @@
 
 ---
 
+## v1.13.3-AI —— 2026-12-21 · 市场发布准备（脚本猫 + Greasy Fork）·（**⚠️ 尚未打 tag / 未发 Release**）
+
+**背景（用户原话）**
+
+> 「市场页可以发布你帮我处理吧，检测可以做，做常备的必要检测以及部分可以在设置里选择调整开关的检测」
+
+**这一版改了什么（只动元数据，一行运行时逻辑都没改）**
+
+1. **@icon 换成自制图标**
+   - 原来借用的是**超星自己的** favicon：`http://pan-yz.chaoxing.com/favicon.ico`（别人的资产 + 明文 http）；
+   - 现在用本仓库自制的 `src/assets/icon.png`（256×256 PNG，深蓝圆角底 + 播放三角 + AI 绿点，
+     全部几何图形自绘，不依赖任何外部素材）：
+     `https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@latest/src/assets/icon.png`。
+2. **@namespace 从 `unrival` 改成 `https://github.com/qianbkk/chaoxing-helper`**
+   - 起因：Greasy Fork 的 namespace 必须**唯一**，而上游脚本也用 `unrival` ⇒ 同名同 namespace 会被判重复；
+     GF 还要求 namespace 是 URL。
+   - ⚠️ **老用户不受影响**，两条保证：
+     **① 配置不丢**（GM 存储由 `@storageName unrivalxxt` 决定，这一行**不动**）；
+     **② 自动更新照旧**（脚本管理器按 `@updateURL` 拉字节，与 namespace 无关）。
+3. **补 @supportURL**（`.../issues`）—— 两个市场都会显示它，用户有地方提问题。
+4. **@description 重写 + 英文本地化**（`@name:en` / `@description:en`）
+   - 中文压缩到 160 字以内（GF 描述框有长度上限），卖点前置：
+     免费题库多源打分 → AI 降级 → 字体自解密 → **完全免费开源 / 无广告 / 不上传数据 / Key 只存本机**；
+   - ⚠️ 描述里**不许出现未实现的能力**（填空题、简答题、图片题、自动交卷、手机端、多平台），
+     由 `tests/v133-module.test.js` 逐词断言。
+5. **@match 一条都没动**（⚠️ 更正我自己在对话里的一个说法）
+   - 我一度打算删掉 `*://*.ac.cn/*`（说它是「上游遗留、无依据」）。
+     查证后**证据不足** —— 无法证明 ac.cn 上的页面不是超星学习通，
+     删错会让用那个域名的学校**直接失效** ⇒ 宁可不删。
+   - 每条 @match 的来源与验证状态写进 [docs/安装与自动更新.md](docs/安装与自动更新.md) §6，
+     **有真机证据再收窄，不靠猜**。
+   - 竞品的 @match 实测对照：C8（DaRin，249★）**只有** `*.chaoxing.com`；
+     C6（#8922，我们上游的二次开发）**与我们一模一样**（含 `*.edu.cn`）；
+     C10 额外含 `xuexitong.com`。⇒ 宽泛 `*.edu.cn` 是**上游继承**而非乱写，
+     而且我们的接口固定在 `mooc1-api.chaoxing.com` ⇒ 确实存在「页面在学校自有域名、接口在超星域」
+     的部署方式，**一刀切收窄会让这部分学校直接失效**。
+
+**没改的东西（零运行时改动，有测试钉住）**
+
+- **一个 GM 键都不改、不新增**；**一个控件 id 都不改**；**一个字节的运行时逻辑都不改**
+  —— `tests/v133-module.test.js` 的最强证据是：**去掉元数据块后，产物与 v1.13.2 逐字相同**。
+- **@match 全部保留**（见上）。
+
+**怎么验证的**
+
+| 项目 | 结果 |
+|---|---|
+| 全量回归 | **28 套 / 2039 项断言全绿**（v1.13.2 是 27 套 / 1997 项；新增 `tests/v133-module.test.js` 42 项） |
+| 产物语法 | `node --check` 正式版 + 调试变体均通过 |
+| 零运行时改动 | 去掉元数据块后与 `build/chaoxing-helper.v1.13.2.js` **逐字相同**（测试自动比对） |
+| 元数据体检 | 上市场必需字段齐（name/namespace/author/license/homepage/supportURL/icon/name:en/description:en）；溯源三件套 `@original-script`/`@original-author`/`@original-license` 都在 |
+| 描述红线 | 10 个不该出现的词逐词断言（填空/简答/主观题/图片题/自动交卷/手机端/智慧树/知到/学银在线）全部不在 |
+| 图标 | `src/assets/icon.png` = 256×256，PNG magic bytes 校验通过 |
+| 产物字节 | 792,899 B → **793,638 B**（+739 B：元数据块变大） |
+| 产物 sha256 | `C398C5BE8CF51EF758E800DD028C1EF43F254ED6D4FB72C6E67FBF95AB248CF2` |
+| 元数据块 sha256 | `D3AD98B82EF433178CDD0237A0D1FADEE061BD1A42A3B225F0B90CE6BA33FBBA`（2,725 B） |
+
+**⚠️ 未验证**
+
+- **尚未打 tag / 未发 Release**（本轮只走完构建与全测）；
+- **尚未在脚本猫 / Greasy Fork 提交**（提交需要账号登录，材料见
+  [docs/市场发布.md](docs/市场发布.md)）；
+- **未在真实超星页真机复测**（沿用 v1.13.2 的状态）。
+
+---
+
+## v1.13.4-AI（规划中）—— 防检测与稳健性
+
+规格已写完、**尚未实施**：见 [docs/防检测与稳健性设计.md](docs/防检测与稳健性设计.md)
+（A 档稳健性常备项 5 条 + B 档拟人化开关 5 项，默认全关）。
+
+---
+
 ## v1.13.1-AI —— 2026-12-20 · 设置页独立成浏览器页面 + 「考试端」改名「考试」（**tag v1.13.1 已推送 · GitHub Release 已创建**）
 **背景（用户原话）**
 
