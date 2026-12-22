@@ -162,7 +162,7 @@ const CFG_KEYS = [
 ];
 CFG_KEYS.forEach(k => t('设置项 ' + k + ' 有 data-cfg-key', panelHtml.includes('data-cfg-key="' + k + '"'), true));
 // v1.13.4：27 → 32（新增 5 个风控开关，默认全关；旧 27 个 key 逐字未变，上面的逐条断言盯着）
-t('data-cfg-key 一共 36 个（v1.15.0：+aiTimeout +examSource +examSourceFail +examSourceBreak）', countOf(panelHtml, 'data-cfg-key="'), 36);
+t('data-cfg-key 一共 36 个（v1.14.1：+aiTimeout +examSource +examSourceFail +examSourceBreak）', countOf(panelHtml, 'data-cfg-key="'), 36);
 
 // 4.5 8 个分组都要有 data-cfg-group
 const GROUPS = ['play', 'bank', 'ai', 'quiz', 'live', 'read', 'exam', 'dev'];

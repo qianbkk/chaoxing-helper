@@ -1,5 +1,5 @@
 // =============================================================================
-// tests/v150-module.test.js —— v1.15.0 专项断言
+// tests/v141-module.test.js —— v1.14.1 专项断言
 //
 // 【这一版测什么（全部来自用户实测反馈）】
 //   ① 版本与构建输入；
@@ -36,12 +36,12 @@ function section(s) { console.log('\n=== ' + s + ' ==='); }
 
 // =============================================================================
 section('1) 版本与构建输入');
-t('@version 不低于 1.15.0', cmpVersion(versionOf(src), [1, 15, 0]) >= 0, true);
-t('@version 当前值', /@version\s+(\S+)/.exec(src)[1], '1.15.0-AI');
-['src/modules/aichain.v1.15.0.js', 'src/modules/examsettings.v1.15.0.js',
-    'src/modules/exampanel.v1.15.0.js', 'src/modules/exam.v1.15.0.js',
-    'src/modules/settings.v1.15.0.js', 'src/modules/cfg.v1.15.0.js',
-    'src/modules/panel.v1.15.0.html', 'src/patches/patch-v1.15.0.ps1'].forEach(f =>
+t('@version 不低于 1.14.1', cmpVersion(versionOf(src), [1, 14, 1]) >= 0, true);
+t('@version 当前值', /@version\s+(\S+)/.exec(src)[1], '1.14.1-AI');
+['src/modules/aichain.v1.14.1.js', 'src/modules/examsettings.v1.14.1.js',
+    'src/modules/exampanel.v1.14.1.js', 'src/modules/exam.v1.14.1.js',
+    'src/modules/settings.v1.14.1.js', 'src/modules/cfg.v1.14.1.js',
+    'src/modules/panel.v1.14.1.html', 'src/patches/patch-v1.14.1.ps1'].forEach(f =>
     t('构建输入存在：' + f, fs.existsSync(path.join(root, f.replace(/\//g, path.sep))), true));
 
 const chainCode = sliceModule(src, 'AI 链');
@@ -54,7 +54,7 @@ const settingsCode = sliceModule(src, '设置中心');
 // =============================================================================
 section('2) AI 链层：多套供应商按顺序试、每家独立熔断');
 // —— 纯逻辑单测：塞进沙箱，用假 GM / 假 sessionStorage 喂它 ——
-const chainSrc = fs.readFileSync(path.join(root, 'src', 'modules', 'aichain.v1.15.0.js'), 'utf8');
+const chainSrc = fs.readFileSync(path.join(root, 'src', 'modules', 'aichain.v1.14.1.js'), 'utf8');
 function makeSession(initial) {
     const m = Object.assign({}, initial || {});
     return {
@@ -129,7 +129,7 @@ t('超过窗口 ⇒ 自动恢复', pure.isTripped(st, 'p1', 1000000 + 31 * 60 * 
 
 // =============================================================================
 section('3) 考场临时设置：必须落盘（考试页每翻一题就整页刷新）');
-const setSrc = fs.readFileSync(path.join(root, 'src', 'modules', 'examsettings.v1.15.0.js'), 'utf8');
+const setSrc = fs.readFileSync(path.join(root, 'src', 'modules', 'examsettings.v1.14.1.js'), 'utf8');
 const sharedSession = makeSession();
 const gmB = {};
 function makeSetSandbox(session) {

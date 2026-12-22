@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name          超星学习通小助手（AI 版）
 // @namespace    https://github.com/qianbkk/chaoxing-helper
-// @version      1.15.0-AI
+// @version      1.14.1-AI
 // @description  超星学习通小助手（AI 版）：自动刷视频/文档，自动做章节测验与作业。章节测验先用免费题库作答（多源并发 + 打分匹配），查不到再自动降级到 AI（任何 OpenAI 兼容接口）；超星加密字体自动解密，题干与选项都能正常识别。完全免费开源：无广告、无挖矿、不上传任何数据，API Key 只存在你自己的浏览器里。全部设置在本页浮层，改完即生效。
 // @name:en      Chaoxing Learning Assistant (AI Edition)
 // @description:en  Auto-play videos/documents and auto-answer chapter quizzes and assignments on Chaoxing. Quizzes are answered by free question banks first (multi-source with similarity scoring) and fall back to AI (any OpenAI-compatible endpoint); Chaoxing encrypted fonts are decoded automatically. Free and open source: no ads, no mining, nothing is uploaded, and your API key never leaves your browser. Every setting lives in an in-page panel and applies instantly.
@@ -3687,23 +3687,23 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
 })();
 //==================== v1.13.9 考试状态（纯逻辑）结束 ====================
 
-//==================== v1.15.0 考场临时设置（schema 驱动）开始 ====================
+//==================== v1.14.1 考场临时设置（schema 驱动）开始 ====================
 /* 【这个文件是什么】
  *   考场上那个「设置」抽屉里的**全部内容**，也是它的**唯一定义处**。
  *   面板按 SCHEMA 自动渲染（不再在 HTML 字符串里手写 checkbox），
  *   于是「界面上有什么」「逻辑里认什么」永远是同一份，不会对不上。
  *
- * 【v1.15.0 改了什么（都是用户实测反馈）】
+ * 【v1.14.1 改了什么（都是用户实测反馈）】
  *   ① **临时设置必须落盘**（sessionStorage，按考试身份存）。
  *      起因：考试答题页**每翻一题就整页刷新** ⇒ 内存里的临时设置每次刷新就没了
  *      ⇒ 「考场上改了设置，改完没效果、还跳回原来的」。
  *   ② **「连着失败几次就跳过」改成「单个 AI」**（默认 2 次）。
  *      v1.14.0 的语义是「AI 这个来源整体跳过」，用户要的是
  *      「**这家** AI 连着失败几次就跳过**这一家**，换下一家」——
- *      这正是 v1.15.0 新增的「AI 链」（见 aichain 模块）。
+ *      这正是 v1.14.1 新增的「AI 链」（见 aichain 模块）。
  *   ③ **默认值改好了**：失败次数默认 2（v1.14.0 是 0 = 永不跳过，等于没做）。
  *
- * 【设计原则：一套开关，两个入口】（v1.14.0 定型，v1.15.0 保留）
+ * 【设计原则：一套开关，两个入口】（v1.14.0 定型，v1.14.1 保留）
  *   · **设置中心** = 全局默认（刷课、章节测验/作业、考试都吃这一份）；
  *   · **考场面板** = 本次考试的**临时覆盖**（只对这一场生效，不写回全局）。
  *   ⇒ 不是「两边各有一份独立开关」（那样必然对不上、也容易互相打架），
@@ -3827,7 +3827,7 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
     ];
 
     /* ---------- 临时设置（override） ----------
-     *   v1.15.0：**必须落盘**（sessionStorage），不能再只放内存。
+     *   v1.14.1：**必须落盘**（sessionStorage），不能再只放内存。
      *   起因（用户实测）：考试答题页**每翻一题就整页刷新**，脚本被重新注入
      *   ⇒ 放在内存里的 overrides 每次刷新就没了 ⇒ 现象是
      *   「考场上改了设置，改完没效果、面板上的值还跳回原来的」。
@@ -3936,10 +3936,10 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
         isOverridden: function (key) {
             return has(key);
         },
-        /* v1.15.0：考试身份（换场 ⇒ 临时设置重置） */
+        /* v1.14.1：考试身份（换场 ⇒ 临时设置重置） */
         setScope: setScope,
         scope: function () { return scope; },
-        /* v1.15.0：面板要用「当前生效值」回填控件（原来控件永远是默认值，
+        /* v1.14.1：面板要用「当前生效值」回填控件（原来控件永远是默认值，
            用户改完看到「跳回原来的」，以为没生效）。 */
         effectiveOf: function (key) {
             return this.effective(key);
@@ -3994,7 +3994,7 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
         globalThis.unrivalExamSettings = api;
     }
 })();
-//==================== v1.15.0 考场临时设置（schema 驱动）结束 ====================
+//==================== v1.14.1 考场临时设置（schema 驱动）结束 ====================
 
 //==================== v1.14.0 考试速览（纯逻辑）开始 ====================
 /* 【这个文件是什么】
@@ -4380,7 +4380,7 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
 })();
 //==================== v1.14.0 答题来源策略（纯逻辑）结束 ====================
 
-//==================== v1.15.0 AI 链（纯逻辑）开始 ====================
+//==================== v1.14.1 AI 链（纯逻辑）开始 ====================
 /* 【这个文件是什么】
  *   管「一题问到 AI 时，先问哪一家、这家不行就换下一家、哪家连着失败就不用了」。
  *   链 = 设置中心里那几套供应商**按列表顺序**排成的队列。
@@ -4671,9 +4671,9 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
         module.exports = api;
     }
 })();
-//==================== v1.15.0 AI 链（纯逻辑）结束 ====================
+//==================== v1.14.1 AI 链（纯逻辑）结束 ====================
 
-//==================== v1.15.0 考场面板（UI 层）开始 ====================
+//==================== v1.14.1 考场面板（UI 层）开始 ====================
 /* 【这个文件是什么】
  *   考试页上那个浮动面板的**全部界面逻辑**：长什么样、点一下干什么、
  *   拖到哪、日志怎么显示。它**不认识考试**，只认识「按钮点了要回调谁」。
@@ -4688,18 +4688,18 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
  *   ⇒ 面板里**不允许**出现任何业务判断（什么「自动作答没开就别开始」之类），
  *     那是业务层的活；面板只负责把状态显示对、把点击转出去。
  *
- * 【界面为什么长这样（v1.15.0 再改一轮）】
+ * 【界面为什么长这样（v1.14.1 再改一轮）】
  *   · v1.13.9 起：**一个主按钮**（开始 / 暂停 / 继续，同一时刻只显示一个）；
  *   · v1.14.0：**本场考试速览**（几行短句，来自 examinfo 层）——
  *     用户要的是「进考试之前就知道这场有没有人脸、能不能提前交卷」，
- *     不是一大坨 class 名；**v1.15.0 起只在进考试之前显示，进到答题页自动收起**；
+ *     不是一大坨 class 名；**v1.14.1 起只在进考试之前显示，进到答题页自动收起**；
  *   · v1.14.0：日志默认只留最近 **3 条**、日志区更矮
  *     （用户原话：「日志显示依旧非常非常大，完全看不到有用的信息」）；
  *   · v1.14.0：**原始探针结果不再直接铺在面板里** ——
  *     挪到一个默认收起的「原始探针结果」块里，要看再点开、复制走。
- *   · v1.15.0：**新增「当前状态」一行**（第几题 / 正在问哪一家）——
+ *   · v1.14.1：**新增「当前状态」一行**（第几题 / 正在问哪一家）——
  *     用户原话：「你要显示给用户看明确当前状态的东西」。
- *   · v1.15.0：**设置控件的初值 = 当前生效值**
+ *   · v1.14.1：**设置控件的初值 = 当前生效值**
  *     （原来渲染完一个值都不填 ⇒ 用户看到的是默认值，
  *       改完又变回默认值 ⇒ 「改了没效果、立马跳回原来」）。
  *   · 设置区按 schema 自动渲染（来自 examsettings 模块）：
@@ -4791,7 +4791,7 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
                     '<span id="unrivalExamDragTip" style="margin-left:auto;font-weight:400;color:#9aa6b3;font-size:11px">可拖动</span>';
 
                 /* 状态区：状态一句话 + 当前状态一行 + 提示 + 进度
-                   v1.15.0：加「当前状态」一行（用户原话：「你要显示给用户看明确当前状态的东西」）——
+                   v1.14.1：加「当前状态」一行（用户原话：「你要显示给用户看明确当前状态的东西」）——
                    状态行回答「现在到哪了」，日志行回答「刚刚发生了什么」，两者分工。 */
                 var st = doc.createElement('div');
                 st.id = 'unrivalExamStateBox';
@@ -4935,7 +4935,7 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
                     (function (item) {
                         var node = el(ctrlId(item.key));
                         if (!node) return;
-                        /* v1.15.0：控件初值 = **当前生效值**。
+                        /* v1.14.1：控件初值 = **当前生效值**。
                          *   v1.14.0 渲染完控件**一个值都不填** ⇒ 复选框永远是未勾、
                          *   下拉永远是第一项、数字框永远是空的 ⇒
                          *   用户看到的是「默认值」，改完又变回「默认值」，
@@ -5053,7 +5053,7 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
                 if (node) node.innerHTML = String(txt || '');
             } catch (e) { }
         },
-        /* v1.15.0：**当前状态**（第几题 / 正在问哪一家） */
+        /* v1.14.1：**当前状态**（第几题 / 正在问哪一家） */
         setDetail: function (txt) {
             try {
                 var node = el('unrivalExamDetail');
@@ -5221,10 +5221,10 @@ Typr.U={shape:function(t,e,r){for(var s=function(t,e,r,s){var n=e[r],a=e[r+1],h=
         globalThis.unrivalExamPanel = panel;
     }
 })();
-//==================== v1.15.0 考场面板（UI 层）结束 ====================
+//==================== v1.14.1 考场面板（UI 层）结束 ====================
 
-//==================== v1.15.0 考试端（AI 链 + 当前状态 + 速览只进考前）开始 ====================
-// 【v1.15.0 为什么做 —— 用户实测 v1.14.0 后提了五条】
+//==================== v1.14.1 考试端（AI 链 + 当前状态 + 速览只进考前）开始 ====================
+// 【v1.14.1 为什么做 —— 用户实测 v1.14.0 后提了五条】
 //   ① 「我第一个 AI 失败之后，他不会用第二个 AI 直接就跳过了」
 //      根因：v1.14.0 的来源只有「题库 / AI」两个，而 AI 内部**只有一套**
 //      （aiState = 当前生效那家）⇒ 第一家超时 ⇒ 没有第二家可试 ⇒ 整题没答上。
@@ -5785,7 +5785,7 @@ var examDom = {
         this.examAiTextAsk(q, editors.length, write);
     },
     //===== AI 作答（填空 / 简答：返回文本答案数组）=====
-    //  v1.15.0：**按链试** —— 第一家失败就换下一家（用户实测的核心诉求）。
+    //  v1.14.1：**按链试** —— 第一家失败就换下一家（用户实测的核心诉求）。
     examAiTextAsk: function (q, count, cb) {
         var self = this;
         this.examAiRunChain(function (p, done) {
@@ -6402,7 +6402,7 @@ var examDom = {
             return (isNaN(n) || n < 0) ? 0 : n;
         } catch (e) { return 0; }
     },
-    //===== v1.15.0：AI 链的熔断也**按考试分桶** =====
+    //===== v1.14.1：AI 链的熔断也**按考试分桶** =====
     //  用户要的是「本场考试就都跳过这一家」⇒ 换一场考试重新计数。
     chainScope: function () {
         try {
@@ -6451,7 +6451,7 @@ var examDom = {
         } catch (e) { }
         return d > 0 ? d : 0;
     },
-    //===== v1.15.0：AI 链（多套供应商按顺序试，一家不行换下一家）=====
+    //===== v1.14.1：AI 链（多套供应商按顺序试，一家不行换下一家）=====
     //  用户实测原话：「我第一个 AI 失败之后，他不会用第二个 AI 直接就跳过了」
     //  ⇒ v1.14.0 的「来源」只有题库与 AI 两个，而 AI 内部**只有一套**
     //    （aiState = 当前生效那家）⇒ 第一家超时 ⇒ 没有第二家可试 ⇒ 整题没答上。
@@ -6468,7 +6468,7 @@ var examDom = {
                 if (c && c.length) return c;
             }
         } catch (e) { }
-        /* v1.15.0：**没有链层（或链上是空的）时退回当前那套**（aiState）——
+        /* v1.14.1：**没有链层（或链上是空的）时退回当前那套**（aiState）——
            · 老的「只配了一套 AI」的用法照旧能作答；
            · 业务层不硬依赖链层（链层只是多套时的增强）。 */
         try {
@@ -6548,7 +6548,7 @@ var examDom = {
         };
         next();
     },
-    //===== AI 作答（选择题；v1.15.0 按链试）=====
+    //===== AI 作答（选择题；v1.14.1 按链试）=====
     examAiAsk: function (q, cb) {
         var self = this;
         this.examAiRunChain(function (p, done) {
@@ -6761,7 +6761,7 @@ var examDom = {
                 return;
             }
             var q = qs[i++];
-            /* v1.15.0：日志改成「**人话 + 明确的当前状态**」——
+            /* v1.14.1：日志改成「**人话 + 明确的当前状态**」——
                用户原话：「日志还是不太好用…你要显示给用户看明确当前状态的东西」。
                · 每条只说**发生了什么**（谁答的 / 谁挂了 / 换成谁了）；
                · **不再把题干原文塞进日志**（题干又长又占地方，真正要的是状态）；
@@ -6783,7 +6783,7 @@ var examDom = {
                     if (good) ok++;
                     self.log(qtag + (good ? ('已答（' + src + '）') : ('没答上（' + (reason || src || '未知原因') + '）')),
                         good ? 'green' : 'orange');
-                    /* v1.15.0：「当前状态」那一行跟着结果走（别停在「正在问 X 家」） */
+                    /* v1.14.1：「当前状态」那一行跟着结果走（别停在「正在问 X 家」） */
                     try { self.setDetail(qtag + (good ? ('已答（' + src + '）') : '没答上')); } catch (e9b) { }
                     /* v1.14.0：考试端也吃「随机抖动 + 每题间隔」 */
                     setTimeout(step, 1200 + self.examExtraDelay());
@@ -7118,7 +7118,7 @@ var examDom = {
         setState: function (t, s) { try { var p = this._p(); if (p) p.setState(t, s); } catch (e) { } },
         setHint: function (t) { try { var p = this._p(); if (p) p.setHint(t); } catch (e) { } },
         setProgress: function (n) { try { var p = this._p(); if (p) p.setProgress(n); } catch (e) { } },
-        /* v1.15.0：**当前状态**那一行（正在问哪一家 / 第几题） */
+        /* v1.14.1：**当前状态**那一行（正在问哪一家 / 第几题） */
         setDetail: function (t) { try { var p = this._p(); if (p) p.setDetail(t); } catch (e) { } },
         /* v1.14.0：本场考试速览（几行短句） */
         setBrief: function (list) { try { var p = this._p(); if (p) p.setBrief(list); } catch (e) { } },
@@ -7152,15 +7152,15 @@ var examDom = {
         this.panel.init();
         /* v1.14.0：来源策略按「这场考试」分桶（换场 ⇒ 失败计数清零） */
         try { this.sourceScope(); } catch (e7b) { }
-        /* v1.15.0：AI 链的熔断也按考试分桶（换场 ⇒ 重新计数） */
+        /* v1.14.1：AI 链的熔断也按考试分桶（换场 ⇒ 重新计数） */
         try { this.chainScope(); } catch (e7d) { }
-        /* v1.15.0：临时设置按**考试身份**落盘（考试答题页每翻一题就整页刷新，
+        /* v1.14.1：临时设置按**考试身份**落盘（考试答题页每翻一题就整页刷新，
            只放内存的话刷新一次就没了 ⇒ 用户改了设置却说「没效果、跳回原来的」）。 */
         try {
             var st2 = examSettings();
             if (st2 && st2.setScope) st2.setScope(this.examIdentity());
         } catch (e7c) { }
-        /* v1.15.0：**本场考试速览只在「进考试之前」显示** ——
+        /* v1.14.1：**本场考试速览只在「进考试之前」显示** ——
            用户原话：「进考试前抓那个五个考试速览，进考试里面就可以收起来了，不用一直显示」。
            进到答题页以后那几条规矩已经看过了，继续占着地方就是噪音。 */
         try {
@@ -7257,7 +7257,7 @@ var examDom = {
         try {
             var ord = this.sourceOrder() === 'ai' ? '先问 AI，再查题库' : '先查题库，再问 AI';
             this.log('答题来源：' + ord, 'gray');
-            /* v1.15.0：把 AI 链摊开给用户看（哪几家、按什么顺序） */
+            /* v1.14.1：把 AI 链摊开给用户看（哪几家、按什么顺序） */
             var chain = this.aiChain();
             if (chain.length) {
                 var names = [];
@@ -7342,7 +7342,7 @@ var examDom = {
             this.panel.setState(txt, this._state);
         } catch (e) { }
     },
-    //===== v1.15.0：**当前状态**那一行 =====
+    //===== v1.14.1：**当前状态**那一行 =====
     //  用户原话：「你要显示给用户看明确当前状态的东西」——
     //  状态行回答「现在到哪了」，日志行回答「刚刚发生了什么」，两者分工。
     setDetail: function (txt) {
@@ -7459,11 +7459,11 @@ var examDom = {
 //   · 仍然**只作答、不自动交卷**；三个只读页仍然不识别；探针仍然只读；
 //     「下一步」仍然不点；「强制重答」开关仍然默认关。
 //
-//==================== v1.15.0 考试端（AI 链 + 当前状态 + 速览只进考前）结束 ====================
+//==================== v1.14.1 考试端（AI 链 + 当前状态 + 速览只进考前）结束 ====================
 
     //==================== v1.13.1 统一配置存储（设置与取值的唯一真相源）====================
-//==================== v1.15.0 统一配置存储开始 ====================
-/* v1.15.0：把「答题来源顺序 + 失败熔断」补到设置中心（全局默认）。
+//==================== v1.14.1 统一配置存储开始 ====================
+/* v1.14.1：把「答题来源顺序 + 失败熔断」补到设置中心（全局默认）。
  *   v1.14.0 只把它们做成了「考场临时设置」，设置中心里**一行都没有**
  *   ⇒ 承诺过的「一套开关，两个入口」其实只做了一半：
  *      考场上能临时改，但**上面没有默认值可改**。
@@ -7637,7 +7637,7 @@ var cfgStore = (function () {
             key: 'aiTimeout', gm: 'unrivalAiTimeout', id: 'unrivalAiTimeout',
             type: 'number', def: 30, store: 'num', min: 5, max: 300, step: 5,
             group: 'ai', saver: 'saveAiButton', label: '单次请求超时', unit: ' 秒',
-            desc: '问一家 AI 等多久算超时（超时就换下一家）。**v1.15.0 起**：供应商可以配多套，按顺序当「链」用，一家不行自动换下一家；这一项是链上每一家的默认等待上限。'
+            desc: '问一家 AI 等多久算超时（超时就换下一家）。**v1.14.1 起**：供应商可以配多套，按顺序当「链」用，一家不行自动换下一家；这一项是链上每一家的默认等待上限。'
         },
         {
             key: 'aiFallback', gm: 'unrivalAiFallback', id: 'unrivalAiFallback', type: 'enum', def: 'keep',
@@ -7695,7 +7695,7 @@ var cfgStore = (function () {
             group: 'exam', saver: 'saveExButton', label: '网页考试页强制启用复制粘贴',
             desc: '解除网页考试页的复制/粘贴/右键限制，方便把题干复制出来搜题。**不影响脚本自动作答**（脚本是直接写答案域、点选项，不走粘贴通道）。'
         },
-        /* ===== v1.15.0：答题来源顺序 + 失败熔断的**全局默认** =====
+        /* ===== v1.14.1：答题来源顺序 + 失败熔断的**全局默认** =====
          * v1.14.0 只把它们做成了「考场临时设置」，设置中心里没有对应的行
          * ⇒ 「一套开关，两个入口」只做了一半（上面没有默认值可改）。
          * 现在补齐：这里改的是**以后每场考试**的默认值；
@@ -7991,11 +7991,11 @@ var cfgStore = (function () {
         watchRemoteChanges: watchRemoteChanges
     };
 })();
-//==================== v1.15.0 统一配置存储结束 ====================
+//==================== v1.14.1 统一配置存储结束 ====================
 
 //==================== v1.13.1 设置中心（独立的设置页面）====================
-//==================== v1.15.0 设置中心开始 ====================
-/* v1.15.0：**真锁住宿主页的滚动**（用户反馈 v1.14.0 之后「还是会往上动」）。
+//==================== v1.14.1 设置中心开始 ====================
+/* v1.14.1：**真锁住宿主页的滚动**（用户反馈 v1.14.0 之后「还是会往上动」）。
  *
  * 【用户原话】
  *   「设置里面设置那个页面，我滑到靠下部分的地方，还是会往上动」
@@ -8009,7 +8009,7 @@ var cfgStore = (function () {
  *      ⇒ 浮层不再钉在视口上，而是**跟着页面一起动**
  *      ⇒ 用户往下滑，浮层却「往上动」。
  *
- * 【v1.15.0 的做法】
+ * 【v1.14.1 的做法】
  *   ① 锁**最上层文档**（window.top）的 html/body 滚动（同源才碰，跨域跳过）；
  *   ② body 上标准滚动锁（position:fixed + 负 top + width:100%）
  *      —— 连「transform 祖先导致 fixed 失效」这种情况也一并按住；
@@ -8253,7 +8253,7 @@ var settingsCenter = (function () {
         for (var i = 0; i < arr.length; i++) {
             var op = D().createElement('option');
             op.value = String(arr[i].id);
-            /* v1.15.0：列表顺序 = **链的顺序**（第一家先试）⇒ 把顺序写进选项里，
+            /* v1.14.1：列表顺序 = **链的顺序**（第一家先试）⇒ 把顺序写进选项里，
                用户一眼能看出「谁先谁后」，不用猜。 */
             var tag = (i + 1) + '. ' + String(arr[i].name || ('供应商 ' + (i + 1)));
             if (arr[i].enabled === false) tag += '（已停用）';
@@ -8275,7 +8275,7 @@ var settingsCenter = (function () {
         var on = 0;
         for (var i = 0; i < arr.length; i++) { if (arr[i].enabled !== false) on++; }
         var pfx = n ? ('当前供应商「' + n + '」：') : '';
-        /* v1.15.0：把「链上有几家可用」直接写出来（用户最关心的是还有没有备用） */
+        /* v1.14.1：把「链上有几家可用」直接写出来（用户最关心的是还有没有备用） */
         var chainTxt = (arr.length > 1) ? ('　链上共 ' + on + ' 家可用（按顺序试）') : '';
         st.innerHTML = (b && m && k)
             ? (pfx + '已配置：' + m + ' @ ' + b + chainTxt)
@@ -8303,7 +8303,7 @@ var settingsCenter = (function () {
         setVal('unrivalAiBaseUrl', b);
         setVal('unrivalAiModel', m);
         setVal('unrivalAiKey', k);
-        /* v1.15.0：「这一套启用」复选框（停用的不参与链） */
+        /* v1.14.1：「这一套启用」复选框（停用的不参与链） */
         try {
             var en = D().getElementById('unrivalAiProviderEnabled');
             if (en) en.checked = hit ? (hit.enabled !== false) : true;
@@ -8334,7 +8334,7 @@ var settingsCenter = (function () {
         hit.baseUrl = elVal('unrivalAiBaseUrl');
         hit.model = elVal('unrivalAiModel');
         hit.key = elVal('unrivalAiKey');
-        /* v1.15.0：停用的供应商不参与链（enabled:false ⇒ 链层直接跳过它） */
+        /* v1.14.1：停用的供应商不参与链（enabled:false ⇒ 链层直接跳过它） */
         try {
             var en = D().getElementById('unrivalAiProviderEnabled');
             hit.enabled = en ? !!en.checked : true;
@@ -8350,7 +8350,7 @@ var settingsCenter = (function () {
         return hit;
     }
 
-    /* ================= v1.15.0：AI 供应商链（预设 / 拉模型 / 上下移） ================= */
+    /* ================= v1.14.1：AI 供应商链（预设 / 拉模型 / 上下移） ================= */
     /* 【为什么要做这些】
      *   用户原话：「你这个填模型的地方设置…认真研究一下一些模型网关，
      *     比如说 CC switch、CPA、magpie…接入模型的时候精简高效一点，
@@ -8603,7 +8603,7 @@ var settingsCenter = (function () {
         try { return (new Date()).getTime(); } catch (e) { return 0; }
     }
 
-    /* v1.15.0：手势窗口从 260ms 放宽到 700ms。
+    /* v1.14.1：手势窗口从 260ms 放宽到 700ms。
      *   为什么：用户的滚动**不是瞬时的** —— 触控板惯性滚动、页面卡顿、
      *   平滑滚动动画，都会让「最后一个 wheel 事件」与「scroll 事件」拉开几百毫秒。
      *   窗口太窄 ⇒ 用户自己往上滚的时候，被守卫当成「宿主页抢滚动」而还原
@@ -8938,12 +8938,12 @@ var settingsCenter = (function () {
      *   一旦背后的页面被滚动/被抢滚动，用户就会觉得「设置页自己往上跑」。
      *   ⇒ 打开时把 html/body 的滚动锁掉，关闭时原样还原。
      *
-     *   ⚠️ v1.15.0：**光锁本页不够**（用户反馈「还是会往上动」，实测复现了）：
+     *   ⚠️ v1.14.1：**光锁本页不够**（用户反馈「还是会往上动」，实测复现了）：
      *   · 超星课程页的内容常常在 **iframe** 里 ⇒ 锁住本页的 body，
      *     父页面照样能滚 ⇒ 整个 iframe（连同里面的浮层）跟着往上跑；
      *   · 宿主页若给祖先加了 「transform」，「position:fixed」 就不再相对视口
      *     ⇒ 浮层会**跟着页面一起动**（看着就是「往下滑它自己往上滑」）。
-     *   ⇒ v1.15.0 改成**真锁**：
+     *   ⇒ v1.14.1 改成**真锁**：
      *     ① 锁**最上层文档**（window.top）的 html/body 滚动（同源才碰，跨域就跳过）；
      *     ② 给 body 上 「position:fixed」 + 负 top（标准滚动锁写法），
      *        连「transform 祖先」这种 fixed 失效的情况也一并按住；
@@ -9247,7 +9247,7 @@ var settingsCenter = (function () {
         dirtyCount: dirtyCount
     };
 })();
-//==================== v1.15.0 设置中心结束 ====================
+//==================== v1.14.1 设置中心结束 ====================
 
 
 
@@ -10129,7 +10129,7 @@ var UNRIVAL_PANEL_HTML = `
          </div>
         </div>
 
-        <!-- v1.15.0：答题来源顺序与失败熔断的**全局默认** ——
+        <!-- v1.14.1：答题来源顺序与失败熔断的**全局默认** ——
              v1.14.0 只把它们做成了「考场临时设置」，设置中心里没有对应的行
              ⇒ 「一套开关，两个入口」只做了一半（上面没有默认值可改）。
              现在补齐：考场里临时改只对这一场生效，这里改的是**以后每场**的默认值。 -->

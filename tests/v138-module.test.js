@@ -57,7 +57,7 @@ function fnSrc(code, header) {
 // =============================================================================
 section('1) 版本与构建输入');
 t('@version 不低于 1.13.8', cmpVersion(versionOf(src), [1, 13, 8]) >= 0, true);
-t('@version 当前值', /@version\s+(\S+)/.exec(src)[1], '1.15.0-AI');
+t('@version 当前值', /@version\s+(\S+)/.exec(src)[1], '1.14.1-AI');
 ['src/modules/settings.v1.13.8.js', 'src/modules/panel.v1.13.8.html', 'src/modules/exam.v1.13.8.js',
     'src/patches/patch-v1.13.8.ps1'].forEach(f =>
     t('构建输入存在：' + f, fs.existsSync(path.join(root, f.replace(/\//g, path.sep))), true));

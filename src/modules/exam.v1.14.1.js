@@ -1,5 +1,5 @@
-//==================== v1.15.0 考试端（AI 链 + 当前状态 + 速览只进考前）开始 ====================
-// 【v1.15.0 为什么做 —— 用户实测 v1.14.0 后提了五条】
+//==================== v1.14.1 考试端（AI 链 + 当前状态 + 速览只进考前）开始 ====================
+// 【v1.14.1 为什么做 —— 用户实测 v1.14.0 后提了五条】
 //   ① 「我第一个 AI 失败之后，他不会用第二个 AI 直接就跳过了」
 //      根因：v1.14.0 的来源只有「题库 / AI」两个，而 AI 内部**只有一套**
 //      （aiState = 当前生效那家）⇒ 第一家超时 ⇒ 没有第二家可试 ⇒ 整题没答上。
@@ -560,7 +560,7 @@ var examDom = {
         this.examAiTextAsk(q, editors.length, write);
     },
     //===== AI 作答（填空 / 简答：返回文本答案数组）=====
-    //  v1.15.0：**按链试** —— 第一家失败就换下一家（用户实测的核心诉求）。
+    //  v1.14.1：**按链试** —— 第一家失败就换下一家（用户实测的核心诉求）。
     examAiTextAsk: function (q, count, cb) {
         var self = this;
         this.examAiRunChain(function (p, done) {
@@ -1177,7 +1177,7 @@ var examDom = {
             return (isNaN(n) || n < 0) ? 0 : n;
         } catch (e) { return 0; }
     },
-    //===== v1.15.0：AI 链的熔断也**按考试分桶** =====
+    //===== v1.14.1：AI 链的熔断也**按考试分桶** =====
     //  用户要的是「本场考试就都跳过这一家」⇒ 换一场考试重新计数。
     chainScope: function () {
         try {
@@ -1226,7 +1226,7 @@ var examDom = {
         } catch (e) { }
         return d > 0 ? d : 0;
     },
-    //===== v1.15.0：AI 链（多套供应商按顺序试，一家不行换下一家）=====
+    //===== v1.14.1：AI 链（多套供应商按顺序试，一家不行换下一家）=====
     //  用户实测原话：「我第一个 AI 失败之后，他不会用第二个 AI 直接就跳过了」
     //  ⇒ v1.14.0 的「来源」只有题库与 AI 两个，而 AI 内部**只有一套**
     //    （aiState = 当前生效那家）⇒ 第一家超时 ⇒ 没有第二家可试 ⇒ 整题没答上。
@@ -1243,7 +1243,7 @@ var examDom = {
                 if (c && c.length) return c;
             }
         } catch (e) { }
-        /* v1.15.0：**没有链层（或链上是空的）时退回当前那套**（aiState）——
+        /* v1.14.1：**没有链层（或链上是空的）时退回当前那套**（aiState）——
            · 老的「只配了一套 AI」的用法照旧能作答；
            · 业务层不硬依赖链层（链层只是多套时的增强）。 */
         try {
@@ -1323,7 +1323,7 @@ var examDom = {
         };
         next();
     },
-    //===== AI 作答（选择题；v1.15.0 按链试）=====
+    //===== AI 作答（选择题；v1.14.1 按链试）=====
     examAiAsk: function (q, cb) {
         var self = this;
         this.examAiRunChain(function (p, done) {
@@ -1536,7 +1536,7 @@ var examDom = {
                 return;
             }
             var q = qs[i++];
-            /* v1.15.0：日志改成「**人话 + 明确的当前状态**」——
+            /* v1.14.1：日志改成「**人话 + 明确的当前状态**」——
                用户原话：「日志还是不太好用…你要显示给用户看明确当前状态的东西」。
                · 每条只说**发生了什么**（谁答的 / 谁挂了 / 换成谁了）；
                · **不再把题干原文塞进日志**（题干又长又占地方，真正要的是状态）；
@@ -1558,7 +1558,7 @@ var examDom = {
                     if (good) ok++;
                     self.log(qtag + (good ? ('已答（' + src + '）') : ('没答上（' + (reason || src || '未知原因') + '）')),
                         good ? 'green' : 'orange');
-                    /* v1.15.0：「当前状态」那一行跟着结果走（别停在「正在问 X 家」） */
+                    /* v1.14.1：「当前状态」那一行跟着结果走（别停在「正在问 X 家」） */
                     try { self.setDetail(qtag + (good ? ('已答（' + src + '）') : '没答上')); } catch (e9b) { }
                     /* v1.14.0：考试端也吃「随机抖动 + 每题间隔」 */
                     setTimeout(step, 1200 + self.examExtraDelay());
@@ -1893,7 +1893,7 @@ var examDom = {
         setState: function (t, s) { try { var p = this._p(); if (p) p.setState(t, s); } catch (e) { } },
         setHint: function (t) { try { var p = this._p(); if (p) p.setHint(t); } catch (e) { } },
         setProgress: function (n) { try { var p = this._p(); if (p) p.setProgress(n); } catch (e) { } },
-        /* v1.15.0：**当前状态**那一行（正在问哪一家 / 第几题） */
+        /* v1.14.1：**当前状态**那一行（正在问哪一家 / 第几题） */
         setDetail: function (t) { try { var p = this._p(); if (p) p.setDetail(t); } catch (e) { } },
         /* v1.14.0：本场考试速览（几行短句） */
         setBrief: function (list) { try { var p = this._p(); if (p) p.setBrief(list); } catch (e) { } },
@@ -1927,15 +1927,15 @@ var examDom = {
         this.panel.init();
         /* v1.14.0：来源策略按「这场考试」分桶（换场 ⇒ 失败计数清零） */
         try { this.sourceScope(); } catch (e7b) { }
-        /* v1.15.0：AI 链的熔断也按考试分桶（换场 ⇒ 重新计数） */
+        /* v1.14.1：AI 链的熔断也按考试分桶（换场 ⇒ 重新计数） */
         try { this.chainScope(); } catch (e7d) { }
-        /* v1.15.0：临时设置按**考试身份**落盘（考试答题页每翻一题就整页刷新，
+        /* v1.14.1：临时设置按**考试身份**落盘（考试答题页每翻一题就整页刷新，
            只放内存的话刷新一次就没了 ⇒ 用户改了设置却说「没效果、跳回原来的」）。 */
         try {
             var st2 = examSettings();
             if (st2 && st2.setScope) st2.setScope(this.examIdentity());
         } catch (e7c) { }
-        /* v1.15.0：**本场考试速览只在「进考试之前」显示** ——
+        /* v1.14.1：**本场考试速览只在「进考试之前」显示** ——
            用户原话：「进考试前抓那个五个考试速览，进考试里面就可以收起来了，不用一直显示」。
            进到答题页以后那几条规矩已经看过了，继续占着地方就是噪音。 */
         try {
@@ -2032,7 +2032,7 @@ var examDom = {
         try {
             var ord = this.sourceOrder() === 'ai' ? '先问 AI，再查题库' : '先查题库，再问 AI';
             this.log('答题来源：' + ord, 'gray');
-            /* v1.15.0：把 AI 链摊开给用户看（哪几家、按什么顺序） */
+            /* v1.14.1：把 AI 链摊开给用户看（哪几家、按什么顺序） */
             var chain = this.aiChain();
             if (chain.length) {
                 var names = [];
@@ -2117,7 +2117,7 @@ var examDom = {
             this.panel.setState(txt, this._state);
         } catch (e) { }
     },
-    //===== v1.15.0：**当前状态**那一行 =====
+    //===== v1.14.1：**当前状态**那一行 =====
     //  用户原话：「你要显示给用户看明确当前状态的东西」——
     //  状态行回答「现在到哪了」，日志行回答「刚刚发生了什么」，两者分工。
     setDetail: function (txt) {
@@ -2234,4 +2234,4 @@ var examDom = {
 //   · 仍然**只作答、不自动交卷**；三个只读页仍然不识别；探针仍然只读；
 //     「下一步」仍然不点；「强制重答」开关仍然默认关。
 //
-//==================== v1.15.0 考试端（AI 链 + 当前状态 + 速览只进考前）结束 ====================
+//==================== v1.14.1 考试端（AI 链 + 当前状态 + 速览只进考前）结束 ====================

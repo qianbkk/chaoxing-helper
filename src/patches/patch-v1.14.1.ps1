@@ -1,7 +1,7 @@
 # =============================================================================
-# patch-v1.15.0.ps1 —— v1.14.0-AI → v1.15.0-AI 增量补丁
+# patch-v1.14.1.ps1 —— v1.14.0-AI → v1.14.1-AI 增量补丁
 #
-# 【v1.15.0 内容：AI 链 + 考场设置真生效 + 速览只进考前 + 面板说人话 + 锁住宿主页滚动】
+# 【v1.14.1 内容：AI 链 + 考场设置真生效 + 速览只进考前 + 面板说人话 + 锁住宿主页滚动】
 #
 #   ① **AI 链**（新的一层：aichain，纯逻辑）
 #      用户原话：「我第一个 AI 失败之后，他不会用第二个 AI 直接就跳过了」
@@ -35,7 +35,7 @@
 #   ⑦ **真锁住宿主页滚动**（用户原话：「我滑到靠下部分的地方，还是会往上动」）
 #      · v1.14.0 只锁了本页的 html/body ⇒ 锁不住 **iframe 里的宿主页**
 #        与 **transform 祖先下的 fixed 浮层**；
-#      · v1.15.0：锁**最上层文档**的滚动 + body 标准滚动锁（position:fixed + 负 top）
+#      · v1.14.1：锁**最上层文档**的滚动 + body 标准滚动锁（position:fixed + 负 top）
 #        + 关闭时原样还原；滚动守卫的手势窗口 260ms → 700ms。
 #
 # 【更新通道：不变】仍是 cdn.jsdelivr.net + @latest（单地址，v1.13.7 定型）。
@@ -52,12 +52,12 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)   # src/patches → src → 仓库根
 
-if (-not $InPath) { throw "必须显式指定 -InPath（v1.15.0 接在 v1.14.0 之后）" }
+if (-not $InPath) { throw "必须显式指定 -InPath（v1.14.1 接在 v1.14.0 之后）" }
 if (-not $OutPath) {
     $OutPath = if ($Mode -eq 'debug') {
-        Join-Path $root 'build\chaoxing-helper.debug.v1.15.0.js'
+        Join-Path $root 'build\chaoxing-helper.debug.v1.14.1.js'
     } else {
-        Join-Path $root 'build\chaoxing-helper.v1.15.0.js'
+        Join-Path $root 'build\chaoxing-helper.v1.14.1.js'
     }
 }
 if (-not (Test-Path -LiteralPath $InPath)) { throw "找不到输入文件: $InPath" }
@@ -96,13 +96,13 @@ $BT = [string][char]96          # 反引号（模板串的定界符）
 
 # ---------- 1) 版本号 ----------
 if ($text.Contains('// @version      1.14.0-AI')) {
-    $text = Replace-Once $text '// @version      1.14.0-AI' '// @version      1.15.0-AI' 'version'
-} elseif (-not $text.Contains('// @version      1.15.0-AI')) {
-    throw '版本号既不是 1.14.0-AI 也不是 1.15.0-AI'
+    $text = Replace-Once $text '// @version      1.14.0-AI' '// @version      1.14.1-AI' 'version'
+} elseif (-not $text.Contains('// @version      1.14.1-AI')) {
+    throw '版本号既不是 1.14.0-AI 也不是 1.14.1-AI'
 }
 
-# ---------- 2) 设置中心：v1.14.0 → v1.15.0（真锁滚动 + AI 链界面） ----------
-$setPath = Join-Path $root 'src\modules\settings.v1.15.0.js'
+# ---------- 2) 设置中心：v1.14.0 → v1.14.1（真锁滚动 + AI 链界面） ----------
+$setPath = Join-Path $root 'src\modules\settings.v1.14.1.js'
 if (-not (Test-Path -LiteralPath $setPath)) { throw "找不到模块源码: $setPath" }
 $setMod = ([System.IO.File]::ReadAllText($setPath)) -replace "`r`n", "`n"
 if ($setMod.Contains($BT) -or $setMod.Contains('${')) {
@@ -113,8 +113,8 @@ $text = Replace-Block $text `
     '//==================== v1.14.0 设置中心结束 ====================' `
     $setMod '设置中心模块'
 
-# ---------- 3) 统一配置存储：v1.14.0 → v1.15.0（补齐全局项） ----------
-$cfgPath = Join-Path $root 'src\modules\cfg.v1.15.0.js'
+# ---------- 3) 统一配置存储：v1.14.0 → v1.14.1（补齐全局项） ----------
+$cfgPath = Join-Path $root 'src\modules\cfg.v1.14.1.js'
 if (-not (Test-Path -LiteralPath $cfgPath)) { throw "找不到模块源码: $cfgPath" }
 $cfgMod = ([System.IO.File]::ReadAllText($cfgPath)) -replace "`r`n", "`n"
 if ($cfgMod.Contains($BT) -or $cfgMod.Contains('${')) {
@@ -125,8 +125,8 @@ $text = Replace-Block $text `
     '//==================== v1.14.0 统一配置存储结束 ====================' `
     $cfgMod '统一配置存储模块'
 
-# ---------- 4) 面板 HTML：v1.14.0 → v1.15.0（AI 链界面 + 考试组补三行） ----------
-$panelPath = Join-Path $root 'src\modules\panel.v1.15.0.html'
+# ---------- 4) 面板 HTML：v1.14.0 → v1.14.1（AI 链界面 + 考试组补三行） ----------
+$panelPath = Join-Path $root 'src\modules\panel.v1.14.1.html'
 if (-not (Test-Path -LiteralPath $panelPath)) { throw "找不到面板源码: $panelPath" }
 $panelHtml = ([System.IO.File]::ReadAllText($panelPath)) -replace "`r`n", "`n"
 if ($panelHtml.Contains($BT) -or $panelHtml.Contains('${')) {
@@ -153,17 +153,17 @@ if ($headPart.IndexOf('class="row"') -lt 0) { throw '面板主容器之前没有
 $newBody = $headPart + $panelHtml.TrimEnd("`n")
 $text = $text.Substring(0, $bodyStart) + $newBody + $text.Substring($bodyEnd)
 
-# ---------- 5) 考试端：v1.14.0 六层 → v1.15.0 七层（加「AI 链层」） ----------
+# ---------- 5) 考试端：v1.14.0 六层 → v1.14.1 七层（加「AI 链层」） ----------
 #   状态层 → 设置层 → 速览层 → 来源策略层 → **AI 链层（新）** → 面板层 → 业务层
 # ⚠️ 这几个都是**普通 JS 代码**（不在模板串里）⇒ 反引号是合法的，不查反引号。
 $examMods = @(
     @{ path = 'src\modules\examstate.v1.13.9.js';    label = '考试端状态层' },
-    @{ path = 'src\modules\examsettings.v1.15.0.js'; label = '考场临时设置层' },
+    @{ path = 'src\modules\examsettings.v1.14.1.js'; label = '考场临时设置层' },
     @{ path = 'src\modules\examinfo.v1.14.0.js';    label = '考试速览层' },
     @{ path = 'src\modules\sources.v1.14.0.js';      label = '答题来源策略层' },
-    @{ path = 'src\modules\aichain.v1.15.0.js';      label = 'AI 链层' },
-    @{ path = 'src\modules\exampanel.v1.15.0.js';    label = '考场面板层' },
-    @{ path = 'src\modules\exam.v1.15.0.js';         label = '考试端业务层' }
+    @{ path = 'src\modules\aichain.v1.14.1.js';      label = 'AI 链层' },
+    @{ path = 'src\modules\exampanel.v1.14.1.js';    label = '考场面板层' },
+    @{ path = 'src\modules\exam.v1.14.1.js';         label = '考试端业务层' }
 )
 $parts = @()
 foreach ($m in $examMods) {
@@ -204,21 +204,21 @@ if (-not $text.Contains('.unrival-switch input{position:absolute;left:0;top:0;wi
     throw '开关的 input 没有抬到轨道之上（点了没反应的 bug 没修）'
 }
 #   ⑤ 设置中心不再用 scrollIntoView（那会把背后的页面一起滚到顶部）
-$setStart = $text.IndexOf('//==================== v1.15.0 设置中心开始 ====================')
-$setEnd = $text.IndexOf('//==================== v1.15.0 设置中心结束 ====================')
-if ($setStart -lt 0 -or $setEnd -lt $setStart) { throw '找不到 v1.15.0 设置中心模块' }
+$setStart = $text.IndexOf('//==================== v1.14.1 设置中心开始 ====================')
+$setEnd = $text.IndexOf('//==================== v1.14.1 设置中心结束 ====================')
+if ($setStart -lt 0 -or $setEnd -lt $setStart) { throw '找不到 v1.14.1 设置中心模块' }
 $setCode = $text.Substring($setStart, $setEnd - $setStart)
 if ($setCode.Contains('.scrollIntoView(')) { throw '设置中心还在调用 scrollIntoView（会连带滚动背后的页面）' }
 if (-not $setCode.Contains("'unrivalCfgSave'")) { throw '设置中心没有接「保存设置」按钮' }
 if ($setCode.Contains("history.replaceState")) { throw '设置中心还在改地址栏（会跟超星课程页的 hash 路由打架）' }
 if ($setCode.Contains("else close();")) { throw '设置中心还会因为宿主页改 hash 就把自己关掉' }
-#   ⑤-2 v1.15.0：设置中心必须**真锁住宿主页滚动**（顶层文档 + body 标准滚动锁）
+#   ⑤-2 v1.14.1：设置中心必须**真锁住宿主页滚动**（顶层文档 + body 标准滚动锁）
 if (-not $setCode.Contains('lockPageScroll')) { throw '设置中心没有锁住背后的页面' }
 if (-not $setCode.Contains('onViewScroll')) { throw '设置中心没有滚动守卫' }
 if (-not $setCode.Contains('w.top')) { throw '设置中心没有锁最上层文档的滚动（iframe 里的宿主页照样能滚）' }
 if (-not $setCode.Contains("el.style.position = 'fixed'")) { throw '设置中心没有做 body 的标准滚动锁（transform 祖先下 fixed 会失效）' }
 if (-not $setCode.Contains('GESTURE_MS')) { throw '设置中心没有放宽滚动守卫的手势窗口' }
-#   ⑤-3 v1.15.0：AI 链界面（预设 / 拉模型 / 上下移 / 启用）
+#   ⑤-3 v1.14.1：AI 链界面（预设 / 拉模型 / 上下移 / 启用）
 foreach ($nid in @('unrivalAiPreset', 'unrivalAiFetchModels', 'unrivalAiUpButton', 'unrivalAiDownButton', 'unrivalAiProviderEnabled', 'unrivalAiModelList')) {
     if (-not $text.Contains('id="' + $nid + '"')) { throw "AI 链控件不在 DOM 里: $nid" }
 }
@@ -236,9 +236,9 @@ foreach ($k in @('unrivalExamPaused', 'unrivalExamStarted', 'unrivalExamDone')) 
 }
 if (-not $text.Contains('unrivalExamPanelPos')) { throw '考试端面板位置没有记忆' }
 if (-not $text.Contains('examDom.begin')) { throw '考试端没有接「开始」按钮' }
-#   ⑧ 考试端设置区：8 项，且 v1.15.0 的默认值必须真的能熔断
-$setStart2 = $text.IndexOf('//==================== v1.15.0 考场临时设置（schema 驱动）开始 ====================')
-$setEnd2 = $text.IndexOf('//==================== v1.15.0 考场临时设置（schema 驱动）结束 ====================')
+#   ⑧ 考试端设置区：8 项，且 v1.14.1 的默认值必须真的能熔断
+$setStart2 = $text.IndexOf('//==================== v1.14.1 考场临时设置（schema 驱动）开始 ====================')
+$setEnd2 = $text.IndexOf('//==================== v1.14.1 考场临时设置（schema 驱动）结束 ====================')
 if ($setStart2 -lt 0 -or $setEnd2 -lt $setStart2) { throw '找不到考场临时设置层' }
 $setLayer = $text.Substring($setStart2, $setEnd2 - $setStart2)
 $schemaCount = ([regex]::Matches($setLayer, "key: '")).Count
@@ -249,15 +249,15 @@ if ($setLayer.Contains('examPaste') -or $setLayer.Contains('examProbe')) {
 foreach ($k in @('examSource', 'examSourceFail', 'examSourceBreak', 'guardRandomDelay', 'guardPerQDelay')) {
     if (-not $setLayer.Contains("key: '" + $k + "'")) { throw "考场临时设置缺少: $k" }
 }
-#   ⑧-2 v1.15.0：临时设置必须**落盘**（考试页每翻一题就整页刷新）
+#   ⑧-2 v1.14.1：临时设置必须**落盘**（考试页每翻一题就整页刷新）
 if (-not $setLayer.Contains('unrivalExamOverrides')) { throw '考场临时设置没有落盘（刷新一次就没了 ⇒ 改了像没生效）' }
 if (-not $setLayer.Contains('setScope')) { throw '考场临时设置没有按考试身份分桶' }
-#   ⑧-3 v1.15.0：熔断默认值必须是 2（0 = 永不跳过，等于没做）
+#   ⑧-3 v1.14.1：熔断默认值必须是 2（0 = 永不跳过，等于没做）
 if (-not $setLayer.Contains("def: 2, min: 1, max: 20")) { throw '考场临时设置里「连着失败几次」默认值不是 2' }
 #   ⑨ 人话日志：考试端不该再出现「考试端：」这种内部前缀
-$examStart2 = $text.IndexOf('//==================== v1.15.0 考试端（AI 链 + 当前状态 + 速览只进考前）开始 ====================')
-$examEnd2 = $text.IndexOf('//==================== v1.15.0 考试端（AI 链 + 当前状态 + 速览只进考前）结束 ====================')
-if ($examStart2 -lt 0 -or $examEnd2 -lt $examStart2) { throw '找不到 v1.15.0 考试端模块' }
+$examStart2 = $text.IndexOf('//==================== v1.14.1 考试端（AI 链 + 当前状态 + 速览只进考前）开始 ====================')
+$examEnd2 = $text.IndexOf('//==================== v1.14.1 考试端（AI 链 + 当前状态 + 速览只进考前）结束 ====================')
+if ($examStart2 -lt 0 -or $examEnd2 -lt $examStart2) { throw '找不到 v1.14.1 考试端模块' }
 $examCode = $text.Substring($examStart2, $examEnd2 - $examStart2)
 if ($examCode.Contains("[答题]")) { throw '考试端日志还有人话改不掉的前缀「[答题]」' }
 if ($examCode.Contains("'策略：")) { throw '考试端日志还在输出内部策略名' }
@@ -275,9 +275,9 @@ foreach ($fld in @('needFaceRecognition', 'snapshotMonitor', 'submitLimitTime', 
 if (-not $infoLayer.Contains('function brief')) { throw '速览层没有 brief()（翻译成人话的那一步）' }
 if (-not $examCode.Contains("kind === 'examEntry' || kind === 'examNotes'")) { throw '速览没有限定「只在进考试之前显示」' }
 #   ⑫ 面板要瘦身 —— 原始探针结果不许再直接铺在日志区里
-$panelStart = $text.IndexOf('//==================== v1.15.0 考场面板（UI 层）开始 ====================')
-$panelEnd = $text.IndexOf('//==================== v1.15.0 考场面板（UI 层）结束 ====================')
-if ($panelStart -lt 0 -or $panelEnd -lt $panelStart) { throw '找不到 v1.15.0 考场面板层' }
+$panelStart = $text.IndexOf('//==================== v1.14.1 考场面板（UI 层）开始 ====================')
+$panelEnd = $text.IndexOf('//==================== v1.14.1 考场面板（UI 层）结束 ====================')
+if ($panelStart -lt 0 -or $panelEnd -lt $panelStart) { throw '找不到 v1.14.1 考场面板层' }
 $panelLayer = $text.Substring($panelStart, $panelEnd - $panelStart)
 if (-not $panelLayer.Contains('unrivalExamBrief')) { throw '面板没有速览区（unrivalExamBrief）' }
 if (-not $panelLayer.Contains('unrivalExamProbeBox')) { throw '面板没有独立的原始探针结果块（unrivalExamProbeBox）' }
@@ -286,11 +286,11 @@ if (-not $panelLayer.Contains('unrivalExamDetail')) { throw '面板没有「当�
 #   ⑫-1 数值项分支必须用**面板层自己的循环变量**（it）
 if ($panelLayer.Contains("item.type === 'number'")) { throw '面板数值项分支引用了不存在的变量 item（设置区会整块空白）' }
 if (-not $panelLayer.Contains("it.type === 'number'")) { throw '面板数值项分支没写（连着失败几次 / 每题间隔 没法输入）' }
-#   ⑫-2 v1.15.0：面板控件初值必须是**当前生效值**
+#   ⑫-2 v1.14.1：面板控件初值必须是**当前生效值**
 if (-not $panelLayer.Contains('getSettingValue')) { throw '面板控件没有回填当前生效值（改了像没生效）' }
 #   ⑬ AI 链层必须在（顺序 / 每家独立熔断）
-$chainStart = $text.IndexOf('//==================== v1.15.0 AI 链（纯逻辑）开始 ====================')
-$chainEnd = $text.IndexOf('//==================== v1.15.0 AI 链（纯逻辑）结束 ====================')
+$chainStart = $text.IndexOf('//==================== v1.14.1 AI 链（纯逻辑）开始 ====================')
+$chainEnd = $text.IndexOf('//==================== v1.14.1 AI 链（纯逻辑）结束 ====================')
 if ($chainStart -lt 0 -or $chainEnd -lt $chainStart) { throw '找不到 AI 链层' }
 $chainLayer = $text.Substring($chainStart, $chainEnd - $chainStart)
 foreach ($fn in @('function normalize(', 'function isTripped(', 'function recordFail(', 'function recordOk(')) {
@@ -303,9 +303,9 @@ foreach ($fn in @('examAiRunChain', 'examAiAskOne', 'aiChain', 'aiTripped', 'aiF
 }
 if (-not $examCode.Contains("examAiRunChain(function")) { throw '考试端的 AI 作答没有按链试' }
 #   ⑭ 设置中心的文案必须**说实话**（考试端已接上的不许再写「开不生效」）
-$cfgStart2 = $text.IndexOf('//==================== v1.15.0 统一配置存储开始 ====================')
-$cfgEnd2 = $text.IndexOf('//==================== v1.15.0 统一配置存储结束 ====================')
-if ($cfgStart2 -lt 0 -or $cfgEnd2 -lt $cfgStart2) { throw '找不到 v1.15.0 统一配置存储模块' }
+$cfgStart2 = $text.IndexOf('//==================== v1.14.1 统一配置存储开始 ====================')
+$cfgEnd2 = $text.IndexOf('//==================== v1.14.1 统一配置存储结束 ====================')
+if ($cfgStart2 -lt 0 -or $cfgEnd2 -lt $cfgStart2) { throw '找不到 v1.14.1 统一配置存储模块' }
 $cfgLayer = $text.Substring($cfgStart2, $cfgEnd2 - $cfgStart2)
 foreach ($k in @("key: 'guardRandomDelay'", "key: 'guardPerQDelay'")) {
     $i = $cfgLayer.IndexOf($k)
@@ -315,7 +315,7 @@ foreach ($k in @("key: 'guardRandomDelay'", "key: 'guardPerQDelay'")) {
     $seg = $cfgLayer.Substring($i, $nextItem - $i)
     if ($seg -match '在考试里开不生效') { throw "设置中心的文案不实话（考试端已接上，却还写着「考试里开不生效」）: $k" }
 }
-#   ⑭-2 v1.15.0：三个考试来源键必须在设置中心里有全局行
+#   ⑭-2 v1.14.1：三个考试来源键必须在设置中心里有全局行
 foreach ($k in @("key: 'examSource'", "key: 'examSourceFail'", "key: 'examSourceBreak'", "key: 'aiTimeout'")) {
     if (-not $cfgLayer.Contains($k)) { throw "设置中心缺少全局项: $k" }
 }
@@ -354,4 +354,4 @@ foreach ($secret in @('sk-', 'Bearer sk-', 'mavis_key')) {
 
 # ---------- 8) 写出 ----------
 [System.IO.File]::WriteAllText($OutPath, $text)
-Write-Output ("patch-v1.15.0 完成: {0} -> {1}" -f $InPath, $OutPath)
+Write-Output ("patch-v1.14.1 完成: {0} -> {1}" -f $InPath, $OutPath)

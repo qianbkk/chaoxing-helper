@@ -400,7 +400,7 @@ logs.length = 0; aiCalled = 0;
 aiState.enable = true; aiState.baseUrl = 'https://api.example.com/v1'; aiState.model = 'm'; aiState.key = 'k';
 aiReply = '{"answers":["1"]}';   //AI 答 A
 examDom.answerExamPage('examNew');
-t('默认：已作答的题被跳过', logs.join('|').indexOf('之前答过了') >= 0, true);  // v1.15.0：日志改成「第 N/M 题之前答过了，跳过」
+t('默认：已作答的题被跳过', logs.join('|').indexOf('之前答过了') >= 0, true);  // v1.14.1：日志改成「第 N/M 题之前答过了，跳过」
 t('默认：没有调用 AI', aiCalled, 0);
 t('默认：答案域保持服务端的旧答案 C', sandbox._d.getElementById('answer886439067').value, 'C');
 
@@ -430,7 +430,7 @@ gmStore['unrivalExExamForce'] = '1';
 logs.length = 0; aiCalled = 0;
 examDom.answerExamPage('examNew');
 t('兜底默认策略：不再覆盖已有的正确答案 C', sandbox._d.getElementById('answer886439067').value, 'C');
-t('兜底默认策略：日志写明失败原因', logs.join('|').indexOf('返回无法解析') >= 0, true);  // v1.15.0：供应商名单独成句，原因不再重复「AI」二字
+t('兜底默认策略：日志写明失败原因', logs.join('|').indexOf('返回无法解析') >= 0, true);  // v1.14.1：供应商名单独成句，原因不再重复「AI」二字
 t('兜底默认策略：日志写明保留原答案', logs.join('|').indexOf('保留原来的答案') >= 0, true);
 gmStore['unrivalAiFallback'] = 'first';
 logs.length = 0; aiCalled = 0;

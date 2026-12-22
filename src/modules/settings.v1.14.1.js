@@ -1,5 +1,5 @@
-//==================== v1.15.0 设置中心开始 ====================
-/* v1.15.0：**真锁住宿主页的滚动**（用户反馈 v1.14.0 之后「还是会往上动」）。
+//==================== v1.14.1 设置中心开始 ====================
+/* v1.14.1：**真锁住宿主页的滚动**（用户反馈 v1.14.0 之后「还是会往上动」）。
  *
  * 【用户原话】
  *   「设置里面设置那个页面，我滑到靠下部分的地方，还是会往上动」
@@ -13,7 +13,7 @@
  *      ⇒ 浮层不再钉在视口上，而是**跟着页面一起动**
  *      ⇒ 用户往下滑，浮层却「往上动」。
  *
- * 【v1.15.0 的做法】
+ * 【v1.14.1 的做法】
  *   ① 锁**最上层文档**（window.top）的 html/body 滚动（同源才碰，跨域跳过）；
  *   ② body 上标准滚动锁（position:fixed + 负 top + width:100%）
  *      —— 连「transform 祖先导致 fixed 失效」这种情况也一并按住；
@@ -257,7 +257,7 @@ var settingsCenter = (function () {
         for (var i = 0; i < arr.length; i++) {
             var op = D().createElement('option');
             op.value = String(arr[i].id);
-            /* v1.15.0：列表顺序 = **链的顺序**（第一家先试）⇒ 把顺序写进选项里，
+            /* v1.14.1：列表顺序 = **链的顺序**（第一家先试）⇒ 把顺序写进选项里，
                用户一眼能看出「谁先谁后」，不用猜。 */
             var tag = (i + 1) + '. ' + String(arr[i].name || ('供应商 ' + (i + 1)));
             if (arr[i].enabled === false) tag += '（已停用）';
@@ -279,7 +279,7 @@ var settingsCenter = (function () {
         var on = 0;
         for (var i = 0; i < arr.length; i++) { if (arr[i].enabled !== false) on++; }
         var pfx = n ? ('当前供应商「' + n + '」：') : '';
-        /* v1.15.0：把「链上有几家可用」直接写出来（用户最关心的是还有没有备用） */
+        /* v1.14.1：把「链上有几家可用」直接写出来（用户最关心的是还有没有备用） */
         var chainTxt = (arr.length > 1) ? ('　链上共 ' + on + ' 家可用（按顺序试）') : '';
         st.innerHTML = (b && m && k)
             ? (pfx + '已配置：' + m + ' @ ' + b + chainTxt)
@@ -307,7 +307,7 @@ var settingsCenter = (function () {
         setVal('unrivalAiBaseUrl', b);
         setVal('unrivalAiModel', m);
         setVal('unrivalAiKey', k);
-        /* v1.15.0：「这一套启用」复选框（停用的不参与链） */
+        /* v1.14.1：「这一套启用」复选框（停用的不参与链） */
         try {
             var en = D().getElementById('unrivalAiProviderEnabled');
             if (en) en.checked = hit ? (hit.enabled !== false) : true;
@@ -338,7 +338,7 @@ var settingsCenter = (function () {
         hit.baseUrl = elVal('unrivalAiBaseUrl');
         hit.model = elVal('unrivalAiModel');
         hit.key = elVal('unrivalAiKey');
-        /* v1.15.0：停用的供应商不参与链（enabled:false ⇒ 链层直接跳过它） */
+        /* v1.14.1：停用的供应商不参与链（enabled:false ⇒ 链层直接跳过它） */
         try {
             var en = D().getElementById('unrivalAiProviderEnabled');
             hit.enabled = en ? !!en.checked : true;
@@ -354,7 +354,7 @@ var settingsCenter = (function () {
         return hit;
     }
 
-    /* ================= v1.15.0：AI 供应商链（预设 / 拉模型 / 上下移） ================= */
+    /* ================= v1.14.1：AI 供应商链（预设 / 拉模型 / 上下移） ================= */
     /* 【为什么要做这些】
      *   用户原话：「你这个填模型的地方设置…认真研究一下一些模型网关，
      *     比如说 CC switch、CPA、magpie…接入模型的时候精简高效一点，
@@ -607,7 +607,7 @@ var settingsCenter = (function () {
         try { return (new Date()).getTime(); } catch (e) { return 0; }
     }
 
-    /* v1.15.0：手势窗口从 260ms 放宽到 700ms。
+    /* v1.14.1：手势窗口从 260ms 放宽到 700ms。
      *   为什么：用户的滚动**不是瞬时的** —— 触控板惯性滚动、页面卡顿、
      *   平滑滚动动画，都会让「最后一个 wheel 事件」与「scroll 事件」拉开几百毫秒。
      *   窗口太窄 ⇒ 用户自己往上滚的时候，被守卫当成「宿主页抢滚动」而还原
@@ -942,12 +942,12 @@ var settingsCenter = (function () {
      *   一旦背后的页面被滚动/被抢滚动，用户就会觉得「设置页自己往上跑」。
      *   ⇒ 打开时把 html/body 的滚动锁掉，关闭时原样还原。
      *
-     *   ⚠️ v1.15.0：**光锁本页不够**（用户反馈「还是会往上动」，实测复现了）：
+     *   ⚠️ v1.14.1：**光锁本页不够**（用户反馈「还是会往上动」，实测复现了）：
      *   · 超星课程页的内容常常在 **iframe** 里 ⇒ 锁住本页的 body，
      *     父页面照样能滚 ⇒ 整个 iframe（连同里面的浮层）跟着往上跑；
      *   · 宿主页若给祖先加了 「transform」，「position:fixed」 就不再相对视口
      *     ⇒ 浮层会**跟着页面一起动**（看着就是「往下滑它自己往上滑」）。
-     *   ⇒ v1.15.0 改成**真锁**：
+     *   ⇒ v1.14.1 改成**真锁**：
      *     ① 锁**最上层文档**（window.top）的 html/body 滚动（同源才碰，跨域就跳过）；
      *     ② 给 body 上 「position:fixed」 + 负 top（标准滚动锁写法），
      *        连「transform 祖先」这种 fixed 失效的情况也一并按住；
@@ -1251,4 +1251,4 @@ var settingsCenter = (function () {
         dirtyCount: dirtyCount
     };
 })();
-//==================== v1.15.0 设置中心结束 ====================
+//==================== v1.14.1 设置中心结束 ====================

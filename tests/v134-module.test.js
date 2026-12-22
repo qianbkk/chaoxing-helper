@@ -194,7 +194,7 @@ section('6) 界面：32 行设置 + 闸门 id 仍在');
 const panelM = src.match(/var UNRIVAL_PANEL_HTML = `([\s\S]*?)`;/);
 const panelHtml = panelM ? panelM[1] : '';
 t('面板模板抽得出来', !!panelHtml, true);
-t('data-cfg-key 一共 36 个（v1.15.0：+aiTimeout +examSource +examSourceFail +examSourceBreak）', countOf(panelHtml, 'data-cfg-key="'), 36);
+t('data-cfg-key 一共 36 个（v1.14.1：+aiTimeout +examSource +examSourceFail +examSourceBreak）', countOf(panelHtml, 'data-cfg-key="'), 36);
 ['unrivalGuardRandomDelaySel', 'unrivalGuardPerQDelay', 'unrivalGuardDailyLimit',
     'unrivalGuardWrongRate', 'unrivalGuardRealTime'].forEach(id =>
         t('新控件在 DOM 里：' + id, panelHtml.indexOf('id="' + id + '"') >= 0, true));

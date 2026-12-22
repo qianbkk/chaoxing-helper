@@ -40,7 +40,7 @@ function stripComments(text) {
 // =============================================================================
 section('1) 版本与构建输入');
 t('@version 不低于 1.14.0', cmpVersion(versionOf(src), [1, 14, 0]) >= 0, true);
-t('@version 当前值', /@version\s+(\S+)/.exec(src)[1], '1.15.0-AI');
+t('@version 当前值', /@version\s+(\S+)/.exec(src)[1], '1.14.1-AI');
 ['src/modules/examinfo.v1.14.0.js', 'src/modules/sources.v1.14.0.js',
     'src/modules/examsettings.v1.14.0.js', 'src/modules/exampanel.v1.14.0.js',
     'src/modules/exam.v1.14.0.js', 'src/modules/settings.v1.14.0.js',
@@ -169,7 +169,7 @@ t('有 sourceScope（按考试分桶）', examCode.includes('sourceScope: functi
 t('有 examExtraDelay（随机抖动 + 每题间隔）', examCode.includes('examExtraDelay: function'), true);
 t('每题之间加上了节奏延时', examCode.includes('1200 + self.examExtraDelay()'), true);
 t('翻页前也加节奏延时', examCode.includes('this.examExtraDelay()'), true);
-t('来源被熔断时改用下一个（v1.15.0：文案更精确成「题库暂时不用了（连着失败太多次）」）', examCode.includes('暂时不用了（连着失败太多次）'), true);
+t('来源被熔断时改用下一个（v1.14.1：文案更精确成「题库暂时不用了（连着失败太多次）」）', examCode.includes('暂时不用了（连着失败太多次）'), true);
 t('AI 失败才计数（题库没查到不算）', /题库没查到/.test(examCode), true);
 t('速览在进场时就读（不靠 URL 参数）', examCode.includes('this.showBrief()'), true);
 t('探针改成等页面渲染完再跑', examCode.includes('runProbeWhenReady'), true);

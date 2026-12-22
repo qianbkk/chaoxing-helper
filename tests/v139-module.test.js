@@ -33,7 +33,7 @@ const src = fs.readFileSync(file, 'utf8');
 // =============================================================================
 section('1) 版本与构建输入');
 t('@version 不低于 1.13.9', cmpVersion(versionOf(src), [1, 13, 9]) >= 0, true);
-t('@version 当前值', /@version\s+(\S+)/.exec(src)[1], '1.15.0-AI');
+t('@version 当前值', /@version\s+(\S+)/.exec(src)[1], '1.14.1-AI');
 ['src/modules/examstate.v1.13.9.js', 'src/modules/examsettings.v1.14.0.js',
     'src/modules/exampanel.v1.14.0.js', 'src/modules/exam.v1.14.0.js',
     'src/modules/examinfo.v1.14.0.js', 'src/modules/sources.v1.14.0.js',
