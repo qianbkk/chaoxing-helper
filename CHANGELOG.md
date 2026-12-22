@@ -101,6 +101,7 @@
 | 面板截图 | `npm run panel:shoot` 重跑通过：设置项 **36 行**、开关 15 个、导航 8 项、**JS 报错 0 条** |
 | 关键用例 | 「第一家超时 ⇒ 自动问第二家 ⇒ 这题答上」「刷新后临时设置还在」「速览在答题页收起」「宿主页滚不动」「拉取模型填进候选」 |
 | 截图 | `build/shots/v141-brief-entry.png`、`v141-exam-panel.png`、`v141-exam-settings.png`、`v141-settings-ai-chain.png`、`v141-iframe-lock.png` |
+| **发布** | 已打 tag `v1.14.1` 并推送；GitHub Release 已创建（资产 `chaoxing-helper.user.js` + `chaoxing-helper.meta.js`）；CDN 已 purge，三个地址实测 = **1.14.1-AI** 且与本地产物**逐字节一致**；脚本猫（脚本号 9781）已同步上架 **1.14.1-AI**（与本地产物逐行一致，差异仅来自脚本猫自行管理的 `@updateURL`/`@downloadURL`） |
 | ⚠️ 未验证 | **真实考场**里的效果（人脸/抓屏等真实页面结构）；本轮全程未访问任何超星考试页 |
 
 ---

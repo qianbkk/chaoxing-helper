@@ -5,8 +5,8 @@
 
 | | |
 |---|---|
-| 当前版本 | **v1.14.1-AI**（✅ 已构建 / 全量断言 2583 项全绿 / 本地实测 39 项全过 · **待发布**）—— **AI 链**（第一家失败自动换下一家）+ **考场临时设置真生效** + 面板「当前状态」一行 + 速览只在进考试前显示 + 供应商链界面（预设/拉模型/上下移），见 [CHANGELOG](CHANGELOG.md) |
-| 安装地址 | https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.14.0/dist/chaoxing-helper.user.js |
+| 当前版本 | **v1.14.1-AI**（✅ 已发布：已打 tag / 已发 GitHub Release / 已上架脚本猫 · 全量断言 2583 项全绿 / 本地实测 39 项全过）—— **AI 链**（第一家失败自动换下一家）+ **考场临时设置真生效** + 面板「当前状态」一行 + 速览只在进考试前显示 + 供应商链界面（预设/拉模型/上下移），见 [CHANGELOG](CHANGELOG.md) |
+| 安装地址 | https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.14.1/dist/chaoxing-helper.user.js |
 | 设置界面 | **本页浮层**（v1.13.2 起不再有独立设置页，见 [§1](#1-它做什么)） |
 | 更新方式 | 脚本已声明更新地址，在脚本管理器里点「检查更新」即可（版本号与下载用**同一个 CDN 地址**，全程走 CDN；**v1.13.7 起该地址是 `cdn` + `@latest`**，见 [§3](#3-自动更新怎么工作)） |
 | 脚本管理器 | **ScriptCat（脚本猫）**，见 [§2](#2-安装) |
@@ -82,12 +82,12 @@ isCat = GM_info.scriptHandler == 'ScriptCat';
 浏览器打开下面这个地址，脚本猫会接管 `.user.js` 并弹出安装页，点「安装」：
 
 ```
-https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.14.0/dist/chaoxing-helper.user.js
+https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.14.1/dist/chaoxing-helper.user.js
 ```
 
 > 必须通过 http(s) 打开才会触发安装；用 `file://` 打开只会被当成纯文本渲染。
 
-> 📌 **为什么安装地址用不可变 tag 路径（`@v1.14.0`），而不是 `@main` 也不是 `@latest`**：
+> 📌 **为什么安装地址用不可变 tag 路径（`@v1.14.1`），而不是 `@main` 也不是 `@latest`**：
 > - **`@main` 是可变引用** —— 它跟着 `main` 分支的 HEAD 走。
 >   新用户装脚本时按的是「当前这一刻 main 上是什么」，一旦你正在改 `main`、产物是半成品，
 >   用户就会装到半成品 ⇒ **安装地址必须钉死在某个已发布的 tag 上**。
@@ -100,7 +100,7 @@ https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.14.0/dist/chaoxing-help
 > 每个版本的 tag 安装地址见 [§7 版本历史](#7-版本历史) 与 Release 页。
 >
 > 📌 **两个地址角色不同，别混为一谈**（v1.13.7 起）：
-> - **安装地址** = `gcore` + **不可变 tag** `@v1.14.0` ⇒ 内容确定，与别名缓存无关；
+> - **安装地址** = `gcore` + **不可变 tag** `@v1.14.1` ⇒ 内容确定，与别名缓存无关；
 > - **更新通道** = `cdn` + **`@latest`** ⇒ 会前进（见 [§3](#3-自动更新怎么工作)）。
 >
 > 备用（永远指向当前正式版，但国内直连慢）：
@@ -228,7 +228,7 @@ curl 'http://127.0.0.1:8124/__log?tail=50'
 > 「节点选 `fastly`」与「ref 用 `@main`」都不再成立，**更新通道最终定型为
 > `cdn.jsdelivr.net` + `@latest`**（见下面 v1.13.7 那段）。本段原文保留作历史记录。
 >
-> **安装地址没换**：仍是 `gcore` 的**不可变 tag 路径**（v1.13.9 起是 `@v1.14.0`，
+> **安装地址没换**：仍是 `gcore` 的**不可变 tag 路径**（v1.14.1 起是 `@v1.14.1`，
 > 见 [§2.2](#22-装脚本)）—— 不可变路径既不受别名缓存滞后影响，也不受分支 HEAD 波动影响，
 > **与更新通道是两个角色**。
 >
@@ -259,7 +259,7 @@ curl 'http://127.0.0.1:8124/__log?tail=50'
 > ⚠️ **「两轮都跟得上」不等于「秒级到达」**：边缘缓存按 POP 分配，同一节点不同机房会差一两个版本，
 > 实测滞后仍是**「几十分钟」量级**。想立刻拿到最新版：用安装地址 `@v1.13.7` 重装一次。
 >
-> **安装地址没换**：仍是 `gcore` 的**不可变 tag 路径** `@v1.14.0`（见 [§2.2](#22-装脚本)）。
+> **安装地址没换**：仍是 `gcore` 的**不可变 tag 路径** `@v1.14.1`（见 [§2.2](#22-装脚本)）。
 
 ### 为什么两个字段用同一个地址
 
@@ -332,7 +332,7 @@ curl 'http://127.0.0.1:8124/__log?tail=50'
 > 单地址设计下两个字段指向同一个 URL，这种情况**结构上不会出现**。
 
 **安装地址**用 CDN 的**不可变版本号路径**（首次安装更快、且不会装到上一版）：
-`https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.14.0/dist/chaoxing-helper.user.js`
+`https://gcore.jsdelivr.net/gh/qianbkk/chaoxing-helper@v1.14.1/dist/chaoxing-helper.user.js`
 备用是 GitHub Releases：
 `https://github.com/qianbkk/chaoxing-helper/releases/latest/download/chaoxing-helper.user.js`
 
