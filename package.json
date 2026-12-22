@@ -21,6 +21,7 @@
     "panel:shoot": "node src/tools/shoot-panel.cjs",
     "panel:baseline": "node src/tools/shoot-baseline-panel.cjs",
     "cdn:verify": "node src/tools/verify-cdn.cjs",
+    "release:check": "node src/tools/check-release-consistency.cjs",
     "verify": "npm run build && npm test && npm run links"
   }
 }

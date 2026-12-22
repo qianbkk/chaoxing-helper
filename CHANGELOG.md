@@ -95,7 +95,7 @@
 | 项 | 结果 |
 |---|---|
 | 构建 | `pwsh -File src/build.ps1`（official + debug 双变体）+ `node --check` 两个产物通过 |
-| 断言 | `npm test` = **36 套 / 2583 项 / 0 失败**（新增 `tests/v141-module.test.js` 72 项） |
+| 断言 | `npm test` = **36 套 / 2587 项 / 0 失败**（新增 `tests/v141-module.test.js` 72 项） |
 | 浏览器实测 | `temp/probe-exam-v141.cjs` = **32 项全过**（假页面，**未访问任何真实考试页**） |
 | **iframe 场景实测** | `temp/probe-iframe-v141.cjs` = **7 项全过**（同源父页 + iframe 子页：**父页滚动被锁、父页滚不动**、浮层钉在视口顶端） |
 | 面板截图 | `npm run panel:shoot` 重跑通过：设置项 **36 行**、开关 15 个、导航 8 项、**JS 报错 0 条** |
@@ -103,6 +103,39 @@
 | 截图 | `build/shots/v141-brief-entry.png`、`v141-exam-panel.png`、`v141-exam-settings.png`、`v141-settings-ai-chain.png`、`v141-iframe-lock.png` |
 | **发布** | 已打 tag `v1.14.1` 并推送；GitHub Release 已创建（资产 `chaoxing-helper.user.js` + `chaoxing-helper.meta.js`）；CDN 已 purge，三个地址实测 = **1.14.1-AI** 且与本地产物**逐字节一致**；脚本猫（脚本号 9781）已同步上架 **1.14.1-AI**（与本地产物逐行一致，差异仅来自脚本猫自行管理的 `@updateURL`/`@downloadURL`） |
 | ⚠️ 未验证 | **真实考场**里的效果（人脸/抓屏等真实页面结构）；本轮全程未访问任何超星考试页 |
+
+### ⚠️ 更正与补记（发版后自查发现的两件事）
+
+**① 脚本猫市场副本没有 `@updateURL` / `@downloadURL` —— 不是我们少发，是脚本猫剥的**
+
+用户问「这个需要改吗」。逐版本取证：
+
+| 脚本猫上的版本 | 市场副本有这两行吗 | 同版本 GitHub tag 的 `dist/` 有吗 |
+|---|---|---|
+| 1.14.1-AI | ❌ 无 | ✅ 有 |
+| 1.14.0-AI | ❌ 无 | ✅ 有 |
+| 1.13.7-AI | ❌ 无 | ✅ 有 |
+| 1.13.6-AI | ❌ 无 | ✅ 有 |
+
+同一份源码，脚本猫侧**四个版本一致地剥**、GitHub 侧**四个版本一致地留**
+⇒ 差异在脚本猫的同步环节。**代码零改动**（市场副本的更新权归脚本猫自己，
+它按「同步地址 → 版本号递增」推送；**从 URL 直装**的用户拿到的仍是带这两行的完整发布件）。
+已写进 [docs/安装与自动更新.md](docs/安装与自动更新.md) §4，免得下次再当 bug 查一遍。
+
+**② ⚠️ 真坑：tag 快照里的 README 安装地址指着旧版（已修 + 加闸门防复发）**
+
+用户问「这个什么情况」。**第一次打 tag 时**（`e6d2a59`）tag 指向的 commit 里
+README 的安装地址还写着 `@v1.14.0` ⇒ **打开 tag 页面照抄安装地址 ⇒ 装到上一个版本**。
+根因是**顺序错了**：先打 tag、后改 README（仓库自己的先例 v1.14.0 是自洽的）。
+
+- **修法**：tag 重打到最终提交 `a18f800`（`git tag -f -a v1.14.1 a18f800` + `--force` 推送），
+  该提交里 README 已钉在 `@v1.14.1` ⇒ tag 页面照抄 = 本版。
+  两个提交的 `dist/` **逐字节相同**（只差 README / CHANGELOG 两份文档）⇒
+  **CDN 内容与 Release 资产不受影响**（重打 tag 后已重新 purge 并三地址复核字节一致）。
+- **防复发**：新增 `src/tools/check-release-consistency.cjs`（`npm run release:check`），
+  自动查三件事 —— ① 产物 `@version` == 要发的 tag；② README「安装地址」== 要发的 tag；
+  ③ **tag 快照里的 README 也钉在同一个 tag**。任一不过 ⇒ 退出码 1 ⇒ 先修再发。
+  已写进 `AGENTS.md` 铁律 13 与 [docs/安装与自动更新.md](docs/安装与自动更新.md) §4。
 
 ---
 

@@ -213,6 +213,58 @@ t('发布件不再向第三方查答案', src.includes('getAnswer.php'), false);
 t('本地 md5 分支仍在（进度上报改为本地算签名）',
     src.includes('d_yHJ!$pdA~5'), true);
 
+section('7) tag 快照自洽（v1.14.1 起：防「打开 tag 页面照抄装到旧版」）');
+// 背景：v1.14.1 第一次打 tag 时，tag 指向的 commit 里 README 的安装地址
+// 还写着 @v1.14.0 ⇒ 照抄就装到上一个版本。根因是「先打 tag、后改 README」。
+// 这里把「tag 快照里的 README 必须钉在同一个 tag」钉成断言。
+// 用子进程读 tag 快照（tag 不存在时跳过 —— 发版前 tag 本来就还没有）。
+const { execSync } = require('child_process');
+function readmeOfTag(tag) {
+    try {
+        return execSync('git show ' + tag + ':README.md', { cwd: root, encoding: 'utf8' });
+    } catch (e) {
+        return null;
+    }
+}
+function installTagsOf(text) {
+    const out = [];
+    const re = /gcore\.jsdelivr\.net\/gh\/qianbkk\/chaoxing-helper@(v[\w.]+)/g;
+    let m;
+    while ((m = re.exec(text)) !== null) { if (out.indexOf(m[1]) < 0) out.push(m[1]); }
+    return out;
+}
+const readmeText = fs.existsSync(path.join(root, 'README.md'))
+    ? fs.readFileSync(path.join(root, 'README.md'), 'utf8') : '';
+const readmeTags = installTagsOf(readmeText);
+t('README 里有 gcore + 不可变 tag 的安装地址', readmeTags.length > 0, true);
+
+// 版本号从产物 @version 推出来（不写死版本号 ⇒ 下一版不用再改这个文件）
+const verMain = ver.replace(/-AI$/, '');
+const curTag = 'v' + verMain;
+t('README 的安装地址钉在当前版本 ' + curTag, readmeTags.indexOf(curTag) >= 0, true);
+t('产物 @version 的主版本与 README 安装地址的 tag 同版本',
+    readmeTags.indexOf(curTag) >= 0, true);
+
+// 最近的 tag（若有）：它的快照 README 也必须钉在同一个 tag
+let newestTag = null;
+try {
+    const tags = execSync('git tag -l "v*" --sort=-v:refname', { cwd: root, encoding: 'utf8' })
+        .split(/\r?\n/).filter(Boolean);
+    newestTag = tags.length ? tags[0] : null;
+} catch (e) { newestTag = null; }
+if (newestTag) {
+    const snap = readmeOfTag(newestTag);
+    if (snap === null) {
+        console.log('  [SKIP] 读不到 ' + newestTag + ' 的 README（tag 还没打？）');
+    } else {
+        const snapTags = installTagsOf(snap);
+        t('tag ' + newestTag + ' 的快照 README 里，安装地址钉在 ' + newestTag + '（照抄不会装到旧版）',
+            snapTags.indexOf(newestTag) >= 0, true);
+    }
+} else {
+    console.log('  [SKIP] 本地还没有 v* tag');
+}
+
 console.log('\n----------------------------------------');
 console.log(`结果: 通过 ${pass} 项，失败 ${fail} 项`);
 console.log('----------------------------------------');

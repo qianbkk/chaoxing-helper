@@ -299,5 +299,6 @@ src/baseline/chaoxing-helper.base.js
 | `tools/shoot-panel.cjs` | **界面实证（v1.13.0 起）**：用系统 Edge/Chrome 打开上面那个本地页，截图 5 张（运行面板 / 设置中心全屏 / 窄屏 / 运行面板窄屏 / 设置中心下半屏）并统计实测数字（可见面板数、设置项行数、开关数、导航项数、摘要标签数、页面高度、JS 报错数），结果写 `build/shots/report.json` |
 | `tools/shoot-baseline-panel.cjs` | **前后对照（v1.13.0 起）**：把**改动前的发布件**（默认 `build/chaoxing-helper.v1.12.9.js`，可用 `--dist` 换别的历史版本）用**与上面完全相同的量法**渲染并截图，产出 `build/shots/00-改动前-运行面板.png` 与 `report-baseline.json` —— 两组数字直接可比 |
 | `tools/verify-cdn.cjs` | **发布件字节校验**：把 CDN 上某个 ref（`--ref vX.Y.Z`）的 `user.js` 与本地 `dist/` 逐字节比对（只看 `@version` 会得到假结论）。⚠️ **默认主机仍是 `gcore.jsdelivr.net`**（v1.13.2 起的默认值，工具本身没改）；但 **v1.13.7 起更新通道节点是 `cdn`** ⇒ 校验更新通道时要显式加 `--host cdn.jsdelivr.net` |
+| `tools/check-release-consistency.cjs` | **发版一致性闸门（v1.14.1 新增）**：查三件事 —— ① 产物 `@version` == 要发的 tag；② README「安装地址」== 要发的 tag；③ **tag 快照里的 README 也钉在同一个 tag**（防「先打 tag 后改 README」⇒ 打开 tag 页面照抄安装地址会装到旧版）。用法 `node src/tools/check-release-consistency.cjs --tag vX.Y.Z`，退出码 1 = 有问题，先修再发 |
 | `../scripts/run-tests.cjs` | **统一测试 runner**（v1.13.2 起）：跑 `tests/*.test.js` 全部测试，兼容 3 种汇总行语序，输出总套数 / 断言数；`--json` 出机器可读统计。**文档里的测试数字一律引用它，别手数** |
 | `tools/page-probe/page-probe.js` | **真机只读取证（v1.13.2 起）**：在真实超星章节测验页的控制台整段粘入运行，一次采齐 ① 面板实测数字（可见面板 / 按钮 / 设置项 / 开关 / 导航 / 摘要）② 本页题型分布 ③ **填空题 DOM 结构**（input 的 name/id/class/路径、表单 action、附近按钮）。**只读**：不点击、不填写、不提交、不发请求；不用于考试页 |
